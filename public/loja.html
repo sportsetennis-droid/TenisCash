@@ -2,7 +2,11 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#E5571E">
 <meta http-equiv="cache-control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="pragma" content="no-cache">
 <meta http-equiv="expires" content="0">
@@ -316,6 +320,80 @@
     .kpi-value { font-size: 20px; }
     .kpi-icon { width: 40px; height: 40px; font-size: 20px; }
   }
+
+  /* ============== VERSÃO CELULAR (dono 28/11/2026: "quero a versão mobile") ==============
+     Só vale até 768px: no notebook nada muda. Menu fixo embaixo (Início, Vender, Estoque,
+     Ponto, Mais), janelas abrindo de baixo, alvo de toque de 44px, campos com 16px (o iPhone
+     não dá zoom ao tocar) e nada passando da largura da tela. */
+  .mnav, .mnav-sheet-bg, .mcart { display: none; }
+  /* viewport-fit=cover: celular deitado (layout de notebook) não fica embaixo do notch */
+  body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  @media (max-width: 768px) {
+    body { overflow-x: clip; }
+    body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+    .topbar { padding: calc(8px + env(safe-area-inset-top)) 12px 8px; }
+    .topbar-left { gap: 10px; min-width: 0; }
+    .topbar-left > div:last-child { min-width: 0; }
+    #topSellerName, #topStoreName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 56vw; }
+    .topbar-right .btn-icon { min-width: 44px; min-height: 44px; }
+    #mainNav { display: none; }
+    .page { padding: 14px 12px 20px; }
+    .page-title { font-size: 22px; }
+    .page-subtitle { margin-bottom: 14px; }
+    .card { padding: 14px; }
+    .grid > *, .sell-row > *, .card, .product-card, .product-info { min-width: 0; }
+    input, select, textarea { font-size: 16px !important; }
+    .btn, .btn-small, .chip, .payment-card, .vendor-card, .store-card { min-height: 44px; }
+    .qty-btn { width: 40px; height: 40px; }
+    #sellDiscount { min-height: 40px; }
+    .cart-item-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .search-bar { flex-wrap: wrap; }
+    .search-bar input { min-width: 0; min-height: 28px; }
+    .search-bar select { flex: 1 1 100%; width: 100%; min-height: 44px; }
+    #invStoreFilters > select, #invStoreFilters > button { flex: 1 1 calc(50% - 4px) !important; min-width: 0; }
+    #invModeStorePane > div:first-child > select, #invModeStorePane > div:first-child > input { flex: 1 1 100% !important; min-width: 0; }
+    [style*="minmax(220px,1fr) 180px"] { grid-template-columns: 1fr !important; }
+    [style*="grid-template-columns:1fr 1fr 1fr"] { gap: 8px !important; }
+    /* Produtos: 2 por linha, como em loja de celular */
+    #catalogResults, #invResults, #precoGrid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+    .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .product-info { padding: 10px; }
+    .product-name { font-size: 12.5px; }
+    /* Início: atalhos em blocos 2 x N em vez de uma lista que ocupa a tela toda */
+    .quick-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+    .quick-action { flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; }
+    .quick-action.primary { grid-column: 1 / -1; flex-direction: row; align-items: center; }
+    .qa-icon { font-size: 26px; }
+    .qa-title { font-size: 15px; }
+    .qa-sub { font-size: 11px; }
+    /* Tabelas largas rolam dentro do próprio quadro */
+    .page table.modern { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    #rankingTable table.modern { display: table; }
+    /* Janelas abrem de baixo (polegar alcança) */
+    .modal-bg { align-items: flex-end; padding: 0; }
+    .modal { max-width: 100% !important; border-radius: 18px 18px 0 0; max-height: 92vh; max-height: 92dvh; padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); }
+    .sticky-cart #cartList { max-height: none !important; }
+    .sticky-cart { scroll-margin-top: 72px; }
+    /* Menu de baixo */
+    .mnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; background: #fff; border-top: 1px solid var(--border); padding: 4px 4px env(safe-area-inset-bottom); box-shadow: 0 -2px 12px rgba(0,0,0,.06); }
+    .mnav-item { flex: 1; min-height: 56px; background: none; border: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 600; color: var(--text-muted); cursor: pointer; border-radius: 10px; -webkit-tap-highlight-color: transparent; }
+    .mnav-item .mnav-ico { font-size: 21px; line-height: 1; filter: grayscale(1); opacity: .75; }
+    .mnav-item.active { color: var(--primary); }
+    .mnav-item.active .mnav-ico { filter: none; opacity: 1; }
+    .mnav-sheet-bg { position: fixed; inset: 0; z-index: 950; background: rgba(0,0,0,.4); align-items: flex-end; }
+    .mnav-sheet-bg.show { display: flex; animation: fadeIn .15s ease-out; }
+    .mnav-sheet { width: 100%; background: #fff; color: var(--text); border-radius: 18px 18px 0 0; padding: 8px 14px calc(16px + env(safe-area-inset-bottom)); max-height: 85vh; overflow-y: auto; }
+    .mnav-grab { width: 40px; height: 5px; border-radius: 3px; background: #d2d2d7; margin: 4px auto 12px; }
+    .mnav-sheet h3 { font-size: 15px; margin: 0 4px 10px; }
+    .mnav-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .mnav-tile { min-height: 76px; border: 1.5px solid var(--border-soft); border-radius: 12px; background: var(--bg-soft); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text); text-align: center; padding: 8px 4px; cursor: pointer; }
+    .mnav-tile.active { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+    .mnav-tile .mnav-ico { font-size: 22px; line-height: 1; }
+    /* Vender: barra "Ver carrinho" acima do menu quando há itens */
+    .mcart.show { display: flex; position: fixed; left: 12px; right: 12px; bottom: calc(70px + env(safe-area-inset-bottom)); z-index: 890; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 10px 16px; border: 0; border-radius: 14px; background: var(--gradient); color: #fff; font-size: 15px; font-weight: 700; box-shadow: 0 8px 20px rgba(229,87,30,.35); cursor: pointer; }
+    body.has-mcart { padding-bottom: calc(130px + env(safe-area-inset-bottom)); }
+    .mnav-sheet-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  }
 </style>
 <link rel="stylesheet" href="/_design-system.css">
 <script src="/_design-system.js?v=20260520k-1841"></script>
@@ -396,6 +474,27 @@
     <button class="nav-item" data-page="ranking" onclick="goPage('ranking')">Ranking</button>
     <button class="nav-item" data-page="messages" onclick="goPage('messages')">Mensagens</button>
   </nav>
+
+  <!-- Menu de baixo no celular (o de cima continua no notebook) -->
+  <nav class="mnav" id="mobileNav" aria-label="Menu">
+    <button type="button" class="mnav-item active" data-mpage="dashboard" onclick="goPage('dashboard')"><span class="mnav-ico">🏠</span>Início</button>
+    <button type="button" class="mnav-item" data-mpage="sell" onclick="goPage('sell')"><span class="mnav-ico">🛒</span>Vender</button>
+    <button type="button" class="mnav-item" data-mpage="inventory" onclick="goPage('inventory')"><span class="mnav-ico">📦</span>Estoque</button>
+    <button type="button" class="mnav-item" data-mpage="clockin" onclick="goPage('clockin')"><span class="mnav-ico">⏰</span>Ponto</button>
+    <button type="button" class="mnav-item" data-mpage="more" onclick="openMobileMore()"><span class="mnav-ico">☰</span>Mais</button>
+  </nav>
+  <button type="button" class="mcart" id="mobileCartBar" onclick="document.querySelector('#page-sell .sticky-cart').scrollIntoView({behavior:'smooth',block:'start'})"><span id="mobileCartBarCount">🛒</span><span>Ver carrinho ›</span></button>
+  <div class="mnav-sheet-bg" id="mobileMore" onclick="if(event.target===this)closeMobileMore()">
+    <div class="mnav-sheet" role="dialog" aria-label="Mais opções">
+      <div class="mnav-grab"></div>
+      <h3>Menu</h3>
+      <div class="mnav-grid" id="mobileMoreGrid"></div>
+      <div class="mnav-sheet-actions">
+        <button type="button" class="btn btn-secondary" id="mobileMoreStore" onclick="closeMobileMore();changeStore()">🏬 Trocar loja</button>
+        <button type="button" class="btn btn-secondary" onclick="closeMobileMore();logout()">⎋ Sair</button>
+      </div>
+    </div>
+  </div>
 
   <!-- DASHBOARD -->
   <div class="page show" id="page-dashboard">
@@ -607,7 +706,7 @@
       <div class="card sticky-cart">
         <h3 class="section-title" style="margin-top:0;"><span class="section-title-icon">🛒</span>Carrinho <span id="cartCount" style="font-size:13px;color:var(--text-muted);font-weight:500;"></span></h3>
         <div id="cartList" style="max-height:480px;overflow-y:auto;"></div>
-        <div id="cartEmpty" style="text-align:center;color:var(--text-muted);padding:32px 16px;font-size:14px;">🛒 Vazio. Clique em um produto à esquerda pra adicionar.</div>
+        <div id="cartEmpty" style="text-align:center;color:var(--text-muted);padding:32px 16px;font-size:14px;">🛒 Vazio. Toque em um produto da busca pra adicionar.</div>
       </div>
     </div>
 
@@ -1850,11 +1949,62 @@ function initPrecos() {
   setTimeout(() => inp.focus(), 60);
 }
 
+// ============== MENU DO CELULAR ==============
+// Os 4 atalhos de baixo + "Mais" (todas as outras abas do menu de cima, na mesma ordem).
+const MOBILE_NAV_MAIN = ['dashboard', 'sell', 'inventory', 'clockin'];
+const MOBILE_NAV_ICONS = { dashboard: '🏠', sell: '🛒', catalog: '✨', inventory: '📦', precos: '💲', crm: '👥', 'commission-cycles': '💰', 'seller-production': '📈', requests: '🛠️', clockin: '⏰', ranking: '🏆', messages: '💬' };
+function syncMobileNav(pageId) {
+  const inMain = MOBILE_NAV_MAIN.includes(pageId);
+  document.querySelectorAll('#mobileNav .mnav-item').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mpage === pageId || (!inMain && b.dataset.mpage === 'more'));
+  });
+  document.querySelectorAll('#mobileMoreGrid .mnav-tile').forEach((b) => b.classList.toggle('active', b.dataset.mpage === pageId));
+}
+function openMobileMore() {
+  const grid = document.getElementById('mobileMoreGrid');
+  grid.innerHTML = '';
+  document.querySelectorAll('#mainNav .nav-item').forEach((item) => {
+    const page = item.dataset.page || '';
+    if (MOBILE_NAV_MAIN.includes(page) || item.style.display === 'none') return;
+    const label = item.textContent.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+    const icon = MOBILE_NAV_ICONS[page] || (item.textContent.match(/^\s*([^\p{L}\p{N}\s]+)/u) || [])[1] || '•';
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'mnav-tile' + (item.classList.contains('active') ? ' active' : '');
+    tile.dataset.mpage = page;
+    tile.innerHTML = `<span class="mnav-ico">${icon}</span><span>${escPreco(label)}</span>`;
+    tile.addEventListener('click', () => { closeMobileMore(); item.click(); window.scrollTo(0, 0); });
+    grid.appendChild(tile);
+  });
+  // Conta presa a uma loja não troca de loja (mesma regra do botão de cima).
+  const storeBtn = document.querySelector('.topbar-right [title="Trocar loja"]');
+  document.getElementById('mobileMoreStore').style.display = storeBtn && storeBtn.style.display === 'none' ? 'none' : '';
+  document.getElementById('mobileMore').classList.add('show');
+}
+// Barra "Ver carrinho" (só aparece no celular, na tela Vender, com item no carrinho).
+function updateMobileCartBar() {
+  const bar = document.getElementById('mobileCartBar');
+  if (!bar) return;
+  const onSell = document.getElementById('page-sell')?.classList.contains('show');
+  const qty = cart.reduce((n, it) => n + (Number(it.quantity) || 0), 0);
+  const total = cart.reduce((n, it) => n + (Number(it.unitPrice) || 0) * (Number(it.quantity) || 0), 0);
+  const show = !!(onSell && qty > 0);
+  bar.classList.toggle('show', show);
+  document.body.classList.toggle('has-mcart', show);
+  if (show) document.getElementById('mobileCartBarCount').textContent = `🛒 ${qty} ${qty === 1 ? 'item' : 'itens'} · ${fmt(total)}`;
+}
+function closeMobileMore() { document.getElementById('mobileMore').classList.remove('show'); }
+document.querySelectorAll('#mobileNav .mnav-item[data-mpage]').forEach((b) => {
+  if (b.dataset.mpage !== 'more') b.addEventListener('click', () => window.scrollTo(0, 0));
+});
+
 function goPage(pageId) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('show'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('page-' + pageId).classList.add('show');
   document.querySelector(`.nav-item[data-page="${pageId}"]`).classList.add('active');
+  syncMobileNav(pageId);
+  updateMobileCartBar();
 
   if (pageId === 'precos') initPrecos();
   if (pageId === 'dashboard') loadDashboard();
@@ -2887,6 +3037,7 @@ function renderCart() {
     list.innerHTML = ''; empty.style.display = 'block';
     document.getElementById('sellFinalize').disabled = true;
     document.getElementById('sellSummary').innerHTML = '';
+    updateMobileCartBar();
     return;
   }
   empty.style.display = 'none';
@@ -2913,6 +3064,7 @@ function renderCart() {
   }).join('');
   updateSummary();
   document.getElementById('sellFinalize').disabled = false;
+  updateMobileCartBar();
 }
 
 // Máscara CPF (000.000.000-00) / CNPJ (00.000.000/0000-00). O backend tira a pontuação de qualquer forma.
