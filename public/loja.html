@@ -1694,7 +1694,17 @@ async function api(path, opts = {}) {
   if (token) headers['Authorization'] = 'Bearer ' + token;
   // no-store: dados da loja (preço/estoque/catálogo) mudam o tempo todo —
   // nunca servir do cache do navegador (causava "preço/estoque velho na tela").
-  const r = await fetch(API + path, { ...opts, headers, cache: 'no-store' });
+  // Sem resposta em 25s (sinal fraco, rede travada): avisa em vez de ficar "Consultando…" para sempre.
+  const isRead = !opts.method || String(opts.method).toUpperCase() === 'GET';
+  const ctl = (isRead && !opts.signal && typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), opts.timeoutMs || 25000) : null;
+  let r;
+  try {
+    r = await fetch(API + path, { ...opts, headers, cache: 'no-store', ...(ctl ? { signal: ctl.signal } : {}) });
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('Sem resposta do servidor. Confira a internet do celular e tente de novo.');
+    throw new Error('Sem conexão com o servidor. Confira a internet do celular e tente de novo.');
+  } finally { if (timer) clearTimeout(timer); }
   if (r.status === 401) { logout(); throw new Error('Sessão expirada'); }
   if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || `Erro ${r.status}`); }
   return r.json();
@@ -2617,7 +2627,11 @@ async function onSellSearch() {
       _sellSearchAll = d.products || d.items || [];
       _sellSearchShown = SELL_PAGE_SIZE;
       renderSellResults();
-    } catch (e) { console.error(e); }
+    } catch (e) {
+      console.error(e);
+      if (document.getElementById('sellSearchInput').value !== q) return;
+      el.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#d70015;padding:20px;">' + String(e.message || e).replace(/[<>&]/g, '') + '</div>';
+    }
   }, 250);
 }
 
