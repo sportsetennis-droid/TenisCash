@@ -4565,11 +4565,11 @@ async function loadRanking({ silent = false } = {}) {
         ${top3.map(r => {
           const medal = r.position === 1 ? '🥇' : r.position === 2 ? '🥈' : '🥉';
           return `
-            <div class="person-card" style="flex-direction:column;text-align:center;padding:20px;">
+            <div class="person-card" style="flex-direction:column;text-align:center;padding:20px;min-width:0;">
               <div style="font-size:32px;">${medal}</div>
               <div class="avatar avatar-lg ${avatarColor(r.name)}">${initials(r.name)}</div>
-              <div class="person-name" style="text-align:center;margin-top:8px;">${r.name}</div>
-              <div class="person-meta" style="text-align:center;">${escPreco(storesLabel(r))}</div>
+              <div class="person-name" style="text-align:center;margin-top:8px;width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.25;">${escPreco(r.name)}</div>
+              <div class="person-meta" style="text-align:center;width:100%;white-space:normal;">${escPreco(storesLabel(r))}</div>
               <div style="margin-top:10px;text-align:center;">
                 <div style="font-size:20px;font-weight:800;color:var(--primary);">${fmt(r.salesAmount)}</div>
                 <div style="font-size:11px;color:var(--text-muted);">${r.salesCount} vendas · ${fmt(r.commissionAmount)} comissão</div>
