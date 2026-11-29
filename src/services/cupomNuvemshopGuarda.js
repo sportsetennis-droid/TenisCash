@@ -11,6 +11,14 @@
 // Desligar: CUPOM_NS_GUARDA=0.
 // =====================================================================
 const HORA = 60 * 60 * 1000;
+
+// Cupons DA LOJA (sem parceiro → sem comissão; comissão só sai de cupom ligado a um Partner).
+// A guarda cria se não existir e religa se desligarem. Tirar daqui não apaga da Nuvemshop.
+//   - LIGA10: dono 29/11/2026 — "10% de desconto no site. Esse não tem comissão."
+//     Junta com a promoção do site, igual aos cupons de atleta (decisão do dono de 27/11).
+const CUPONS_DA_LOJA = [
+  { code: 'LIGA10', discountPct: 10, combines: true },
+];
 const state = { enabled: true, running: false, lastStartedAt: null, lastFinishedAt: null, lastError: null, lastResult: null };
 
 async function verificarCupons({ prisma, ns } = {}) {
@@ -20,6 +28,11 @@ async function verificarCupons({ prisma, ns } = {}) {
   const conn = await prisma.nuvemshopConnection.findFirst({ where: { status: 'active' } });
   if (!conn) return { ...out, semConexao: true };
   const partners = await prisma.partner.findMany({ where: { status: 'active' }, select: { id: true, couponCode: true, discountPct: true, nsCouponId: true } });
+  const jaTem = new Set(partners.map((p) => String(p.couponCode).toUpperCase()));
+  for (const c of CUPONS_DA_LOJA) {
+    if (jaTem.has(c.code)) continue; // virou cupom de parceiro: a regra do parceiro manda
+    partners.push({ id: null, couponCode: c.code, discountPct: c.discountPct, nsCouponId: null, daLoja: true });
+  }
   for (const p of partners) {
     out.checked++;
     try {
@@ -42,7 +55,7 @@ async function verificarCupons({ prisma, ns } = {}) {
         if (!cupom.valid) out.religados.push(p.couponCode);
         if (cupom.combines_with_other_discounts !== true) out.juntaPromocao.push(p.couponCode);
       } else out.ok++;
-      if (nsId && nsId !== p.nsCouponId) await prisma.partner.update({ where: { id: p.id }, data: { nsCouponId: nsId } });
+      if (p.id && nsId && nsId !== p.nsCouponId) await prisma.partner.update({ where: { id: p.id }, data: { nsCouponId: nsId } });
     } catch (e) {
       out.erros.push(p.couponCode + ': ' + String(e.message).slice(0, 200));
     }
@@ -73,4 +86,4 @@ function startCupomNuvemshopGuarda() {
 }
 function getCupomNuvemshopGuardaState() { return JSON.parse(JSON.stringify(state)); }
 
-module.exports = { verificarCupons, startCupomNuvemshopGuarda, getCupomNuvemshopGuardaState };
+module.exports = { CUPONS_DA_LOJA, verificarCupons, startCupomNuvemshopGuarda, getCupomNuvemshopGuardaState };
