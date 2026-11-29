@@ -206,6 +206,20 @@ tr:hover td{background:rgba(0,0,0,0.02)}
   #tab-home .hub-stat{backdrop-filter:none}
   .login-input{color:var(--text);font-size:16px}
 }
+/* Celular (dono 28/11/2026): barras de botões que passavam da tela quebram linha. */
+@media(max-width:768px){
+  #tab-whatsapp [style*="display:flex;align-items:center;gap:12px;"]{flex-wrap:wrap}
+  #tab-categories [style*="grid-template-columns:1fr 1fr 1fr 1fr auto"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #tab-categories [style*="grid-template-columns:1fr 1fr 1fr 1fr auto"]>*{min-width:0}
+  #tab-categories #cat-apply-btn{grid-column:1/-1}
+  #tab-categories #cat-apply2-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #tab-categories #cat-apply2-row>*{min-width:0}
+  #cat-select-all-page{margin:0}
+  #tab-categories div:has(>#cat-select-all-page){flex-wrap:wrap}
+  #tab-financeiro label{max-width:100%}
+  #tab-financeiro select{max-width:100%;min-width:0!important}
+  body.admin-off-home .dashboard>.stats-grid{display:none}
+}
 /* ===== Agenda da equipe — alvo de toque + mobile ===== */
 .ag-actbtn{border:0;background:transparent;cursor:pointer;font-size:15px;line-height:1;padding:6px 8px;border-radius:8px;color:inherit}
 .ag-actbtn:active{background:rgba(0,0,0,.06)}
@@ -227,6 +241,7 @@ tr:hover td{background:rgba(0,0,0,0.02)}
 <script src="/_webauthn.js?v=20260611"></script>
   <script src="/pdf-browser-viewer.js"></script>
 <script src="/stock-verification.js?v=1"></script>
+<link rel="stylesheet" href="/_mobile.css?v=1"><script src="/_mobile.js?v=1" defer></script>
 </head>
 <body>
 
@@ -8695,6 +8710,8 @@ function switchTab(tab, btn) {
   if (!DesignAccess.canNavigateLegacy()) return;
   const mobileSection = document.getElementById('admin-mobile-section');
   if (mobileSection) mobileSection.value = tab;
+  // Celular: os números do topo aparecem só no Início; nas outras áreas o conteúdo vem primeiro.
+  document.body.classList.toggle('admin-off-home', tab !== 'home');
   document.querySelectorAll('.tabs > .tab').forEach(t => t.classList.remove('active'));
   if (btn) btn.classList.add('active');
   const homeEl = document.getElementById('tab-home');

@@ -107,6 +107,8 @@
   /* Catalog */
   .catalog-controls { display: grid; grid-template-columns: 2fr 1fr auto; gap: 10px; margin-bottom: 14px; align-items: center; }
   @media (max-width: 700px) { .catalog-controls { grid-template-columns: 1fr; } }
+  /* Celular (dono 28/11/2026): lista + editor empilham; linhas de configuração em 1 coluna. */
+  @media (max-width: 768px) { [style*="grid-template-columns:240px 1fr"] { grid-template-columns: 1fr !important; } [style*="grid-template-columns:240px 1fr"] > * { min-width: 0; } .cfg-row { grid-template-columns: 1fr; } }
   .catalog-controls input, .catalog-controls select { padding: 12px 14px; border: 1.5px solid #e5e5ea; border-radius: 10px; font-size: 14px; font-family: inherit; background: #fff; outline: none; }
   .catalog-controls input:focus, .catalog-controls select:focus { border-color: #FF6A1F; }
   .cat-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #6e6e73; cursor: pointer; padding: 0 8px; user-select: none; }
@@ -144,6 +146,7 @@
   .login h2 { font-size: 22px; font-weight: 800; }
   .login a { background: #FF6A1F; color: #fff; padding: 14px 28px; border-radius: 999px; text-decoration: none; font-weight: 700; }
 </style>
+<link rel="stylesheet" href="/_mobile.css?v=1"><script src="/_mobile.js?v=1" defer></script>
 </head>
 <body>
 <div class="wrap" id="root">

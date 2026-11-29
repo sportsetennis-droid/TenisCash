@@ -1,0 +1,20 @@
+/* Camada de celular comum a todas as telas do TenisCash (dono 28/11/2026: "versão de todo o
+   sistema de celular, tudo"). Só vale até 768px de largura: no notebook nada muda.
+   - Campo com fonte de 16px: o iPhone não dá zoom ao tocar.
+   - Foto e vídeo nunca passam da largura da tela.
+   - Tabela larga rola dentro do próprio quadro (o _mobile.js põe a moldura .tc-mtable). */
+@media (max-width: 768px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  img, video { max-width: 100%; }
+  td img, th img { max-width: none; } /* miniatura em tabela não encolhe: a tabela rola */
+  select { max-width: 100%; }
+  input[type="date"], input[type="month"], input[type="time"], input[type="datetime-local"], input[type="week"] { min-width: 0; max-width: 100%; }
+  .leaflet-container img, .leaflet-pane img, .leaflet-tile { max-width: none !important; }
+  .tc-mtable { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+  .tc-mtable > table { margin-left: 0; margin-right: 0; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
