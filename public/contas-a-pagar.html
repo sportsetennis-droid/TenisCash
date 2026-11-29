@@ -39,6 +39,7 @@
   .chip { flex: none; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 12px; font-size: 13px; font-weight: 700; min-height: 36px; cursor: pointer; }
   .chip.on { background: #111; color: #fff; border-color: #111; }
   .row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .row > * { min-width: 0; } /* campo de mês/data não empurra a tela para o lado no celular */
   input, select, textarea { width: 100%; min-height: 44px; border: 1px solid #d1d1d6; border-radius: 10px; padding: 10px 12px; font-size: 16px; background: #fff; color: var(--ink); font-family: inherit; }
   textarea { min-height: 70px; }
   label { display: block; font-size: 11px; font-weight: 800; color: var(--mute); text-transform: uppercase; letter-spacing: .4px; margin: 12px 0 4px; }
@@ -64,6 +65,7 @@
   .check { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 14px; font-weight: 600; }
   .check input { width: 22px; min-height: 22px; height: 22px; }
 </style>
+<link rel="stylesheet" href="/_mobile.css?v=1"><script src="/_mobile.js?v=1" defer></script>
 </head>
 <body>
 <div class="app">
