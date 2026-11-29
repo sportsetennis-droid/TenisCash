@@ -304,6 +304,32 @@
     #rankingTable .ranking-scroll .avatar { display: none; }
     #rankingTable .ranking-scroll th, #rankingTable .ranking-scroll td { padding: 8px 3px; font-size: 10px; }
   }
+  /* Ranking no celular (dono 29/11/2026: "tá horrível"): cada vendedor vira um card. */
+  .rank-cards { display: none; }
+  @media (max-width: 768px) {
+    #rankingTable .ranking-scroll { display: none; }
+    .rank-cards { display: grid; gap: 10px; }
+    .rank-card { background: #fff; color: #1d1d1f; border-radius: var(--radius); border: 1px solid var(--border-soft); box-shadow: var(--shadow-sm); padding: 14px; }
+    .rank-card-head { display: flex; align-items: center; gap: 10px; }
+    .rank-card-pos { font-size: 15px; font-weight: 800; color: #595959; min-width: 30px; }
+    .rank-card-who { flex: 1; min-width: 0; }
+    .rank-card-name { font-size: 15px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+    .rank-card-meta { font-size: 12px; color: #595959; margin-top: 2px; }
+    .rank-card-total { text-align: right; font-size: 17px; font-weight: 800; white-space: nowrap; }
+    .rank-card-total small { display: block; font-size: 10px; font-weight: 600; color: #595959; text-transform: uppercase; }
+    .rank-card-rows { margin-top: 10px; border-top: 1px solid var(--border-soft); }
+    .rank-card-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border-soft); font-size: 13px; }
+    .rank-card-row span:first-child { color: #595959; }
+    .rank-card-row span:last-child { font-weight: 700; text-align: right; white-space: nowrap; }
+    .rank-card-row.hl span:last-child { color: #b83d0a; }
+    .rank-card-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .rank-card-sum div { border-radius: 10px; padding: 8px 10px; font-size: 11px; font-weight: 700; color: #595959; }
+    .rank-card-sum strong { display: block; font-size: 16px; font-weight: 800; margin-top: 2px; }
+    .rank-card-sum .t1 { background: #fff0e5; }
+    .rank-card-sum .t1 strong { color: #1d1d1f; }
+    .rank-card-sum .t2 { background: #edf7ef; }
+    .rank-card-sum .t2 strong { color: #146c36; }
+  }
   .rank-commission-note { display: block; margin-top: 5px; font-size: 11px; font-weight: 400; color: #595959; line-height: 1.4; }
   .rank-target-ok { color: #146c36; font-weight: 600; }
 
@@ -4628,7 +4654,38 @@ async function loadRanking({ silent = false } = {}) {
       </div>
     ` : '';
 
-    document.getElementById('rankingTable').innerHTML = top3Html + restHtml;
+    // Celular: a mesma classificação em cards (a tabela de 11 colunas não cabe na tela).
+    const cardsHtml = rest.length ? `
+      <div class="rank-cards">
+        ${rest.map(r => `
+          <div class="rank-card">
+            <div class="rank-card-head">
+              <div class="rank-card-pos">#${r.position}</div>
+              <div class="avatar avatar-sm ${avatarColor(r.name)}">${initials(r.name)}</div>
+              <div class="rank-card-who">
+                <div class="rank-card-name">${escPreco(r.name)}</div>
+                <div class="rank-card-meta">${escPreco(storesLabel(r)) || '—'} · ${r.salesCount} vendas</div>
+              </div>
+              <div class="rank-card-total"><small>Vendido</small>${fmt(r.salesAmount)}</div>
+            </div>
+            <div class="rank-card-rows">
+              <div class="rank-card-row"><span>🧦 Meias</span><span>${r.commission.socksQuantity || 0} un · ${fmt(r.commission.socksAmount || 0)}</span></div>
+              <div class="rank-card-row"><span>Comissão geral 1%</span><span>${fmt(r.commission.baseAmount)}</span></div>
+              <div class="rank-card-row hl"><span>Batendo 50k · geral 2%</span><span>${fmt(r.commission.at50kAmount)}</span></div>
+              <div class="rank-card-row"><span>Vestuário S&amp;T 1%</span><span>${fmt(r.commission.clothingBaseAmount)}</span></div>
+              <div class="rank-card-row hl"><span>Vestuário batendo 20k · 4%</span><span>${fmt(r.commission.at20kClothingAmount)}</span></div>
+            </div>
+            ${clothingDetails(r.commission)}
+            <div class="rank-card-sum">
+              <div class="t1">Total 1%<strong>${fmt(r.commission.totalAt1Percent)}</strong></div>
+              <div class="t2">Total 2% + 4%<strong>${fmt(r.commission.totalAt2And4Percent)}</strong></div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    ` : '';
+
+    document.getElementById('rankingTable').innerHTML = top3Html + restHtml + cardsHtml;
   } catch (e) {
     if (!silent && sessionToken === token && requestId === rankRequestId && selection.key === rankingSelection().key) {
       status.textContent = 'Não foi possível atualizar o ranking: ' + e.message;
