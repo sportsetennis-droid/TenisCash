@@ -4,7 +4,7 @@
 
 // Cache only the public scanner shell. Never cache APIs, authentication,
 // catalogue photos, captured photographs or other application pages.
-const SCANNER_CACHE = 'teniscash-scanner-shell-20261119-codigo-fornecedor-2';
+const SCANNER_CACHE = 'teniscash-scanner-shell-20261128-mobile-1';
 const SCANNER_SHELL = [
   '/bipar.html', '/scanner-barcode-policy.js?v=20261119-codigo-fornecedor-2',
   '/scanner-confirm.js?v=20260915-resume-2', '/scanner-view.js?v=20261018-recent-reads-1',
@@ -13,7 +13,7 @@ const SCANNER_SHELL = [
   '/scan-action-photos.js?v=20261109-archive-1', '/bipar-actions.js?v=20261119-codigo-fornecedor-2',
   '/vendor/barcode/zxing-reader-3.1.4.js', '/scanner-auto.js?v=20261119-codigo-fornecedor-2',
   '/scanner-regions.js?v=20260914-worker-1', '/scanner-ocr.js?v=20261109-parallel-1',
-  '/scanner-recovery.js?v=20261114-1',
+  '/scanner-recovery.js?v=20261114-1', '/_mobile.js?v=1', '/_mobile.css?v=1',
 ];
 const SCANNER_ALLOWED = new Set(SCANNER_SHELL.map(path => path.split('?')[0]).concat([
   '/scanner-barcode-worker.js', '/vendor/barcode/zxing_reader.wasm',
