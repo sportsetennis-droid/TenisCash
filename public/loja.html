@@ -383,6 +383,12 @@
     /* Produtos: 2 por linha, como em loja de celular */
     #catalogResults, #invResults, #precoGrid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
     .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    /* Quadros de número (Início, Vendas): no celular o ícone vai para cima e o valor usa a
+       largura toda do quadro. Antes "R$ 233.158,62" passava da borda (dono 30/11/2026). */
+    .kpi-card { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; }
+    .kpi-icon { width: 34px; height: 34px; font-size: 18px; border-radius: 10px; }
+    .kpi-title { font-size: 11px; letter-spacing: 0.2px; }
+    .kpi-value { font-size: clamp(16px, 4.8vw, 20px); letter-spacing: -0.3px; overflow-wrap: anywhere; max-width: 100%; }
     .product-info { padding: 10px; }
     .product-name { font-size: 12.5px; }
     /* Início: atalhos em blocos 2 x N em vez de uma lista que ocupa a tela toda */
