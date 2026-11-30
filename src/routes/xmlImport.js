@@ -8,6 +8,8 @@ const { authMiddleware, adminMiddleware, prisma } = require('../middleware');
 const { parseNfeXml } = require('../services/xmlNfeParser');
 const { groupItemsByBase } = require('../services/nfeSizeParser');
 const { importNfeXml } = require('../services/nfeXmlImporter');
+const zlib = require('zlib');
+const archive = require('../services/nfeXmlArchive');
 
 const router = express.Router();
 router.use(authMiddleware);
@@ -16,6 +18,56 @@ router.use(adminMiddleware);
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+});
+
+const archiveUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 250 * 1024 * 1024 },
+});
+
+// Arquivo fiscal permanente: XML bruto organizado logicamente por CNPJ/ano.
+router.get('/archive', async (req, res) => {
+  try {
+    await archive.ensureSchema(prisma);
+    const cnpj = String(req.query.cnpj || '').replace(/\D/g, '');
+    const year = parseInt(req.query.year, 10) || null;
+    const rows = await prisma.$queryRawUnsafe(
+      `SELECT "accessKey","recipientCnpj","issueYear","issuerCnpj","issuerName","number","series","issueDate","fileName","sha256","source","documentId","createdAt","updatedAt"
+         FROM "NfeXmlArchive" WHERE ($1::text = '' OR "recipientCnpj"=$1) AND ($2::int IS NULL OR "issueYear"=$2)
+         ORDER BY "recipientCnpj","issueYear","issueDate","accessKey"`, cnpj, year,
+    );
+    const summary = await prisma.$queryRaw`SELECT "recipientCnpj", "issueYear", count(*)::int AS quantidade
+      FROM "NfeXmlArchive" GROUP BY "recipientCnpj", "issueYear" ORDER BY "recipientCnpj", "issueYear"`;
+    res.json({ documentos: rows, resumo: summary });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.get('/archive/:accessKey/xml', async (req, res) => {
+  try {
+    await archive.ensureSchema(prisma);
+    const [row] = await prisma.$queryRaw`SELECT "fileName","xmlContent" FROM "NfeXmlArchive" WHERE "accessKey"=${req.params.accessKey}`;
+    if (!row) return res.status(404).json({ error: 'XML não encontrado' });
+    res.set({ 'Content-Type': 'application/xml; charset=utf-8', 'Content-Disposition': `attachment; filename="${row.fileName}"` });
+    res.send(row.xmlContent);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// Lote produzido localmente como JSON gzip: [{fileName,xml}]. Deduplica pela chave.
+router.post('/archive/batch', archiveUpload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'Envie o lote gzip.' });
+    const raw = req.file.originalname.endsWith('.gz') ? zlib.gunzipSync(req.file.buffer, { maxOutputLength: 1024 * 1024 * 1024 }) : req.file.buffer;
+    const entries = JSON.parse(raw.toString('utf8'));
+    if (!Array.isArray(entries)) return res.status(400).json({ error: 'Lote inválido.' });
+    const issuers = await prisma.fiscalIssuer.findMany({ where: { active: true }, select: { cnpj: true } });
+    const allowed = new Set(issuers.map((x) => String(x.cnpj).replace(/\D/g, '')));
+    let salvos = 0, ignorados = 0; const erros = [];
+    for (const entry of entries) {
+      try { await archive.save(prisma, entry.xml, { fileName: entry.fileName, source: 'arquivo-local', allowedRecipients: allowed }); salvos++; }
+      catch (e) { ignorados++; if (erros.length < 50) erros.push({ fileName: entry.fileName, erro: e.message }); }
+    }
+    res.json({ ok: true, recebidos: entries.length, salvos, ignorados, erros });
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 // Lista NFes importadas com filtros (issuer cnpj, docType, supplier, search)

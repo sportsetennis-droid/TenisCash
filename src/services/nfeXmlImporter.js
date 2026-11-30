@@ -8,6 +8,10 @@ const { parseNfeXml } = require('./xmlNfeParser');
 async function importNfeXml(prisma, xml, { fileName = 'nfe.xml', userId = null } = {}) {
     const parsed = await parseNfeXml(xml);
 
+    // Preserva o XML fiscal bruto por CNPJ/ano mesmo quando o documento já
+    // havia sido importado. O arquivo é a evidência; os campos derivados não o substituem.
+    await require('./nfeXmlArchive').save(prisma, xml, { fileName, source: 'import' });
+
     // Cria job de importação
     const job = await prisma.xmlImportJob.create({
       data: {
@@ -63,6 +67,7 @@ async function importNfeXml(prisma, xml, { fileName = 'nfe.xml', userId = null }
           status: 'imported',
         },
       });
+      await require('./nfeXmlArchive').save(prisma, xml, { fileName, source: 'import', documentId: document.id });
     } catch (err) {
       // Pode ter conflito de chave única (accessKey duplicada)
       await prisma.xmlImportJob.update({
