@@ -159,6 +159,9 @@ async function run(prisma, { agent } = {}) {
       catch (e) { out[s.code] = { erro: e.message }; state.erros++; state.ultimoErro = e.message; }
     }
     await completarResumos(prisma, Object.fromEntries(stores.map((s) => [s.cnpj, s])), client).catch((e) => { state.erros++; state.ultimoErro = e.message; });
+    // Recuperação gradual dos XMLs completos processados antes da criação do
+    // arquivo bruto. Lote pequeno para respeitar o limite de consumo da SEFAZ.
+    await recoverArchive(prisma, { agent: client, limit: 10 }).catch((e) => { state.erros++; state.ultimoErro = e.message; });
     state.lojas = out; state.ultimaRodada = new Date().toISOString();
     return { ok: true, lojas: out };
   } finally { state.rodando = false; }
