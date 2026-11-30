@@ -88,6 +88,26 @@ router.post('/archive/backfill-issued', async (_req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// Concilia o arquivo bruto com a consulta operacional: todo XML arquivado que
+// ainda não tem XmlFiscalDocument passa pelo mesmo importador oficial.
+router.post('/archive/import-missing', async (req, res) => {
+  try {
+    await archive.ensureSchema(prisma);
+    const limit = Math.min(Math.max(Number(req.body && req.body.limit) || 500, 1), 2000);
+    const rows = await prisma.$queryRawUnsafe(`SELECT a."accessKey",a."fileName",a."xmlContent"
+      FROM "NfeXmlArchive" a LEFT JOIN "XmlFiscalDocument" d ON d."accessKey"=a."accessKey"
+      WHERE d.id IS NULL ORDER BY a."issueDate" ASC NULLS LAST LIMIT $1`, limit);
+    let importados = 0, duplicados = 0; const erros = [];
+    for (const row of rows) {
+      try {
+        const r = await importNfeXml(prisma, row.xmlContent, { fileName: row.fileName, userId: req.userId });
+        if (r.duplicate) duplicados++; else importados++;
+      } catch (e) { if (erros.length < 100) erros.push({ chave: row.accessKey, erro: e.message }); }
+    }
+    res.json({ ok: true, encontrados: rows.length, importados, duplicados, erros });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // Lista NFes importadas com filtros (issuer cnpj, docType, supplier, search)
 router.get('/nfes', async (req, res) => {
   try {
