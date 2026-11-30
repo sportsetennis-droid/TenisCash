@@ -70,6 +70,24 @@ router.post('/archive/batch', archiveUpload.single('file'), async (req, res) => 
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// Recupera transferências/NF-e próprias já autorizadas e guardadas no emissor fiscal.
+router.post('/archive/backfill-issued', async (_req, res) => {
+  try {
+    const issuers = await prisma.fiscalIssuer.findMany({ where: { active: true }, select: { cnpj: true } });
+    const allowed = new Set(issuers.map((x) => String(x.cnpj).replace(/\D/g, '')));
+    const docs = await prisma.fiscalDocument.findMany({
+      where: { docType: 'NFE', status: { in: ['authorized', 'cancelled'] }, xmlContent: { not: null } },
+      select: { id: true, accessKey: true, xmlContent: true }, orderBy: { createdAt: 'asc' },
+    });
+    let salvos = 0, ignorados = 0; const erros = [];
+    for (const d of docs) {
+      try { await archive.save(prisma, d.xmlContent, { fileName: `${d.accessKey || d.id}.xml`, source: 'emissao-teniscash', allowedRecipients: allowed }); salvos++; }
+      catch (e) { ignorados++; if (erros.length < 50) erros.push({ id: d.id, erro: e.message }); }
+    }
+    res.json({ ok: true, examinados: docs.length, salvos, ignorados, erros });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // Lista NFes importadas com filtros (issuer cnpj, docType, supplier, search)
 router.get('/nfes', async (req, res) => {
   try {
