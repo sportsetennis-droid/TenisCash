@@ -68,6 +68,9 @@ async function saveResumo(prisma, cnpjDest, nsu, xml) {
 async function saveCompleta(prisma, cnpjDest, nsu, xml) {
   const ch = (String(xml).match(/Id="NFe(\d{44})"/) || [])[1] || tag(xml, 'chNFe');
   if (!ch) return null;
+  // O documento pode já estar importado nos campos estruturados; ainda assim
+  // o XML bruto precisa ser preservado no arquivo fiscal permanente.
+  await require('./nfeXmlArchive').save(prisma, xml, { fileName: `sefaz-dist-${ch}.xml`, source: 'sefaz-distribuicao' });
   const already = await prisma.xmlFiscalDocument.findFirst({ where: { accessKey: ch }, select: { id: true } });
   let documentId = already ? already.id : null, erro = null;
   if (!already) {
@@ -81,6 +84,7 @@ async function saveCompleta(prisma, cnpjDest, nsu, xml) {
     VALUES (${ch}, ${cnpjDest}, ${tag(xml, 'CNPJ')}, ${tag(xml, 'xNome')}, ${Number(tag(xml, 'vNF') || 0)}, ${tag(xml, 'dhEmi') ? new Date(tag(xml, 'dhEmi')) : null}, ${nsu}, 'completa', ${erro ? null : new Date()}, ${documentId}, ${erro})
     ON CONFLICT ("chNFe") DO UPDATE SET "kind" = 'completa', "importedAt" = COALESCE("NfeDistDoc"."importedAt", EXCLUDED."importedAt"),
       "documentId" = COALESCE(EXCLUDED."documentId", "NfeDistDoc"."documentId"), "erro" = EXCLUDED."erro", "updatedAt" = NOW()`;
+  if (documentId) await prisma.$executeRaw`UPDATE "NfeXmlArchive" SET "documentId"=${documentId}, "updatedAt"=NOW() WHERE "accessKey"=${ch}`;
   return ch;
 }
 
