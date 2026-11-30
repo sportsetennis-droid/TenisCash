@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { spawnSync } = require('child_process');
 const { metadata } = require('../src/services/nfeXmlArchive');
 
 const output = path.resolve(process.argv[2] || 'tmp/nfe-archive.json.gz');
@@ -14,18 +15,12 @@ const allowed = new Set([
   '44052617000550', '44052617000630', '44052617000711',
 ]);
 
-function walk(dir, out) {
-  let entries;
-  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-  for (const e of entries) {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) walk(p, out);
-    else if (e.isFile() && /\.xml$/i.test(e.name)) out.push(p);
-  }
-}
-
 const files = [];
-for (const root of roots) walk(root, files);
+for (const root of roots) {
+  const r = spawnSync('rg', ['--files', root, '-g', '*.xml'], { encoding: 'utf8', maxBuffer: 100 * 1024 * 1024 });
+  if (r.status === 0 || r.status === 1) files.push(...String(r.stdout || '').split(/\r?\n/).filter(Boolean));
+  else throw new Error(`Falha ao listar XMLs em ${root}: ${r.stderr || r.error || r.status}`);
+}
 const byKey = new Map();
 const errors = [];
 for (const file of files) {
