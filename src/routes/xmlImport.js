@@ -206,6 +206,10 @@ router.post('/dist/run', async (_req, res) => {
   try { res.json(await require('../services/nfeDistribuicao').run(prisma)); }
   catch (err) { res.status(500).json({ error: err.message }); }
 });
+router.post('/dist/archive-recover', async (req, res) => {
+  try { res.json(await require('../services/nfeDistribuicao').recoverArchive(prisma, { limit: req.body && req.body.limit })); }
+  catch (err) { res.status(500).json({ error: err.message }); }
+});
 
 // Importação NF-e (upload de XML)
 router.post('/nfe/import', upload.single('file'), async (req, res) => {

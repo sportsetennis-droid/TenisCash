@@ -172,6 +172,32 @@ async function resumo(prisma) {
   return { documentos: c, lojas };
 }
 
+// Recupera novamente, pela chave, XMLs completos que já haviam sido processados
+// antes de o arquivo bruto permanente existir. A SEFAZ só disponibiliza a janela legal.
+async function recoverArchive(prisma, { agent, limit = 100 } = {}) {
+  await ensureSchema(prisma);
+  await require('./nfeXmlArchive').ensureSchema(prisma);
+  const stores = await storesToQuery(prisma);
+  const byCnpj = Object.fromEntries(stores.map((s) => [s.cnpj, s]));
+  const client = agent || ((store, path, body) => require('./fiscalAgentClient').callAgentPublic(store, path, body));
+  const pending = await prisma.$queryRawUnsafe(`SELECT d."chNFe",d."cnpjDest"
+    FROM "NfeDistDoc" d LEFT JOIN "NfeXmlArchive" a ON a."accessKey"=d."chNFe"
+    WHERE d."kind"='completa' AND a."accessKey" IS NULL
+    ORDER BY d."dhEmi" DESC NULLS LAST LIMIT $1`, Math.min(Math.max(Number(limit) || 100, 1), 500));
+  let recuperados = 0, indisponiveis = 0; const erros = [];
+  for (const p of pending) {
+    const store = byCnpj[p.cnpjDest];
+    if (!store) { indisponiveis++; continue; }
+    try {
+      const r = await client(store, '/distdfe', { cnpj: store.cnpj, environment: store.environment, chNFe: p.chNFe });
+      if (r && r.status === '138' && (r.docs || []).some((d) => /^procNFe/.test(d.schema))) {
+        await processDocs(prisma, store.cnpj, r.docs); recuperados++;
+      } else { indisponiveis++; if (erros.length < 50) erros.push({ chave: p.chNFe, status: r && r.status, motivo: r && (r.motivo || r.error) }); }
+    } catch (e) { indisponiveis++; if (erros.length < 50) erros.push({ chave: p.chNFe, erro: e.message }); }
+  }
+  return { ok: true, consultados: pending.length, recuperados, indisponiveis, erros };
+}
+
 function start(prisma) {
   if (!isEnabled()) { console.log('[nfe-dist] desligado (NFE_DIST=0)'); return; }
   const cron = require('node-cron');
@@ -182,4 +208,4 @@ function start(prisma) {
 
 function getState() { return { ligado: isEnabled(), cienciaAutomatica: cienciaAuto(), ...state }; }
 
-module.exports = { start, run, resumo, getState, ensureSchema, _test: { runStore, processDocs, saveResumo, completarResumos, storesToQuery } };
+module.exports = { start, run, resumo, recoverArchive, getState, ensureSchema, _test: { runStore, processDocs, saveResumo, completarResumos, storesToQuery } };
