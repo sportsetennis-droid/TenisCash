@@ -122,6 +122,34 @@ router.get('/dist', async (_req, res) => {
   try { res.json({ estado: require('../services/nfeDistribuicao').getState(), ...(await require('../services/nfeDistribuicao').resumo(prisma)) }); }
   catch (err) { res.status(500).json({ error: err.message }); }
 });
+router.get('/dist/docs', async (req, res) => {
+  try {
+    await require('../services/nfeDistribuicao').ensureSchema(prisma);
+    const cnpjs = String(req.query.cnpjs || '')
+      .split(',').map((v) => v.replace(/\D/g, '')).filter((v) => v.length === 14);
+    const from = req.query.from ? new Date(String(req.query.from)) : null;
+    const to = req.query.to ? new Date(String(req.query.to)) : null;
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 500, 1), 2000);
+    if (!cnpjs.length) return res.status(400).json({ error: 'Informe cnpjs.' });
+    if ((from && Number.isNaN(from.getTime())) || (to && Number.isNaN(to.getTime()))) {
+      return res.status(400).json({ error: 'Período inválido.' });
+    }
+    const rows = await prisma.$queryRawUnsafe(
+      `SELECT "chNFe", "cnpjDest", "emitCnpj", "emitNome", "valor", "dhEmi", "situacao", "nsu", "kind",
+              "cienciaAt", "cienciaStatus", "importedAt", "documentId", "erro"
+         FROM "NfeDistDoc"
+        WHERE "cnpjDest" = ANY($1::text[])
+          AND ($2::timestamp IS NULL OR "dhEmi" >= $2::timestamp)
+          AND ($3::timestamp IS NULL OR "dhEmi" < $3::timestamp)
+        ORDER BY "dhEmi" DESC NULLS LAST, "chNFe" DESC
+        LIMIT $4`,
+      cnpjs, from, to, limit,
+    );
+    res.json({ documentos: rows });
+  } catch (err) {
+    res.status(500).json({ error: 'Erro ao listar documentos da distribuição DF-e', detail: err.message });
+  }
+});
 router.post('/dist/run', async (_req, res) => {
   try { res.json(await require('../services/nfeDistribuicao').run(prisma)); }
   catch (err) { res.status(500).json({ error: err.message }); }
