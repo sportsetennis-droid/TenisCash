@@ -25,6 +25,12 @@ const LABEL_FONT_CLASSIC_SEMIBOLD = path.join(__dirname, '../../assets/fonts/Rob
 const LABEL_FONT_CLASSIC_BOLD = path.join(__dirname, '../../assets/fonts/RobotoSlab-Bold.ttf');
 const SPORTS_TENNIS_ICON_HIRES = path.join(__dirname, '../../assets/logos/sports-tennis-icon-white-hires.png');
 const SPORTS_TENNIS_WORDMARK_HIRES = path.join(__dirname, '../../assets/logos/sports-tennis-wordmark-white-hires.png');
+// Campanha "Meu presente de Natal é na Sports & Tennis" (dono 30/11/2026: "Crie as novas
+// etiquetas com essa logo"). Enquanto ligada, a etiqueta de produto (tênis, chuteira,
+// sandália) da Sports & Tennis sai com a assinatura de Natal no lugar da logo da loja.
+// Desliga sem deploy com ETIQUETA_LOGO_NATAL=0 no Railway.
+const NATAL_SIGNATURE_WHITE = path.join(__dirname, '../../assets/logos/natal-2026-assinatura-white.png');
+const natalLabelLogoOn = () => process.env.ETIQUETA_LOGO_NATAL !== '0' && fs.existsSync(NATAL_SIGNATURE_WHITE);
 const PRODUCT_ORANGE_RGB = '#F4511E';
 // Bloco sRGB 8x8 sem transparencia. No verso ele substitui o retangulo CMYK
 // que produzia duas faixas na Epson ao iniciar a area laranja continua.
@@ -1518,7 +1524,13 @@ async function generateLabelsPDF({
     }
   }
 
-  if (productDuplex && storeLogoUrl) {
+  // Só lojas Sports & Tennis recebem a assinatura de Natal; Baratão e Meta ficam com a logo deles.
+  const natalStore = natalLabelLogoOn() && !/barat|meta\b/i.test(String(storeName || ''))
+    && (/st-logo-sports-tennis/i.test(String(storeLogoUrl || '')) || /sports|tennis|loja\s*0[2-7]\b/i.test(String(storeName || '')));
+  if (productDuplex && natalStore) {
+    const natalLogo = fs.readFileSync(NATAL_SIGNATURE_WHITE);
+    flat.forEach((item) => { item._storeLogoBuffer = natalLogo; });
+  } else if (productDuplex && storeLogoUrl) {
     const logoParts = await loadStoreLogoParts(storeLogoUrl);
     if (logoParts.icon) flat.forEach((item) => { item._storeLogoIconBuffer = logoParts.icon; });
     if (logoParts.wordmark) flat.forEach((item) => { item._storeLogoWordmarkBuffer = logoParts.wordmark; });
