@@ -56,9 +56,9 @@ async function buildCupomThermalHtml(doc) {
   const homologHtml = homolog ? '<div class="c b" style="margin-top:4px">EMITIDA EM HOMOLOGAÇÃO - SEM VALOR FISCAL</div>' : '';
   const qrHtml = qrDataUrl ? '<img class="qr" src="' + qrDataUrl + '">' : '';
 
-  // PROCON Municipal no cupom (boa prática CDC — a Chianca imprime). Escolhido pela
+  // PROCON Municipal no cupom (boa prática CDC). Escolhido pela
   // CIDADE DO EMITENTE lida do XML (xMun). Dados LITERAIS das fontes: João Pessoa =
-  // cupom Chianca (foto do dono 2026-06-11); Campina Grande = portal oficial
+  // cupom antigo (foto do dono 2026-06-11); Campina Grande = portal oficial
   // procon.campinagrande.pb.gov.br. Cidade fora do mapa → bloco não sai (nunca chutar).
   const PROCONS = [
     { re: /joao pessoa|joão pessoa/i, end: 'Av. Dom Pedro I, 473 - Centro, Joao Pessoa - PB', fone: '(83) 3213-4702' },

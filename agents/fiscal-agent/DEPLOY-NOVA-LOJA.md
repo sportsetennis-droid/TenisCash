@@ -1,6 +1,6 @@
 # Runbook — Implantar o Fiscal Agent numa nova loja (1 CNPJ por loja)
 
-> Emissão de NFC-e (cupom fiscal modelo 65) pelo TenisCash, reusando o **certificado A1 da Chianca** que já está na máquina da loja. **Validado em produção na LOJA02 (Bessa) em 2026-06-04.**
+> Emissão de NFC-e (cupom fiscal modelo 65) pelo TenisCash, com o **certificado A1** da empresa na máquina da loja. **Validado em produção na LOJA02 (Bessa) em 2026-06-04.**
 > Cada loja = **1 CNPJ = 1 FiscalIssuer = 1 certificado = 1 CSC = numeração própria**. Nada é compartilhado entre lojas.
 
 ---
@@ -16,7 +16,7 @@ central TenisCash (Railway)  ──HTTPS──►  Tailscale Funnel da loja
       │                                          │ (→ localhost:8765 dentro da loja)
       │                                          ▼
       │                                   FISCAL AGENT (Node, roda NA loja)
-      │                                   - lê o PFX da Chianca local
+      │                                   - lê o PFX local        
       │                                   - assina (node-forge) + transmite
       │                                          │
       │                                          ▼
@@ -28,29 +28,29 @@ FiscalDocument 'authorized' → DANFE imprime na térmica (Epson TM-T20)
 
 **Por que o agente roda NA loja:** o certificado A1 e a senha **nunca saem da máquina da loja**. O central só manda dados (issuer + itens + nNF); o agente assina localmente.
 
-**Numeração:** `FiscalIssuer.nfceNextNumber` começa em **100000** por CNPJ (acima da faixa que a Chianca já usou — evita colisão/duplicidade na SEFAZ). Cada CNPJ tem a sua sequência.
+**Numeração:** `FiscalIssuer.nfceNextNumber` começa em **100000** por CNPJ (acima da faixa já usada antes — evita colisão/duplicidade na SEFAZ). Cada CNPJ tem a sua sequência.
 
 ---
 
 ## 1. CNPJs do grupo (Meta Esportes)
 
-| Loja | CNPJ | Status agente | Cert Chianca (padrão) |
+| Loja | CNPJ | Status agente | Certificado (padrão) |
 |------|------|---------------|------------------------|
-| LOJA01 Baratão dos Esportes | 44.052.617/0001-26 | ❌ pendente | `C:\Chianca\NFe_Emissao001\*.pfx` |
-| **LOJA02 S&T Bessa** | 44.052.617/0002-07 | ✅ **EM PRODUÇÃO** | `C:\Chianca\NFe_Emissao002\Certificado2026.pfx` |
-| LOJA03 S&T Rainha da Borborema | 44.052.617/0003-98 | ❌ pendente (já tem Tailscale 100.91.132.63) | `C:\Chianca\NFe_Emissao003\*.pfx` |
+| LOJA01 Baratão dos Esportes | 44.052.617/0001-26 | ❌ pendente | `C:\TenisCashAgent\certificado\Certificado.pfx` |
+| **LOJA02 S&T Bessa** | 44.052.617/0002-07 | ✅ **EM PRODUÇÃO** | `C:\TenisCashAgent\certificado\Certificado.pfx` |
+| LOJA03 S&T Rainha da Borborema | 44.052.617/0003-98 | ❌ pendente (já tem Tailscale 100.91.132.63) | `C:\TenisCashAgent\certificado\Certificado.pfx` |
 | LOJA04 S&T Ecommerce | 44.052.617/0004-79 | ❌ pendente | (sem loja física — ver nota) |
-| LOJA05 S&T Tambaú | 44.052.617/0005-50 | ❌ pendente | `C:\Chianca\NFe_Emissao005\*.pfx` |
-| LOJA06 S&T Tambiá | 44.052.617/0006-30 | ❌ pendente | `C:\Chianca\NFe_Emissao006\*.pfx` |
+| LOJA05 S&T Tambaú | 44.052.617/0005-50 | ❌ pendente | `C:\TenisCashAgent\certificado\Certificado.pfx` |
+| LOJA06 S&T Tambiá | 44.052.617/0006-30 | ❌ pendente | `C:\TenisCashAgent\certificado\Certificado.pfx` |
 
-> O padrão `NFe_Emissao00X` casa com o número da loja, mas **confirme na máquina** — pode variar. O `setup.ps1` auto-detecta qualquer `C:\Chianca\NFe_Emissao*` com `.pfx` dentro.
+> O `setup.ps1` procura o `.pfx` em `C:\TenisCashAgent\certificado\`; se não achar, pergunta o caminho.
 > **LOJA04 (ecommerce)** não tem PDV físico; a emissão dela é NFe modelo 55 (não NFC-e) e segue outro fluxo — não use este runbook pra ela ainda.
 
 ---
 
 ## 2. Pré-requisitos por loja
 
-1. **A máquina da loja tem a Chianca instalada e emitindo hoje** (logo tem o `.pfx` + a senha no `ConfigNFe.ini` + um **CSC já registrado** na SEFAZ-PB pra aquele CNPJ).
+1. **A máquina da loja tem o certificado A1** (`.pfx` + senha) e há um **CSC já registrado** na SEFAZ-PB pra aquele CNPJ.
 2. **Acesso à máquina** (AnyDesk pra ver a tela + colar comando, OU rodar direto nela).
 3. **A matriz precisa estar servindo os arquivos do agente** na porta 8000 (ver passo 3.0).
 4. **Conta Tailscale correta:** `bernardo_douglas@icloud.com` (Apple/iCloud). **NÃO** `sportsetennis-droid` (GitHub) — é outra tailnet.
@@ -94,7 +94,7 @@ cd C:\TenisCashAgent
 Set-ExecutionPolicy -Scope Process Bypass -Force
 .\setup.ps1
 ```
-O `setup.ps1` (idempotente): instala Node 20 (MSI se faltar winget) → baixa o agente → `npm install` → pergunta o **código da loja** (ex `LOJA03`) → **auto-detecta o PFX** em `C:\Chianca\NFe_Emissao*` e a senha no `ConfigNFe.ini` → gera o **AGENT_TOKEN** → registra a Scheduled Task `TenisCashFiscalAgent` (SYSTEM, no boot, auto-restart) → valida `GET /health`.
+O `setup.ps1` (idempotente): instala Node 20 (MSI se faltar winget) → baixa o agente → `npm install` → pergunta o **código da loja** (ex `LOJA03`) → **auto-detecta o PFX** em `C:\TenisCashAgent\certificado\` (ou pergunta) → gera o **AGENT_TOKEN** → registra a Scheduled Task `TenisCashFiscalAgent` (SYSTEM, no boot, auto-restart) → valida `GET /health`.
 
 **Anote o `AGENT_TOKEN`** que ele imprime em amarelo no final (precisa pro cadastro no central).
 
@@ -113,7 +113,7 @@ Isso publica o agente em **`https://<host-da-loja>.tail0386f5.ts.net`** (o Funne
 ### 3.4 (Na matriz/central) cadastrar o emissor + loja
 
 Você precisa de: **CNPJ, IE, CSC + idCSC, endereço completo, a URL do Funnel (3.3) e o AGENT_TOKEN (3.2)**.
-- **CSC + idCSC:** pegue da config da Chianca da loja (mesmo lugar do CSC da LOJA02: `<codigo_csc>...</codigo_csc><identificador_csc>...</identificador_csc>`) ou gere no portal SEFAZ-PB. É **por CNPJ**.
+- **CSC + idCSC:** gere no portal SEFAZ-PB. É **por CNPJ**.
 - **Endereço/IE:** do cadastro da empresa (ou do próprio certificado).
 
 Rode o script parametrizado (preencha o bloco `CONFIG` no topo dele):
@@ -131,7 +131,7 @@ Esperado: `status=100 (Autorizado)` na emissão e `status=135` no cancelamento.
 ### 3.6 (Na loja) primeira venda real + impressão
 
 No PDV (`teniscash.com.br/loja` logado como a loja): faça **uma venda pequena real**, confirme **"NFCe AUTORIZADA automaticamente"**, clique **Imprimir DANFE** → sai na térmica.
-> **Mantenha a Chianca como backup** até sair 2–3 cupons reais certos por esta loja.
+> Confira 2–3 cupons reais certos por esta loja antes de dar como pronta.
 
 ---
 
@@ -165,7 +165,7 @@ No PDV (`teniscash.com.br/loja` logado como a loja): faça **uma venda pequena r
 - [ ] `GET https://<funnel>/health` (da matriz) → ok
 - [ ] Teste R$1 produção → **cStat 100**, cancelado → **cStat 135**
 - [ ] Venda real no PDV → "NFCe AUTORIZADA automaticamente" + DANFE imprime
-- [ ] Chianca mantida de backup por alguns dias
+- [ ] 2–3 cupons reais conferidos
 
 ---
 
@@ -185,8 +185,8 @@ Uma revisão adversarial achou 17 bugs (caminho feliz OK; quebram sob carga/time
 ## 7. Lições da LOJA03 (2026-06-04) — aplicar nas próximas (01/05/06)
 
 - **`node-forge` já está no `package.json`** (corrigido). Antes faltava → o agente instalava mas **quebrava no 1º emit** (`Cannot find package 'node-forge'`). Hoje o `npm install` do `setup.ps1` já traz. Se pegar uma loja já quebrada: `cd C:\TenisCashAgent; Set-ExecutionPolicy -Scope Process Bypass -Force; npm install node-forge` + reinicia a task (`Stop-ScheduledTask`/`Start-ScheduledTask TenisCashFiscalAgent`).
-- **Numeração: use SÉRIE SEPARADA (ex. `nfceSerie: 2`), não série 1 + offset.** A Chianca emite na **série 1**; pôr o TenisCash na **série 2** (campo `nfceSerie` no CONFIG do `fiscal-register-store.js`, já parametrizado) torna colisão **impossível sem precisar saber o contador da Chianca**. Mais limpo que o offset 100000 da LOJA02.
-- **CSC/idCSC: `C:\Chianca\ConfigCHShop.ini`** → tags `<codigo_csc>` + `<identificador_csc>` (linha única XML). **IE + endereço:** a Receita (BrasilAPI `https://brasilapi.com.br/api/cnpj/v1/<14díg>`) dá razão + endereço completo; a **IE** só o dono/contador ou a config da Chianca tem (a Receita NÃO devolve IE).
+- **Numeração: use SÉRIE SEPARADA (ex. `nfceSerie: 2`), não série 1 + offset.** A **série 1** ficou com a numeração antiga; pôr o TenisCash na **série 2** (campo `nfceSerie` no CONFIG do `fiscal-register-store.js`, já parametrizado) torna colisão **impossível sem precisar saber o contador antigo**. Mais limpo que o offset 100000 da LOJA02.
+- **CSC/idCSC:** portal da SEFAZ-PB. **IE + endereço:** a Receita (BrasilAPI `https://brasilapi.com.br/api/cnpj/v1/<14díg>`) dá razão + endereço completo; a **IE** só o dono/contador tem (a Receita NÃO devolve IE).
 - **Funnel "frio":** depois do `tailscale funnel --bg 8765`, o 1º acesso público leva **~10-30s** (provisiona o cert TLS). **Aquecer** (GET `/health` com timeout 25s, 2-3 tentativas) ANTES do teste R$1 — senão o ping de 10s dá falso-negativo.
 - **Dupla emissão (corrigido no central, commit `4f3aebb`):** o auto-emit (`seller.js`) + a rota manual (`fiscal.js`) podiam gerar **2 cupons pra mesma venda**. Agora os dois checam idempotência por `saleId`. Se ainda vir 2 cupons pra 1 venda, cancela o extra.
 - **`npm` em janela PowerShell NOVA** precisa de `Set-ExecutionPolicy -Scope Process Bypass -Force` antes (o `npm` no Windows é `.ps1`, barrado pela execution policy).

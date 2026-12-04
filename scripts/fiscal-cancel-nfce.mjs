@@ -14,8 +14,9 @@ const MOTIVO = process.argv[3];
 if (!CHAVE || CHAVE.length !== 44) { console.error('Uso: <chave 44 digitos> "<motivo 15+ chars>"'); process.exit(1); }
 if (!MOTIVO || MOTIVO.length < 15) { console.error('Motivo precisa ter no mínimo 15 caracteres'); process.exit(1); }
 
-const PFX_PATH = 'C:\\Chianca\\NFe_Emissao001\\Certificado2026.pfx';
-const PFX_SENHA = '123456';
+const PFX_PATH = process.env.PFX_PATH;
+const PFX_SENHA = process.env.PFX_SENHA;
+if (!PFX_PATH || !PFX_SENHA) { console.error('Defina PFX_PATH e PFX_SENHA no ambiente'); process.exit(1); }
 
 (async () => {
   const cnpj = CHAVE.slice(6, 20);

@@ -21,11 +21,9 @@ async function getSefazDirect() {
 
 // PFX path por CNPJ (mesma convenção da rota fiscal)
 function pfxPathFor(cnpj) {
-  if (cnpj === '44052617000126') return 'C:\\Chianca\\NFe_Emissao001\\Certificado2026.pfx';
   return process.env['PFX_PATH_' + cnpj] || null;
 }
 function pfxSenhaFor(cnpj) {
-  if (cnpj === '44052617000126') return '123456';
   return process.env['PFX_SENHA_' + cnpj] || null;
 }
 

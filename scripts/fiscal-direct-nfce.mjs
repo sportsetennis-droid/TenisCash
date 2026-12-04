@@ -18,8 +18,9 @@ const prisma = new PrismaClient();
 const PROD = process.argv.includes('--prod');
 const TP_AMB = PROD ? 1 : 2;
 const CNPJ_EMITENTE = '44052617000126';
-const PFX_PATH = 'C:\\Chianca\\NFe_Emissao001\\Certificado2026.pfx';
-const PFX_SENHA = '123456';
+const PFX_PATH = process.env.PFX_PATH;
+const PFX_SENHA = process.env.PFX_SENHA;
+if (!PFX_PATH || !PFX_SENHA) { console.error('Defina PFX_PATH e PFX_SENHA no ambiente'); process.exit(1); }
 
 const SVRS_URL = PROD
   ? 'https://nfce.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx'

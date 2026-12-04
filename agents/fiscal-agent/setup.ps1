@@ -75,7 +75,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 Ok 'dependencias OK'
 
-# 5. .env (le automaticamente do Chianca se disponivel, ou pergunta)
+# 5. .env (procura o certificado em C:\TenisCashAgent\certificado, ou pergunta)
 Step 5 'Configurando .env'
 $envFile = "$WORK\.env"
 if (Test-Path $envFile) {
@@ -86,27 +86,15 @@ if (Test-Path $envFile) {
   $pfxSenha = $null
   $storeLabel = Read-Host 'Codigo desta loja (ex: LOJA03)'
 
-  # Procura pasta NFe_Emissao* com .pfx dentro
-  if (Test-Path 'C:\Chianca') {
-    $nfePastas = Get-ChildItem 'C:\Chianca' -Directory -Filter 'NFe_Emissao*' -ErrorAction SilentlyContinue
-    foreach ($p in $nfePastas) {
-      $pfxs = Get-ChildItem $p.FullName -Filter '*.pfx' -ErrorAction SilentlyContinue
-      if ($pfxs) {
-        $pfxPath = $pfxs[0].FullName
-        # tenta ler senha do ConfigNFe.ini
-        $ini = Join-Path $p.FullName 'ConfigNFe.ini'
-        if (Test-Path $ini) {
-          $raw = Get-Content $ini -Raw
-          $m = [regex]::Match($raw, 'ACESSO\s*=>?\s*([^\r\n]+)')
-          if ($m.Success) { $pfxSenha = $m.Groups[1].Value.Trim() }
-        }
-        break
-      }
-    }
+  # Procura o .pfx na pasta de certificado do agente
+  $certDir = 'C:\TenisCashAgent\certificado'
+  if (Test-Path $certDir) {
+    $pfxs = Get-ChildItem $certDir -Filter '*.pfx' -ErrorAction SilentlyContinue
+    if ($pfxs) { $pfxPath = $pfxs[0].FullName }
   }
 
   if (-not $pfxPath) {
-    $pfxPath = Read-Host 'Caminho do PFX (ex: C:\Chianca\NFe_Emissao003\Certificado2026.pfx)'
+    $pfxPath = Read-Host 'Caminho do PFX (ex: C:\TenisCashAgent\certificado\Certificado.pfx)'
     if (-not (Test-Path $pfxPath)) { Fail "PFX nao existe: $pfxPath" }
   } else {
     Write-Host "  PFX detectado: $pfxPath" -ForegroundColor Gray

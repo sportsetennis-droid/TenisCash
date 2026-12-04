@@ -21,7 +21,7 @@ const { PrismaClient } = require('@prisma/client'); const prisma = new PrismaCli
   const file = path.join(dir, 'fiscal-config-' + stamp + '.json');
   fs.writeFileSync(file, JSON.stringify({
     geradoEm: new Date().toISOString(),
-    nota: 'Config fiscal completa (issuers + roteamento de agentes). CONTEM SEGREDOS - nao commitar. PFX ficam em C:\\Chianca\\NFe_Emissao0XX\\ em cada maquina de loja; AGENT_TOKEN tambem em C:\\TenisCashAgent\\.env de cada loja.',
+    nota: 'Config fiscal completa (issuers + roteamento de agentes). CONTEM SEGREDOS - nao commitar. PFX fica no fiscal-agent-cloud (Railway) e em C:\\TenisCashAgent\\certificado\\ quando ha agente local; AGENT_TOKEN tambem em C:\\TenisCashAgent\\.env de cada loja.',
     issuers, stores,
   }, null, 2));
   console.log('Backup fiscal salvo: ' + file);

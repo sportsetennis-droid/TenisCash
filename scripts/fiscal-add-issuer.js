@@ -23,9 +23,9 @@ const DATA = {
   environment: 'production',
   csc: null,       // aguardando geração no portal SEFAZ-PB
   cscId: null,
-  crt: 3,          // Regime Normal (igual à matriz — confirmado via DANFE Chianca)
+  crt: 3,          // Regime Normal (igual à matriz — confirmado via DANFE)
   active: true,
-  // Numeração: usa série 1 + começa em 100000 pra não conflitar com Chianca histórico
+  // Numeração: usa série 1 + começa em 100000 pra não conflitar com a numeração antiga
   nfceSerie: 1,
   nfceNextNumber: 100000,
   nfeSerie: 1,

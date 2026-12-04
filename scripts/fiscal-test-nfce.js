@@ -41,7 +41,7 @@ const cnpj = (args.cnpj || '44052617000126').replace(/\D/g, '');
   console.log('  NCM:', produtoReal.ncm, '| CFOP:', produtoReal.cfop, '| Preço: R$', produtoReal.price);
 
   // Payload com TRIBUTAÇÃO REAL da Meta Esportes (Regime Normal CRT=3):
-  // Baseado no DANFE real NFe #2141 que o Chianca emitiu:
+  // Baseado no DANFE real NFe #2141 emitido pelo sistema antigo:
   //   CST=00 (Tributação Integral), Alíquota ICMS=20%, Unidade=UND
   const aliqIcms = 20; // %
   const vBC = produtoReal.price;
