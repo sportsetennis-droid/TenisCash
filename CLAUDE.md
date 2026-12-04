@@ -784,7 +784,7 @@ Varrer a base **fornecedor por fornecedor** (emissor da NFe de entrada) e achar/
 - **Cada loja emite pela PRÓPRIA máquina** (agente v2.1-troca em `C:\TenisCashAgent`, stateless — issuer vai no body; cert do grupo assina qualquer filial). Matriz FORA da rota fiscal (ordem do dono: "cada máquina precisa estar tudo sobre cada loja"). Failover automático loja-cobre-loja no `fiscalAgentClient`.
 - **TROCA nunca é "cupom da diferença"**: devolução NFe 55 (série 2, finNFe=4, CFOP 1202, NFref) + cupom novo VALOR CHEIO com pagamentos `05 Crédito Loja` + diferença. Estoque mexe SÓ no StoreStock (devolvido volta, novo sai); comprado intocado.
 - **PB é SVRS no modelo 55 também** — `nfe.sefaz.pb.gov.br` NÃO EXISTE em DNS. Agente 2.0 quebra em mod-55; roteamento por versão manda payload de troca/55 só pra agente >=2.1.
-- **NFe própria = SÉRIE 2 em todos os CNPJs** (Chianca usa série 1). Número fiscal autorizado NÃO se reusa nem cancelado (539) — testes sempre com 9000xx novo, R$ baixo, e CANCELAR depois.
+- **NFe própria = SÉRIE 2 em todos os CNPJs** (série 1 não se usa). Número fiscal autorizado NÃO se reusa nem cancelado (539) — testes sempre com 9000xx novo, R$ baixo, e CANCELAR depois.
 - **Ferramentas**: `scripts/fiscal-status.js` (raio-x read-only) · `scripts/fiscal-test-emit.js LOJA0X 9000NN` (teste real c/ cancelamento) · `scripts/fiscal-backup-config.js` (backup com SEGREDOS pra C:\Users\sport\TenisCashBackups — NUNCA commitar).
 - Matar agente local: pela PORTA (`Get-NetTCPConnection -LocalPort 8765`) — CommandLine não carrega o path e você mata o processo errado/nenhum.
 

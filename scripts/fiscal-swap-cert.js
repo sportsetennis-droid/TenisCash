@@ -11,9 +11,9 @@
 //   2. --apply: sobe PFX_BASE64 + PFX_SENHA no serviço fiscal-agent-cloud
 //      (Railway; setar variável já redeploya sozinho) — é ele que atende
 //      as 6 lojas hoje (Store.fiscalAgentUrl).
-//   3. --apply: troca o arquivo local C:\Chianca\NFe_Emissao001\Certificado2026.pfx
-//      (com backup .vencido.bak) — usado pelo Chianca ERP e pelo agente da
-//      matriz (failover FISCAL_EXTRA_AGENTS) — e reinicia a task do agente.
+//   3. --apply: se LOCAL_PFX_PATH estiver definido, troca esse arquivo local
+//      (com backup .vencido.bak) — usado pelo agente da matriz
+//      (failover FISCAL_EXTRA_AGENTS) — e reinicia a task do agente.
 //   4. Espera o /health do cloud voltar com o cert novo.
 //
 // Depois: node scripts/fiscal-test-emit.js LOJA02 9000NN  (emite R$ baixo + cancela)
@@ -25,7 +25,7 @@ const { execFileSync, execSync } = require('node:child_process');
 
 const CLOUD_SERVICE = 'fiscal-agent-cloud';
 const CLOUD_HEALTH = 'https://fiscal-agent-cloud-production.up.railway.app/health';
-const CHIANCA_PFX = 'C:\\Chianca\\NFe_Emissao001\\Certificado2026.pfx';
+const LOCAL_PFX = process.env.LOCAL_PFX_PATH || null;
 const CNPJ_BASE_ESPERADO = '44052617';
 
 const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
@@ -73,7 +73,7 @@ console.log('✅ Certificado válido pro grupo ' + cnpjCert.slice(0, 8));
 if (!APPLY) {
   console.log('\nDRY-RUN (nada alterado). Com --apply eu faço:');
   console.log('  1. Railway ' + CLOUD_SERVICE + ': PFX_BASE64 + PFX_SENHA novos (redeploya sozinho)');
-  console.log('  2. Troca ' + CHIANCA_PFX + ' (backup .vencido.bak) + reinicia task TenisCashFiscalAgent');
+  console.log('  2. ' + (LOCAL_PFX ? 'Troca ' + LOCAL_PFX + ' (backup .vencido.bak) + reinicia task TenisCashFiscalAgent' : 'Sem LOCAL_PFX_PATH: não troca arquivo local'));
   console.log('  3. Espera o /health do cloud voltar');
   console.log('  4. Você roda: node scripts/fiscal-test-emit.js LOJA02 9000NN');
   process.exit(0);
@@ -84,15 +84,16 @@ const b64 = fs.readFileSync(pfxPath).toString('base64');
 console.log('\n[1/3] Subindo cert novo pro ' + CLOUD_SERVICE + ' (' + b64.length + ' chars base64)…');
 execSync(`railway variables --set "PFX_BASE64=${b64}" --set "PFX_SENHA=${senha}" --service ${CLOUD_SERVICE}`, { stdio: 'inherit', cwd: path.resolve(__dirname, '..') });
 
-// --- 3. Troca o PFX local (Chianca ERP + agente da matriz) ---
-console.log('[2/3] Trocando PFX local da matriz/Chianca…');
+// --- 3. Troca o PFX local (agente da matriz) ---
+console.log('[2/3] Trocando PFX local da matriz…');
 try {
-  if (fs.existsSync(CHIANCA_PFX)) {
-    const bak = CHIANCA_PFX + '.vencido-' + new Date().toISOString().slice(0, 10) + '.bak';
-    if (!fs.existsSync(bak)) fs.copyFileSync(CHIANCA_PFX, bak);
+  if (!LOCAL_PFX) throw new Error('LOCAL_PFX_PATH não definido — pulando arquivo local');
+  if (fs.existsSync(LOCAL_PFX)) {
+    const bak = LOCAL_PFX + '.vencido-' + new Date().toISOString().slice(0, 10) + '.bak';
+    if (!fs.existsSync(bak)) fs.copyFileSync(LOCAL_PFX, bak);
   }
-  fs.copyFileSync(pfxPath, CHIANCA_PFX);
-  console.log('  arquivo trocado:', CHIANCA_PFX);
+  fs.copyFileSync(pfxPath, LOCAL_PFX);
+  console.log('  arquivo trocado:', LOCAL_PFX);
   try {
     execSync('schtasks /end /tn TenisCashFiscalAgent', { stdio: 'ignore' });
     execSync('schtasks /run /tn TenisCashFiscalAgent', { stdio: 'ignore' });

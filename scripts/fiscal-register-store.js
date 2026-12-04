@@ -31,7 +31,7 @@ const CONFIG = {
   state: 'PB',
   zip: 'INFORMAR',
   phone: '',
-  // NFC-e — pegar da config da Chianca da loja (codigo_csc + identificador_csc) ou portal SEFAZ-PB
+  // NFC-e — pegar no portal SEFAZ-PB
   csc: 'INFORMAR',
   cscId: '000002',                     // idCSC (string, ex '000001' / '000002')
   crt: 3,                              // 3 = Regime Normal

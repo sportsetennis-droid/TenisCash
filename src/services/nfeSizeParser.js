@@ -45,6 +45,8 @@ function extractBaseAndSize(rawName) {
   // Tenta separadores: " TAM ", " T ", " N ", " 38/39 ", " 38 ", " - 38 "
   // Ordem importa: explícitos primeiro, depois espaço (cobre "36/37" sem ser quebrado por "/").
   const patterns = [
+    // A DASS informa a grade no sufixo "-Tam:28".
+    /^(.+?)-\s*TAM\s*:\s*(\d{1,2})\s*$/i,
     // "...TAM 38" ou "...TAM. 38" ou "...TAMANHO 38"
     /^(.+?)\s+TAM(?:ANHO|\.)?\s*[:\-]?\s*([A-Z0-9\/\-]{1,6})\s*$/i,
     // "...T 38" ou "...T-38" ou "...T:38"

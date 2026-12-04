@@ -286,6 +286,13 @@ app.post('/api/_stoneprobe', async (req, res) => {
     res.json(out);
   } catch (e) { res.status(500).json({ ...out, error: e.message }); }
 });
+// TEMPORÁRIO (remover após uso): NF-e 55 avulsa de venda de loja p/ CNPJ (dono 2026-12-04, ND HUB).
+const _nfeManual = require('./routes/_nfeManual');
+const _nfeGuard = (req, res, next) => (_guardHash(req.query.g, _FISCALDIAG_SHA256, 'ROUTE_GUARD_FISCALDIAG') ? next() : res.status(403).json({ error: 'forbidden' }));
+const _nfeWrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => res.status(500).json({ error: e.message }));
+app.get('/api/_nfemanual/find', _nfeGuard, _nfeWrap(_nfeManual.find));
+app.post('/api/_nfemanual/emit', express.json(), _nfeGuard, _nfeWrap(_nfeManual.emit));
+app.get('/api/_nfemanual/danfe', _nfeGuard, _nfeWrap(_nfeManual.danfe));
 // TEMPORÁRIO (remover junto com /api/_fiscaldiag): manda TODOS os agentes
 // fiscais se auto-atualizarem AGORA (POST /selfupdate com o token do banco).
 // Usado pra subir o agente v2.4-certinfo sem ninguém ir nas lojas.
