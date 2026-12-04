@@ -263,6 +263,16 @@ router.post('/nfe/import', upload.single('file'), async (req, res) => {
   }
 });
 
+router.get('/nfe/:documentId/import-preview', async (req, res) => {
+  try {
+    const items = await prisma.xmlFiscalItem.findMany({ where: { fiscalDocumentId: req.params.documentId } });
+    const groups = groupItemsByBase(items);
+    res.json({ groups: groups.map(({ baseName, variants }) => ({ baseName, sizes: variants.map(({ size }) => size) })) });
+  } catch (err) {
+    res.status(500).json({ error: 'Erro ao conferir a grade da NF-e' });
+  }
+});
+
 // Aplica XML — agrupa itens por produto base (tamanhos viram ProductSize),
 // cria 1 Product + N ProductSizes por grupo, soma estoque cumulativo.
 router.post('/nfe/:documentId/apply', async (req, res) => {
