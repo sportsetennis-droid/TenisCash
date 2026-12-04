@@ -30,8 +30,8 @@ PDV (loja.html) ──► Central (Railway) ──► Store.fiscalAgentUrl (funn
 | 06 Tambiá | 0006-30 | `sportsetennis` (100.99.238.38) | https://sportsetennis.tail0386f5.ts.net | 2 |
 
 - **CSC é do GRUPO (CNPJ-raiz)** — o portal SEFAZ lista os 2 códigos no CNPJ da matriz mesmo consultando pela IE da filial. Em uso: `2418…/ID 000002` (todas) e `B31D…/ID 1` (LOJA01). Valores: banco `FiscalIssuer.csc/cscId` + backup local (seção 8).
-- **Séries**: NFC-e = série 1 (LOJA02/04) ou 2 (demais) com numeração a partir de 100000. **NFe 55 própria (devolução/ecommerce) = SÉRIE 2 em TODAS** a partir de 100000 — a Chianca emite 55 na série 1, colisão impossível.
-- **Token do agente**: `C:\TenisCashAgent\.env` (AGENT_TOKEN) em cada loja = `Store.fiscalAgentToken` no banco. **PFX**: `C:\Chianca\NFe_Emissao0XX\Certificado2026.pfx` em cada máquina (caminho no `.env` do agente).
+- **Séries**: NFC-e = série 1 (LOJA02/04) ou 2 (demais) com numeração a partir de 100000. **NFe 55 própria (devolução/ecommerce) = SÉRIE 2 em TODAS** a partir de 100000 — a série 1 ficou com a numeração antiga, colisão impossível.
+- **Token do agente**: `C:\TenisCashAgent\.env` (AGENT_TOKEN) em cada loja = `Store.fiscalAgentToken` no banco. **PFX**: `C:\TenisCashAgent\certificado\Certificado.pfx` em cada máquina (caminho no `.env` do agente).
 - Logins/segredos (senhas, CSC, tokens): **NÃO ficam neste arquivo** — ver o backup local `C:\Users\sport\TenisCashBackups\` (fora do repo) e o banco (`FiscalIssuer`/`Store`).
 
 ## 3. Operações do caixa (PDV → seção "🧾 Cupom fiscal")

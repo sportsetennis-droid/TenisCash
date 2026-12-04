@@ -7,7 +7,7 @@ Agente leve que roda **dentro da máquina de cada loja**. Recebe ordens do Tenis
 ## Pré-requisitos por máquina
 
 - Windows 10/11
-- **Certificado A1 instalado** (geralmente em `C:\Chianca\NFe_Emissao0XX\Certificado*.pfx`)
+- **Certificado A1 instalado** (geralmente em `C:\TenisCashAgent\certificado\Certificado.pfx`)
 - **CSC gerado** no portal SEFAZ-PB pro CNPJ daquela loja
 - **Tailscale instalado e logado** na mesma conta (ver `setup-tailscale.md`)
 - PowerShell aberto **como Administrador**
@@ -28,7 +28,7 @@ O `setup.ps1`:
 2. Baixa os arquivos do agente (index.js, fiscalSefazDirect.mjs, fiscalAcquirers.js, package.json) da matriz via Tailscale
 3. Roda `npm install`
 4. Pergunta: código da loja (LOJA02, LOJA03, etc)
-5. **Detecta automaticamente** o PFX em `C:\Chianca\NFe_Emissao*\` e lê a senha do `ConfigNFe.ini` (se não achar, pergunta)
+5. **Detecta automaticamente** o PFX em `C:\TenisCashAgent\certificado\` (se não achar, pergunta o caminho e a senha)
 6. Gera AGENT_TOKEN aleatório de 32 chars
 7. Cria `.env` (UTF-8 sem BOM, line endings Unix)
 8. Registra Scheduled Task que sobe o agente no boot como SYSTEM com restart automático
@@ -93,7 +93,7 @@ Get-Content C:\TenisCashAgent\agent.log -Tail 20
 ```
 
 **Cert path com backslash dá erro `pem`:**
-O `setup.ps1` salva path com forward-slash (`C:/Chianca/...`). Se o `.env` tiver backslash, edita pra `/`.
+O `setup.ps1` salva path com forward-slash (`C:/TenisCashAgent/certificado/...`). Se o `.env` tiver backslash, edita pra `/`.
 
 **Numeração de NFCe drift:**
 Numeração é controlada pelo central (FiscalIssuer.nfceNextNumber no banco Railway). O agente é stateless. Pra retomar após problema, ajusta no banco direto.

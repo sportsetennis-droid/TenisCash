@@ -108,7 +108,7 @@ Para **LOJA05 (Tambaú)** e **LOJA06 (Tambiá)** — hoje **sem agente fiscal**.
    certificado PFX da empresa via Tailscale).
 2. Subir o **Tailscale funnel** da máquina e pegar a URL pública (`https://<host>.tailXXXX.ts.net`).
 3. No banco, gravar na `Store` da loja: `fiscalAgentUrl` + `fiscalAgentToken` (X-Agent-Token).
-4. Conferir `FiscalIssuer`: CNPJ, `nfceSerie` (evitar colisão com a Chianca — TenisCash usa
+4. Conferir `FiscalIssuer`: CNPJ, `nfceSerie` (evitar colisão com a numeração antiga — TenisCash usa
    série diferente), `nfceNextNumber`, `environment=production`, `active=true`.
 5. Emitir 1 cupom de teste (R$1) → validar cStat 100 (autorizado).
 6. Instalar a impressora (Runbook A).

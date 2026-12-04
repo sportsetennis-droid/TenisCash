@@ -45,13 +45,11 @@ async function getSefazDirect() {
 
 // PFX path por CNPJ (resolve a partir do disco do servidor)
 function pfxPathFor(cnpj) {
-  // Convenção: o admin coloca em /c/Chianca/NFe_Emissao001/Certificado2026.pfx
-  // Em produção pode-se mapear pra storage seguro via env
-  if (cnpj === '44052617000126') return 'C:\\Chianca\\NFe_Emissao001\\Certificado2026.pfx';
+  // Certificado só por variável de ambiente (PFX_PATH_<cnpj>). As lojas emitem
+  // pelo Fiscal Agent, que tem o certificado dele.
   return process.env['PFX_PATH_' + cnpj] || null;
 }
 function pfxSenhaFor(cnpj) {
-  if (cnpj === '44052617000126') return '123456';
   return process.env['PFX_SENHA_' + cnpj] || null;
 }
 
@@ -1439,7 +1437,7 @@ router.post('/nfe', async (req, res) => {
     // IDEMPOTÊNCIA — mesma venda = no MÁXIMO uma NFe. Se já há doc NFE autorizado
     // pra esse saleId, devolve ele e NÃO re-emite. (Este caminho usa o provedor
     // Brasil NFe via apiToken — não passa por Fiscal Agent/PFX, então não sofre o
-    // problema de path C:\Chianca no Railway.)
+    // problema de certificado em disco no Railway.)
     if (saleId) {
       const existingDoc = await prisma.fiscalDocument.findFirst({
         where: { saleId, docType: 'NFE', status: { in: ['authorized', 'processing'] } },
