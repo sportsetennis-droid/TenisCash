@@ -38,13 +38,7 @@ Vendas com cliente identificado, últimos 2 meses, por loja (cliente / total de 
 
 **É o maior bloqueio da prova 1.** Sem cliente na venda, nenhuma métrica de retorno, indicação ou safra existe. A meta da especificação para o vendedor ("compras com cliente cadastrado") tem piso de 90%; hoje o número é perto de 5%.
 
-## 2. ERP Chianca
-
-- No código do TenisCash não existe importação nem exportação de vendas da Chianca. O nome Chianca aparece só no fiscal: certificado, série 1 e layout do cupom.
-- No PC (`C:\Chianca`) está o cliente da Chianca: IntegraCH, WS_CHNet e as pastas de emissão de NF-e. Os dados ficam no servidor deles, acessados por web service. Não foi achada nenhuma exportação de vendas com CPF e vendedor.
-- **Próximo passo:** perguntar à Chianca se o sistema gera um arquivo diário (CSV ou XML) com CPF do cliente, vendedor, loja, data, itens, valor e custo. Sem isso, o histórico anterior a junho de 2026 não entra na conta.
-
-## 3. Modelo de dados: o que reaproveita, o que falta, o que conflita
+## 2. Modelo de dados: o que reaproveita, o que falta, o que conflita
 
 | Entidade da especificação | Reaproveita | Falta | Conflita / decisão |
 |---|---|---|---|
@@ -64,10 +58,9 @@ Vendas com cliente identificado, últimos 2 meses, por loja (cliente / total de 
 | Consentimento | `Consent` (escopo, data, revogação), `User.lgpdAccepted` | Saída de mensagens que fique gravada | Hoje o "parar" do robô dura só 24 h, em memória |
 | Painéis | Ranking e comissão (loja.html), painel de vendas, carteira do vendedor | Painéis de Vendedor, Loja, Ação e Significado da especificação | — |
 
-## 4. Decisões que o Douglas precisa tomar antes da fase 1
+## 3. Decisões que o Douglas precisa tomar antes da fase 1
 
-1. **Cliente obrigatório na venda.** Proposta: o PDV não fecha venda sem cliente (CPF ou telefone), com um botão "cliente não quis se identificar" que conta contra o piso de 90%. Sem isso, a prova 1 não sai do zero.
+1. **Cliente obrigatório na venda (decidido pelo Douglas em 04/12/2026: "Nome do cliente pelo menos").** O PDV não fecha venda sem pelo menos o nome do cliente. CPF e telefone continuam pedidos, mas não travam a venda. Sem isso, a prova 1 não sai do zero.
 2. **Cliente oficial = User; vendedor = User com papel de vendedor.** Nada de tabela nova para os dois; só os campos que faltam (migração só aditiva).
 3. **WhatsApp pela Evolution que já está no ar,** sem montar n8n + W-API, reaproveitando a transcrição local que já existe.
-4. **Chianca:** alguém pede à Chianca a exportação diária de vendas com CPF e vendedor.
-5. **Janela de 60 dias:** fica valendo como proposta até a fase 1 juntar dados. A reconferência acontece depois de 3 meses com o cliente identificado.
+4. **Janela de 60 dias:** fica valendo como proposta até a fase 1 juntar dados. A reconferência acontece depois de 3 meses com o cliente identificado.
