@@ -32,7 +32,7 @@ async function semear(prisma) {
     console.warn('[rh-acesso]', estado.aviso);
     return [];
   }
-  await prisma.config.upsert({ where: { key: KEY }, create: { key: KEY, value: JSON.stringify([jonas[0].id]) }, update: {} });
+  await prisma.config.upsert({ where: { key: KEY }, create: { id: KEY, key: KEY, value: JSON.stringify([jonas[0].id]) }, update: {} });
   estado.origem = 'semeado: Jonas';
   console.log('[rh-acesso] recrutamento liberado para o Jonas');
   return [jonas[0].id];
