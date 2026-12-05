@@ -59,6 +59,7 @@ textarea{min-height:80px}
 .sa{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #f0f0f2;padding:7px 0}.sa .pt{font-weight:800;white-space:nowrap}
 .stars{display:flex;gap:4px}.stars button{width:36px;height:36px;border:1px solid var(--line);background:#fff;border-radius:8px;font-weight:800;cursor:pointer}.stars button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
 .login{max-width:380px;margin:80px auto;text-align:center}
+body.recrut .so-dono,body.recrut #jgo{display:none!important}
 @media (max-width:700px){main{padding:12px}.kanban{grid-template-columns:repeat(6,80vw)}}
 </style>
 <link rel="stylesheet" href="/_mobile.css?v=1"><script src="/_mobile.js?v=1" defer></script>
@@ -69,7 +70,8 @@ textarea{min-height:80px}
 <main id="main"></main>
 <div id="drawer"><div class="p" id="dp"></div></div>
 <script>
-const TOKEN = localStorage.getItem('tc_admin_token');
+// Admin entra com o token do admin; quem tem acesso de recrutamento (ex.: vendedor) entra com o login do app.
+const TOKEN = localStorage.getItem('tc_admin_token') || localStorage.getItem('tc_token');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = (d) => { if (!d) return ''; const s = String(d); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : new Date(s).toLocaleDateString('pt-BR', { timeZone: 'America/Fortaleza' }); };
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -88,7 +90,7 @@ async function openFile(p) {
 }
 const STAGE_LABEL = { NOVO: 'Novos', TRIAGEM: 'Triagem', ENTREVISTA: 'Entrevista', PROPOSTA: 'Proposta', CONTRATADO: 'Contratados', REPROVADO: 'Reprovados' };
 let META = null, DASH = null, TAB = 'painel';
-const TABS = [['painel', 'Painel'], ['vagas', 'Vagas'], ['candidatos', 'Candidatos'], ['equipe', 'Equipe'], ['ferias', 'Férias'], ['docs', 'Documentos'], ['check', 'Admissão / Desligamento'], ['aval', 'Avaliações']];
+let TABS = [['painel', 'Painel'], ['vagas', 'Vagas'], ['candidatos', 'Candidatos'], ['equipe', 'Equipe'], ['ferias', 'Férias'], ['docs', 'Documentos'], ['check', 'Admissão / Desligamento'], ['aval', 'Avaliações']];
 const $m = () => document.getElementById('main');
 
 function nav() {
@@ -115,7 +117,7 @@ const VIEWS = {
 
   async vagas() {
     const jobs = await api('/jobs');
-    $m().innerHTML = '<div class="card"><h2>Vagas<span class="sp"></span><button class="btn" id="nj">+ Nova vaga</button></h2><table><tr><th>Vaga</th><th>Loja</th><th>Status</th><th>Candidatos</th><th>Link</th></tr>' +
+    $m().innerHTML = '<div class="card"><h2>Vagas<span class="sp"></span><button class="btn so-dono" id="nj">+ Nova vaga</button></h2><table><tr><th>Vaga</th><th>Loja</th><th>Status</th><th>Candidatos</th><th>Link</th></tr>' +
       (jobs.map((j) => '<tr class="click" data-id="' + j.id + '"><td><b>' + esc(j.title) + '</b><div class="muted">' + esc(j.salaryText || '') + '</div></td><td>' + esc(j.storeName || '—') + '</td><td>' +
         '<span class="pill ' + (j.status === 'ABERTA' ? 'p-ok' : 'p-mute') + '">' + j.status + '</span></td><td>' + j.candidates + (j.newCandidates ? ' <span class="pill p-brand">' + j.newCandidates + ' novos</span>' : '') +
         '</td><td><button class="btn g" data-copy="' + esc(j.slug) + '">Copiar link</button></td></tr>').join('') || '<tr><td colspan="5" class="muted">Nenhuma vaga ainda.</td></tr>') + '</table></div>';
@@ -325,11 +327,11 @@ async function candidate(id) {
     '<div class="card"><b>Mover no processo</b><div class="row"><label>Etapa<select id="cs">' + META.stages.filter((s) => s !== 'CONTRATADO').map((s) => '<option value="' + s + '"' + (s === c.stage ? ' selected' : '') + '>' + STAGE_LABEL[s] + '</option>').join('') + '</select></label>' +
     '<label>Nota (1–5)<select id="cr"><option value="">—</option>' + [1, 2, 3, 4, 5].map((n) => '<option' + (c.rating === n ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label><label>Entrevista em (gera o link de vídeo)<input id="ci" type="datetime-local"></label></div>' +
     '<label>Anotação<textarea id="cnote" placeholder="Como foi a conversa, pontos fortes, dúvidas…"></textarea></label><label id="rrl" style="display:none">Motivo da reprovação<input id="rr"></label><div class="msg" id="cmm"></div><button class="btn" style="margin-top:10px" id="cgo">Salvar</button></div>' +
-    '<div class="card"><b>Contratar</b><div class="row"><label>Loja<select id="hs">' + storeOpts(c.storeId) + '</select></label><label>Admissão<input id="ha" type="date"></label><label>Salário (R$)<input id="hsal" value="1790,00"></label></div>' +
+    '<div class="card so-dono"><b>Contratar</b><div class="row"><label>Loja<select id="hs">' + storeOpts(c.storeId) + '</select></label><label>Admissão<input id="ha" type="date"></label><label>Salário (R$)<input id="hsal" value="1790,00"></label></div>' +
     '<div class="muted" style="margin-top:6px">Cria o funcionário (vendedor, loja, salário, admissão) e abre o checklist de admissão. Ele entra no app pelo "esqueci a senha" com código no WhatsApp.</div><button class="btn ok" style="margin-top:10px" id="hgo">Contratar ' + esc(c.name.split(' ')[0]) + '</button><div class="msg" id="hm"></div></div>') +
     '<div class="card"><b>Histórico</b>' + c.events.map((e) => '<div class="ev"><small class="muted">' + new Date(e.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza' }) + '</small><div>' + esc(e.kind.replace('_', ' ').toLowerCase()) +
       (e.toStage && e.fromStage && e.toStage !== e.fromStage ? ': ' + STAGE_LABEL[e.fromStage] + ' → ' + STAGE_LABEL[e.toStage] : '') + (e.scheduledAt ? ' · ' + new Date(e.scheduledAt).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza' }) : '') + (e.note ? '<div>' + esc(e.note) + '</div>' : '') + '</div></div>').join('') + '</div>' +
-    '<button class="btn r" style="margin-top:6px" id="cdel">Excluir candidato e currículo (LGPD)</button>');
+    '<button class="btn r so-dono" style="margin-top:6px" id="cdel">Excluir candidato e currículo (LGPD)</button>');
   wireEval(c, id);
   document.getElementById('cdel').onclick = async () => { if (!confirm('Apagar ' + c.name + ' e o currículo de vez? Não dá para desfazer.')) return; try { await api('/candidates/' + id, 'DELETE'); closeDrawer(); go('candidatos'); } catch (e) { alert(e.message); } };
   const cv = document.getElementById('cv'); if (cv) cv.onclick = () => openFile('/candidates/' + id + '/resume');
@@ -422,8 +424,14 @@ function reviewForm(d, r) {
   if (!TOKEN) { $m().innerHTML = '<div class="login card"><h2>Entre no admin primeiro</h2><a class="btn" href="/admin.html">Ir para o admin</a></div>'; return; }
   try { META = await api('/meta'); DASH = await api('/dashboard'); }
   catch (e) { $m().innerHTML = '<div class="login card"><h2>' + esc(e.message) + '</h2><a class="btn" href="/admin.html">Entrar no admin</a></div>'; return; }
+  if (META.access === 'recrutamento') {
+    // Acesso só de recrutamento: vagas e candidatos (análise). O resto do RH fica com o dono.
+    TABS = TABS.filter(([k]) => k === 'vagas' || k === 'candidatos');
+    document.querySelector('header a[href="/admin.html"]').remove();
+    document.body.classList.add('recrut');
+  }
   const h = (location.hash || '').slice(1).split('?')[0];
-  go(TABS.some(([k]) => k === h) ? h : 'painel');
+  go(TABS.some(([k]) => k === h) ? h : TABS[0][0]);
 })();
 </script>
 </body>
