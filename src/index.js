@@ -778,6 +778,8 @@ app.get('/api/health', (req, res) => {
   try { cuidadorDeMarca = require('./services/cuidadorDeMarca').estadoCuidadorDeMarca(); } catch (_) {}
   let markupMinimo = null;
   try { markupMinimo = require('./services/markupMinimo').estadoMarkupMinimo(); } catch (_) {}
+  let rhAcessoRecrutamento = null;
+  try { rhAcessoRecrutamento = require('./services/rh/acessoRecrutamento').estadoAcessoRecrutamento(); } catch (_) {}
   let baixaVendas = null;
   try { baixaVendas = require('./services/baixaVendasMonitor').estadoBaixaVendas(); } catch (_) {}
   let recebimentoAutomatico = null;
@@ -798,6 +800,7 @@ app.get('/api/health', (req, res) => {
     recebimentoAutomatico,
     cuidadorDeMarca,
     markupMinimo,
+    rhAcessoRecrutamento,
     baixaVendas,
     nuvemshopAutoUpload,
     nuvemshopCardMirror,

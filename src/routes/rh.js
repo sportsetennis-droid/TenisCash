@@ -5,7 +5,7 @@
 const express = require('express');
 const multer = require('multer');
 const rateLimit = require('express-rate-limit');
-const { authMiddleware, adminMiddleware, prisma } = require('../middleware');
+const { authMiddleware, prisma } = require('../middleware');
 const rh = require('../services/rh');
 const store = require('../services/rh/store');
 
@@ -91,9 +91,25 @@ router.use('/me', me);
 // ───────── Admin ─────────
 const admin = express.Router();
 // Dados de RH (salário, documentos, currículos): só dono/administração, não gerente.
-admin.use(authMiddleware, adminMiddleware, (req, res, next) => (['admin', 'superadmin'].includes(req.userRole) ? next() : res.status(403).json({ error: 'RH restrito ao dono e à administração.' })));
-admin.get('/dashboard', (req, res) => send(res, rh.dashboard(prisma)));
+// Exceção: quem o dono liberou para RECRUTAMENTO (services/rh/acessoRecrutamento.js) entra
+// só nas rotas de vagas/candidatos (req.rhRecrutamento = true).
+const acessoRecrutamento = require('../services/rh/acessoRecrutamento');
+setTimeout(() => acessoRecrutamento.idsLiberados(prisma).catch((e) => console.error('[rh-acesso] boot', e.message)), 20000).unref();
+admin.use(authMiddleware, async (req, res, next) => {
+  if (['admin', 'superadmin'].includes(req.userRole)) return next();
+  try {
+    if (acessoRecrutamento.rotaLiberada(req.method, req.path) && await acessoRecrutamento.temAcesso(prisma, req.userId)) {
+      req.rhRecrutamento = true;
+      return next();
+    }
+  } catch (e) { console.error('[rh-acesso]', e.message); }
+  return res.status(403).json({ error: 'RH restrito ao dono e à administração.' });
+});
+admin.get('/dashboard', (req, res) => send(res, rh.dashboard(prisma).then((d) => (req.rhRecrutamento
+  ? { vagasAbertas: d.vagasAbertas, candidatosNovos: d.candidatosNovos, candidatosEmAndamento: d.candidatosEmAndamento }
+  : d))));
 admin.get('/meta', async (req, res) => send(res, (async () => ({
+  access: req.rhRecrutamento ? 'recrutamento' : 'total',
   screeningTemplates: Object.fromEntries(Object.entries(rh.screening.TEMPLATES).map(([k, t]) => [k, { label: t.label, cutoffPct: t.cutoffPct, max: rh.screening.maxScore(t.screening), maxBy: rh.screening.maxByProfile(rh.screening.normalize(t.screening)), open: t.open, text: rh.screening.toText(t.screening) }])),
   stages: rh.STAGES, docTypes: rh.DOC_TYPES, requiredDocs: rh.REQUIRED_DOCS, checklists: rh.CHECKLISTS, criteria: rh.REVIEW_CRITERIA,
   stores: await prisma.store.findMany({ where: { active: true }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' } }),
