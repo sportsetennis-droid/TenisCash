@@ -72,6 +72,25 @@ body.recrut .so-dono,body.recrut #jgo{display:none!important}
 <script>
 // Admin entra com o token do admin; quem tem acesso de recrutamento (ex.: vendedor) entra com o login do app.
 const TOKEN = localStorage.getItem('tc_admin_token') || localStorage.getItem('tc_token');
+// Tela de entrada com o login do app (telefone + senha) — o endereço /rh abre direto aqui.
+function loginScreen(msg) {
+  $m().innerHTML = '<div class="login card"><h2>Entrar no RH</h2>' + (msg ? '<div class="msg bad">' + esc(msg) + '</div>' : '') +
+    '<label>Telefone<input id="lp" type="tel" inputmode="tel" autocomplete="username" placeholder="(83) 9..."></label>' +
+    '<label>Senha<input id="lw" type="password" autocomplete="current-password"></label>' +
+    '<div class="msg" id="lm"></div><button class="btn" style="margin-top:10px;width:100%;min-height:44px" id="lgo">Entrar</button>' +
+    '<div class="muted" style="margin-top:10px">Use o mesmo telefone e senha do app.</div></div>';
+  const go = async () => {
+    const lm = document.getElementById('lm'); lm.className = 'msg'; lm.textContent = 'Entrando…';
+    try {
+      const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: document.getElementById('lp').value, password: document.getElementById('lw').value }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.token) throw new Error(d.error || 'Não deu para entrar.');
+      localStorage.removeItem('tc_admin_token'); localStorage.setItem('tc_token', d.token); location.reload();
+    } catch (e) { lm.className = 'msg bad'; lm.textContent = e.message; }
+  };
+  document.getElementById('lgo').onclick = go;
+  document.getElementById('lw').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+}
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = (d) => { if (!d) return ''; const s = String(d); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : new Date(s).toLocaleDateString('pt-BR', { timeZone: 'America/Fortaleza' }); };
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -421,9 +440,9 @@ function reviewForm(d, r) {
 }
 
 (async () => {
-  if (!TOKEN) { $m().innerHTML = '<div class="login card"><h2>Entre no admin primeiro</h2><a class="btn" href="/admin.html">Ir para o admin</a></div>'; return; }
+  if (!TOKEN) return loginScreen();
   try { META = await api('/meta'); DASH = await api('/dashboard'); }
-  catch (e) { $m().innerHTML = '<div class="login card"><h2>' + esc(e.message) + '</h2><a class="btn" href="/admin.html">Entrar no admin</a></div>'; return; }
+  catch (e) { return loginScreen(e.message); }
   if (META.access === 'recrutamento') {
     // Acesso só de recrutamento: vagas e candidatos (análise). O resto do RH fica com o dono.
     TABS = TABS.filter(([k]) => k === 'vagas' || k === 'candidatos');

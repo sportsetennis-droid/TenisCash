@@ -554,6 +554,11 @@ app.use('/api/rh', require('./routes/rh'));
 try { require('node-cron').schedule('40 3 * * *', () => require('./services/rh').purgeOldCandidates(require('./middleware').prisma).catch(() => {}), { timezone: 'America/Fortaleza' }); } catch (_) {}
 // A página de vagas é exibida dentro de sportsetennis.com.br/vagas (página da Nuvemshop com iframe),
 // então só ela libera ser incorporada pela loja. O resto do sistema continua bloqueado.
+// Painel do RH em endereço curto (dono 2026-12-05: clubsportsetennis.com.br/rh).
+app.get(['/rh', '/rh/'], (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+  res.sendFile(require('path').join(__dirname, '..', 'public', 'rh.html'), { cacheControl: false });
+});
 app.get(['/vagas', '/trabalhe-conosco'], (req, res) => {
   res.removeHeader('X-Frame-Options');
   res.setHeader('Content-Security-Policy', "frame-ancestors 'self' https://sportsetennis.com.br https://www.sportsetennis.com.br");
