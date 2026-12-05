@@ -94,7 +94,7 @@ const admin = express.Router();
 // Exceção: quem o dono liberou para RECRUTAMENTO (services/rh/acessoRecrutamento.js) entra
 // só nas rotas de vagas/candidatos (req.rhRecrutamento = true).
 const acessoRecrutamento = require('../services/rh/acessoRecrutamento');
-setTimeout(() => acessoRecrutamento.idsLiberados(prisma).catch((e) => console.error('[rh-acesso] boot', e.message)), 20000).unref();
+setTimeout(() => acessoRecrutamento.idsLiberados(prisma).catch((e) => acessoRecrutamento.registrarErro(e)), 20000);
 admin.use(authMiddleware, async (req, res, next) => {
   if (['admin', 'superadmin'].includes(req.userRole)) return next();
   try {
@@ -102,7 +102,7 @@ admin.use(authMiddleware, async (req, res, next) => {
       req.rhRecrutamento = true;
       return next();
     }
-  } catch (e) { console.error('[rh-acesso]', e.message); }
+  } catch (e) { acessoRecrutamento.registrarErro(e); }
   return res.status(403).json({ error: 'RH restrito ao dono e à administração.' });
 });
 admin.get('/dashboard', (req, res) => send(res, rh.dashboard(prisma).then((d) => (req.rhRecrutamento

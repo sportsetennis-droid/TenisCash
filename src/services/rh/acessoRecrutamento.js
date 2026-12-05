@@ -60,5 +60,6 @@ async function temAcesso(prisma, userId) {
 }
 
 const estadoAcessoRecrutamento = () => ({ ...estado });
+function registrarErro(e) { estado.aviso = 'erro: ' + String((e && e.message) || e).slice(0, 200); console.error('[rh-acesso]', estado.aviso); }
 
-module.exports = { KEY, rotaLiberada, temAcesso, idsLiberados, estadoAcessoRecrutamento };
+module.exports = { registrarErro, KEY, rotaLiberada, temAcesso, idsLiberados, estadoAcessoRecrutamento };
