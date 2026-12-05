@@ -250,6 +250,46 @@ app.get('/api/_waqr', async (req, res) => {
 const _guardHash = require('./services/secretGuard').matchesSecretHash;
 const _FISCALDIAG_SHA256 = '28eb28fc7d72bb8bcae5805d8d7d4e173e082c6ca50bcc0b79b77842de3436df';
 const _REINADO_SHA256 = '6cd67e29c025dcee59ff06ae4966bc5b601e13d212bb60a8d46ffc7268b7600f';
+// TEMPORÁRIO (remover após uso — ordem do dono 2026-12-05): leitura da folha do mês
+// (prévia por funcionário) pra montar o pagamento. SÓ LEITURA; sem CPF nem dado bancário.
+// Guarda no cabeçalho x-guard (não vai pra URL/log).
+const _FOLHAVIEW_SHA256 = 'dc53c63ae135f51fe3e77790b11b6eba5c316cd30cecae80ccc507acd00c2721';
+app.get('/api/_folhaview', async (req, res) => {
+  if (!_guardHash(req.get('x-guard'), _FOLHAVIEW_SHA256, 'ROUTE_GUARD_FOLHAVIEW')) return res.status(403).json({ error: 'forbidden' });
+  res.set('Cache-Control', 'no-store');
+  try {
+    const { prisma } = require('./middleware');
+    const svc = require('./services/payroll/service');
+    const competence = /^\d{4}-\d{2}$/.test(String(req.query.competence || '')) ? String(req.query.competence) : null;
+    if (!competence) return res.status(400).json({ error: 'competence=AAAA-MM' });
+    const profiles = await prisma.payrollEmployeeProfile.findMany();
+    const users = await prisma.user.findMany({
+      where: { OR: [{ active: true, role: { in: ['seller', 'manager'] } }, { id: { in: profiles.map((p) => p.userId) } }] },
+      select: { id: true, name: true, role: true, active: true, storeId: true }, orderBy: { name: 'asc' } });
+    const stores = await prisma.store.findMany({ select: { id: true, code: true, name: true } });
+    const storeMap = new Map(stores.map((s) => [s.id, s]));
+    const profMap = new Map(profiles.map((p) => [p.userId, p]));
+    const slips = await prisma.payslip.findMany({ where: { competence, userId: { in: users.map((u) => u.id) } }, orderBy: { version: 'desc' },
+      select: { id: true, userId: true, kind: true, version: true, status: true, paidAt: true, result: true } });
+    const rows = [];
+    for (const u of users) {
+      const prof = profMap.get(u.id);
+      const store = storeMap.get(prof?.storeId || u.storeId);
+      const row = { userId: u.id, name: u.name, role: u.role, active: u.active, store: store ? store.code + ' ' + store.name : null,
+        hasProfile: !!prof, contractType: prof?.contractType || null, admissionDate: prof?.admissionDate || null,
+        payslips: slips.filter((s) => s.userId === u.id).map((s) => ({ id: s.id, kind: s.kind, version: s.version, status: s.status, paidAt: s.paidAt, totals: s.result?.totals || null })) };
+      try {
+        const { result } = await svc.preview(prisma, u.id, competence, {});
+        row.preview = { provisional: !!result.provisional, blocking: result.blocking || 0, totals: result.totals || null,
+          items: (result.items || []).map((i) => ({ code: i.code, label: i.label, kind: i.kind, cents: i.cents })),
+          pendencies: result.pendencies || [], salesCents: result.commission?.confirmed?.totalCents || 0,
+          timeTotals: result.time?.totals || null };
+      } catch (e) { row.previewError = e.message; }
+      rows.push(row);
+    }
+    res.json({ competence, generatedAt: new Date().toISOString(), rows });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 app.get('/api/_fiscaldiag', async (req, res) => {
   if (!_guardHash(req.query.g, _FISCALDIAG_SHA256, 'ROUTE_GUARD_FISCALDIAG')) return res.status(403).json({ error: 'forbidden' });
   try {
