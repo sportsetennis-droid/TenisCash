@@ -301,6 +301,31 @@ app.get('/api/_fiscaldiag', async (req, res) => {
     res.status(500).set('Content-Type', 'text/plain; charset=utf-8').send('ERRO: ' + e.message);
   }
 });
+// TEMPORÁRIO (remover após uso): sonda da Stone — cria pedido de R$ 1,00 pra um número
+// de série, devolve a resposta da Stone e FECHA o pedido como cancelado. Não cobra nada.
+app.post('/api/_stoneprobe', async (req, res) => {
+  if (!_guardHash(req.query.g, _FISCALDIAG_SHA256, 'ROUTE_GUARD_FISCALDIAG')) return res.status(403).json({ error: 'forbidden' });
+  const out = { serial: String(req.query.serial || '') };
+  try {
+    const { prisma } = require('./middleware');
+    const stonePosSvc = require('./services/stonePos');
+    const stoneSvc = require('./services/stoneConnect');
+    const store = await prisma.store.findFirst({ where: { code: 'LOJA01' }, select: { id: true, code: true } });
+    const cfg = await stonePosSvc.loadConfig(store && store.id);
+    if (!cfg || !cfg.secretKey) return res.status(400).json({ error: 'LOJA01 sem chave' });
+    let orderId = null;
+    try {
+      const created = await stoneSvc.createPosOrder(cfg, { amountCents: 100, saleId: 'SONDA' + Date.now(), type: 'debit', deviceSerial: out.serial, customerName: 'Sonda TenisCash' });
+      orderId = created.orderId;
+      out.created = { orderId, status: created.raw.status, closed: created.raw.closed, poi: created.raw.poi_payment_settings || null };
+    } catch (e) { out.createError = { status: e.status || null, message: e.message }; }
+    if (orderId) {
+      try { const c = await stoneSvc.closeOrder(cfg, orderId, 'canceled'); out.closed = { status: c && c.status, closed: c && c.closed }; }
+      catch (e) { out.closeError = { status: e.status || null, message: e.message }; }
+    }
+    res.json(out);
+  } catch (e) { res.status(500).json({ ...out, error: e.message }); }
+});
 // TEMPORÁRIO (remover junto com /api/_fiscaldiag): manda TODOS os agentes
 // fiscais se auto-atualizarem AGORA (POST /selfupdate com o token do banco).
 // Usado pra subir o agente v2.4-certinfo sem ninguém ir nas lojas.
