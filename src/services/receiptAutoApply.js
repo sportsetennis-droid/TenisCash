@@ -188,6 +188,94 @@ async function baixarVendasArquivadas(tx, storeId, productSizeId, round) {
   return delta;
 }
 
+// ---------------------------------------------------------------------
+// TRANSFERÊNCIA SEM REGISTRO (dono, 06/12/2026)
+// "A partir do momento que dá recebimento na mercadoria, o estoque tem que mudar
+//  automaticamente para não ser duplicado, mesmo que não faça transferência."
+// Origem: Brooks contados na Loja 07 foram levados para a Loja 05 sem transferência;
+// a 05 bipou o Recebimento e o par ficou nas duas lojas.
+//
+// Quando a peça entra pelo Recebimento, ela sai da loja onde estava (-1 no StoreStock
+// dela, com movimento no histórico). Não sai de lugar nenhum quando:
+// - a peça veio numa transferência já enviada (o envio já tirou da origem);
+// - é compra nova: a NF-e de entrada do código emitida desde o início da contagem ainda
+//   tem peça que não foi recebida em loja nenhuma;
+// - nenhuma outra loja tem a peça;
+// - mais de uma loja tem a peça e nada indica de qual veio: não se chuta a loja,
+//   vai para conferência (estado do recebimento automático → origemIndefinida).
+// Indica a loja de origem: o lote de envio aberto (não confirmado) dela para esta loja
+// com o mesmo código, ou ser a única loja que tem a peça.
+// Decide uma vez, na entrada; recebimento desfeito devolve a peça à loja de origem.
+// O comprado (ProductSize.stock) nunca é tocado.
+// ---------------------------------------------------------------------
+const SOURCE_ORIGEM = 'receipt-implicit-transfer';
+const tirarDaOrigemLigado = () => process.env.RECEBIMENTO_TIRA_DA_ORIGEM !== '0';
+
+// NF-e de compra emitida até 30 dias antes da contagem ainda pode chegar depois dela.
+const JANELA_NF_DIAS = 30;
+
+// opts.ate (só no conserto de recebimentos antigos): decide com o que existia antes do recebimento.
+async function origemDoRecebimento(tx, read, lot, round, opts = {}) {
+  const ate = opts.ate ? new Date(opts.ate).toISOString() : null;
+  const ps = read.productSizeId, para = lot.toStoreId, codigo = String(read.barcode || '');
+  if (lot.fromStoreId && lot.fromStoreId !== para) return { storeId: lot.fromStoreId, motivo: 'lote-com-origem' };
+  const transito = await tx.$queryRawUnsafe(
+    'SELECT 1 FROM "StockTransferItem" i JOIN "StockTransfer" t ON t.id = i."transferId" WHERE t."toStoreId" = $1 AND t.status = \'in_transit\' AND i."productSizeId" = $2 LIMIT 1', para, ps);
+  if (transito.length) return { storeId: null, motivo: 'transferencia-em-transito' };
+  if (codigo && round) {
+    const [c] = await tx.$queryRawUnsafe(
+      'SELECT COALESCE((SELECT SUM(i.quantity) FROM "XmlFiscalItem" i JOIN "XmlFiscalDocument" d ON d.id = i."fiscalDocumentId" ' +
+      'WHERE i.ean = $1 AND d."docType" = \'entrada\' AND d."issueDate" >= $6::timestamp), 0)::int AS novas, ' +
+      '(SELECT count(*) FROM (SELECT metadata->>\'clientScanId\' AS cs FROM "StoreStockMovement" WHERE source IN ' + SRC_SQL + ' AND "productSizeId" = $3 ' +
+      'AND "createdAt" >= $2::timestamp AND ($7::timestamp IS NULL OR "createdAt" < $7::timestamp) AND metadata->>\'clientScanId\' <> $4 GROUP BY 1 HAVING SUM(quantity) > 0) r ' +
+      'WHERE NOT EXISTS (SELECT 1 FROM "StoreStockMovement" o WHERE o.source = $5 AND o.metadata->>\'clientScanId\' = r.cs))::int AS usadas',
+      codigo, new Date(round.startedAt).toISOString(), ps, String(read.clientScanId), SOURCE_ORIGEM,
+      new Date(new Date(round.startedAt).getTime() - JANELA_NF_DIAS * 864e5).toISOString(), ate);
+    if (c && c.usadas < c.novas) return { storeId: null, motivo: 'compra-nova' };
+  }
+  const outras = ate
+    ? await tx.$queryRawUnsafe(
+      'SELECT "storeId" FROM (SELECT DISTINCT ON ("storeId") "storeId", "stockAfter" FROM "StoreStockMovement" WHERE "productSizeId" = $1 AND "storeId" <> $2 AND "createdAt" < $3::timestamp ' +
+      'ORDER BY "storeId", "createdAt" DESC, id DESC) u WHERE "stockAfter" > 0', ps, para, ate)
+    : await tx.storeStock.findMany({ where: { productSizeId: ps, stock: { gt: 0 }, storeId: { not: para } }, select: { storeId: true } });
+  if (!outras.length) return { storeId: null, motivo: 'sem-outra-loja' };
+  if (codigo) {
+    const lotes = await tx.$queryRawUnsafe(
+      'SELECT DISTINCT l."fromStoreId" AS f FROM "ScanActionRead" r JOIN "ScanActionLot" l ON l."sessionId" = r."lotId" ' +
+      'WHERE l.mode = \'transfer\' AND l.status = \'open\' AND l."toStoreId" = $1 AND r.barcode = $2 AND r.removed = false', para, codigo);
+    const candidatas = lotes.map((x) => x.f).filter((f) => outras.some((o) => o.storeId === f));
+    if (candidatas.length === 1) return { storeId: candidatas[0], motivo: 'lote-de-envio-aberto' };
+  }
+  if (outras.length === 1) return { storeId: outras[0].storeId, motivo: 'unica-loja-com-a-peca' };
+  return { storeId: null, motivo: 'origem-indefinida' };
+}
+
+// Tira a peça recebida da loja de origem (uma vez por leitura).
+async function tirarDaOrigem(tx, read, lot, round, cache) {
+  if (!tirarDaOrigemLigado()) return null;
+  const o = await origemDoRecebimento(tx, read, lot, round);
+  if (!o.storeId) { if (o.motivo === 'origem-indefinida') conta(cache, 'origemIndefinida'); return null; }
+  await lockSize(tx, o.storeId, read.productSizeId);
+  await applyStoreStockDelta(tx, { storeId: o.storeId, productSizeId: read.productSizeId, quantity: -1, type: 'transfer_out', source: SOURCE_ORIGEM,
+    reason: 'Peça recebida em outra loja sem transferência: sai daqui para não ficar em dobro (dono 06/12)',
+    metadata: { lotId: lot.sessionId, clientScanId: read.clientScanId, paraLoja: lot.toStoreId, motivo: o.motivo, roundId: round ? round.id : null } });
+  conta(cache, 'tiradasDaOrigem');
+  return o.storeId;
+}
+
+// Recebimento desfeito: a peça volta para a loja de onde tinha saído.
+async function devolverAOrigem(tx, clientScanId) {
+  const rows = await tx.$queryRawUnsafe(
+    'SELECT "storeId" AS sid, "productSizeId" AS ps, SUM(quantity)::int AS net, MAX(metadata->>\'lotId\') AS lot FROM "StoreStockMovement" WHERE source = $1 AND metadata->>\'clientScanId\' = $2 GROUP BY 1, 2',
+    SOURCE_ORIGEM, String(clientScanId));
+  for (const r of rows) {
+    if (r.net >= 0) continue;
+    await lockSize(tx, r.sid, r.ps);
+    await applyStoreStockDelta(tx, { storeId: r.sid, productSizeId: r.ps, quantity: -r.net, type: 'transfer_in', source: SOURCE_ORIGEM,
+      reason: 'Recebimento desfeito: a peça volta para a loja de origem', metadata: { lotId: r.lot, clientScanId: String(clientScanId), desfeito: true } });
+  }
+}
+
 // Situação de cada leitura do lote: { clientScanId: { productSizeId, net, roundId } }
 async function aplicadoPorLeitura(tx, lotId) {
   const rows = await tx.$queryRawUnsafe(
@@ -263,17 +351,20 @@ async function aplicarLote(tx, lotId) {
     if (x.tipo === 'sai') {
       await applyStoreStockDelta(tx, { storeId: lot.toStoreId, productSizeId: x.ja.productSizeId, quantity: -x.ja.net, type: 'receipt_reverse', source: SOURCE_REVERSE,
         reason: 'Recebimento desfeito (leitura removida, trocada ou lote arquivado)', metadata: { lotId, clientScanId: x.read.clientScanId, roundId: x.ja.roundId } });
+      await devolverAOrigem(tx, x.read.clientScanId);
       desfeitas++; tocados.add(x.ja.productSizeId);
     } else {
       await applyStoreStockDelta(tx, { storeId: lot.toStoreId, productSizeId: x.read.productSizeId, quantity: 1, type: 'receipt', source: SOURCE,
         reason: x.anterior ? 'Recebimento anterior à contagem nova, ainda não contado (validado; dono 18/11)' : 'Recebimento bipado (entra automático no estoque da loja)',
         metadata: { lotId, clientScanId: x.read.clientScanId, scannedAt: new Date(x.read.scannedAt).toISOString(), roundId: round.id, ...(x.anterior ? { anteriorAContagem: true } : {}) } });
+      // entrada nova (depois da contagem): a peça sai da loja onde estava, se veio de outra loja sem transferência
+      if (!x.anterior) await tirarDaOrigem(tx, x.read, lot, round, cache);
       aplicadas++; tocados.add(x.read.productSizeId);
     }
   }
   if (round) for (const ps of [...tocados].sort()) await baixarVendasArquivadas(tx, lot.toStoreId, ps, round);
   if (round && round.open) for (const ps of [...tocados].sort()) await parear(tx, lot.toStoreId, ps, round);
-  return { aplicadas, desfeitas, barrados };
+  return { aplicadas, desfeitas, barrados: cache.get('#barrados') || {} };
 }
 
 // Leituras de recebimento ativas (net>0) da loja/tamanho, desde o início da rodada, em ordem de horário.
@@ -382,7 +473,7 @@ async function aplicarTodos(db, { limite = 500 } = {}) {
   const lots = await db.scanActionLot.findMany({ where: { mode: 'receipt', OR: [{ status: 'open' }, { status: 'archived', updatedAt: { gte: new Date(Date.now() - 3 * 86400e3) } }] },
     select: { sessionId: true }, orderBy: { updatedAt: 'desc' }, take: limite });
   let aplicadas = 0, desfeitas = 0, erros = 0;
-  const barrados = { semNfe: 0, acimaDaNfe: 0 }; // recebimento anterior que ficou para conferência na loja
+  const barrados = { semNfe: 0, acimaDaNfe: 0, origemIndefinida: 0, tiradasDaOrigem: 0 }; // semNfe/acimaDaNfe: recebimento anterior para conferência; origemIndefinida: peça em 2+ lojas, não se sabe de qual saiu
   for (const l of lots) {
     try {
       const r = await db.$transaction(async (tx) => {
@@ -415,4 +506,4 @@ function iniciarRecebimentoAutomatico(db) {
 }
 function estadoRecebimentoAutomatico() { return { ...JSON.parse(JSON.stringify(state)), desde: new Date(desde()).toISOString(), anteriorDesde: new Date(anteriorDesde()).toISOString(), familiaContadaMin: FAMILIA_CONTADA_MIN }; }
 
-module.exports = { desde, anteriorDesde, familiaDaCategoria, podeEntrarAnterior, baixarVendasArquivadas, SOURCE_VENDAS, deveSair, SOURCE, SOURCE_REVERSE, SOURCE_PAIR, SOURCE_UNPAIR, aplicarLote, parear, antesDeExcluirBipe, jaEntrouPorTamanho, jaEntrouPorLeituras, aplicarTodos, iniciarRecebimentoAutomatico, estadoRecebimentoAutomatico, deveEntrar, replacementRound };
+module.exports = { SOURCE_ORIGEM, origemDoRecebimento, tirarDaOrigem, devolverAOrigem, desde, anteriorDesde, familiaDaCategoria, podeEntrarAnterior, baixarVendasArquivadas, SOURCE_VENDAS, deveSair, SOURCE, SOURCE_REVERSE, SOURCE_PAIR, SOURCE_UNPAIR, aplicarLote, parear, antesDeExcluirBipe, jaEntrouPorTamanho, jaEntrouPorLeituras, aplicarTodos, iniciarRecebimentoAutomatico, estadoRecebimentoAutomatico, deveEntrar, replacementRound };
