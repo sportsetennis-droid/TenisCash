@@ -128,7 +128,7 @@ admin.get('/candidates/:id/resume', async (req, res) => {
 admin.post('/candidates/:id/scorecard', (req, res) => send(res, rh.saveScorecard(prisma, req.params.id, req.body || {}, req.userId)));
 admin.post('/candidates/:id/move', (req, res) => send(res, rh.moveCandidate(prisma, req.params.id, req.body || {}, req.userId)));
 admin.delete('/candidates/:id', (req, res) => send(res, rh.deleteCandidate(prisma, req.params.id, req.userId)));
-admin.post('/candidates/:id/hire', (req, res) => send(res, rh.hire(prisma, req.params.id, req.body || {}, req.userId)));
+admin.post('/candidates/:id/hire', (req, res) => send(res, rh.hire(prisma, req.params.id, req.rhRecrutamento ? acessoRecrutamento.dadosContratacao(req.body || {}) : (req.body || {}), req.userId)));
 // equipe e ficha
 admin.get('/team', (req, res) => send(res, rh.team(prisma)));
 admin.get('/employees/:id', (req, res) => send(res, rh.employeeFile(prisma, req.params.id)));
