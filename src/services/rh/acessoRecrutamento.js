@@ -1,8 +1,10 @@
 // Acesso de RECRUTAMENTO ao painel do RH para pessoas da equipe (dono 2026-12-05:
 // "Libere o acesso do vendedor Jonas para ver a parte do RH pq ele vai fazer as análises").
 // Quem está na lista vê e analisa vagas e candidatos (currículo, triagem, notas de
-// entrevista, mover de etapa). Salário, documentos, férias, contratação, exclusão e
-// avaliação da equipe continuam só com dono/administração.
+// entrevista, mover de etapa) e contrata (dono 2026-12-06: "Coloque Jonas com acesso
+// triagem entrevista proposta contratado reprovado"). Na contratação o salário é sempre o
+// padrão do dono e o cargo é o da vaga: ver dadosContratacao. Salário, documentos, férias,
+// exclusão e avaliação da equipe continuam só com dono/administração.
 // Lista em Config 'rh_acesso_recrutamento' (JSON de userIds). Se a chave não existe,
 // semeia uma vez com o vendedor ativo chamado Jonas — só se houver exatamente um.
 
@@ -19,8 +21,12 @@ const ROTAS = [
   ['GET', /^\/candidates\/[^/]+\/resume\/?$/],
   ['POST', /^\/candidates\/[^/]+\/scorecard\/?$/],
   ['POST', /^\/candidates\/[^/]+\/move\/?$/],
+  ['POST', /^\/candidates\/[^/]+\/hire\/?$/],
 ];
 const rotaLiberada = (method, path) => ROTAS.some(([m, re]) => m === method && re.test(path));
+
+// Recrutamento escolhe só loja e admissão; sem salaryCents/jobTitle o hire usa o salário padrão e o cargo da vaga.
+const dadosContratacao = ({ storeId, admissionDate, confirmExisting } = {}) => ({ storeId, admissionDate, confirmExisting });
 
 async function semear(prisma) {
   const jonas = await prisma.user.findMany({
@@ -62,4 +68,4 @@ async function temAcesso(prisma, userId) {
 const estadoAcessoRecrutamento = () => ({ ...estado });
 function registrarErro(e) { estado.aviso = 'erro: ' + String((e && e.message) || e).slice(0, 200); console.error('[rh-acesso]', estado.aviso); }
 
-module.exports = { registrarErro, KEY, rotaLiberada, temAcesso, idsLiberados, estadoAcessoRecrutamento };
+module.exports = { registrarErro, KEY, rotaLiberada, dadosContratacao, temAcesso, idsLiberados, estadoAcessoRecrutamento };

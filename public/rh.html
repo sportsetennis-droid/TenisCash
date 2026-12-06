@@ -342,11 +342,11 @@ async function candidate(id) {
     (c.resumeFile ? '<button class="btn g" style="margin-top:10px" id="cv">📎 Abrir currículo</button>' : '<div class="muted" style="margin-top:6px">Sem currículo anexado.</div>') + '</div>' +
     (c.interviewUrl ? interviewCard(c, wa) : '') +
     (c.experience ? '<div class="card"><b>Experiência</b><div style="white-space:pre-wrap">' + esc(c.experience) + '</div></div>' : '') + scrCard + (ans ? '<div class="card">' + ans + '</div>' : '') + ivCard + evalCard(c) +
-    (c.stage === 'CONTRATADO' ? '<div class="card msg ok">Contratado. A ficha está na aba Equipe.</div>' :
+    (c.stage === 'CONTRATADO' ? '<div class="card msg ok">Contratado.<span class="so-dono"> A ficha está na aba Equipe.</span></div>' :
     '<div class="card"><b>Mover no processo</b><div class="row"><label>Etapa<select id="cs">' + META.stages.filter((s) => s !== 'CONTRATADO').map((s) => '<option value="' + s + '"' + (s === c.stage ? ' selected' : '') + '>' + STAGE_LABEL[s] + '</option>').join('') + '</select></label>' +
     '<label>Nota (1–5)<select id="cr"><option value="">—</option>' + [1, 2, 3, 4, 5].map((n) => '<option' + (c.rating === n ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label><label>Entrevista em (gera o link de vídeo)<input id="ci" type="datetime-local"></label></div>' +
     '<label>Anotação<textarea id="cnote" placeholder="Como foi a conversa, pontos fortes, dúvidas…"></textarea></label><label id="rrl" style="display:none">Motivo da reprovação<input id="rr"></label><div class="msg" id="cmm"></div><button class="btn" style="margin-top:10px" id="cgo">Salvar</button></div>' +
-    '<div class="card so-dono"><b>Contratar</b><div class="row"><label>Loja<select id="hs">' + storeOpts(c.storeId) + '</select></label><label>Admissão<input id="ha" type="date"></label><label>Salário (R$)<input id="hsal" value="1790,00"></label></div>' +
+    '<div class="card"><b>Contratar</b><div class="row"><label>Loja<select id="hs">' + storeOpts(c.storeId) + '</select></label><label>Admissão<input id="ha" type="date"></label><label class="so-dono">Salário (R$)<input id="hsal" value="1790,00"></label></div>' +
     '<div class="muted" style="margin-top:6px">Cria o funcionário (vendedor, loja, salário, admissão) e abre o checklist de admissão. Ele entra no app pelo "esqueci a senha" com código no WhatsApp.</div><button class="btn ok" style="margin-top:10px" id="hgo">Contratar ' + esc(c.name.split(' ')[0]) + '</button><div class="msg" id="hm"></div></div>') +
     '<div class="card"><b>Histórico</b>' + c.events.map((e) => '<div class="ev"><small class="muted">' + new Date(e.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza' }) + '</small><div>' + esc(e.kind.replace('_', ' ').toLowerCase()) +
       (e.toStage && e.fromStage && e.toStage !== e.fromStage ? ': ' + STAGE_LABEL[e.fromStage] + ' → ' + STAGE_LABEL[e.toStage] : '') + (e.scheduledAt ? ' · ' + new Date(e.scheduledAt).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza' }) : '') + (e.note ? '<div>' + esc(e.note) + '</div>' : '') + '</div></div>').join('') + '</div>' +
@@ -361,7 +361,7 @@ async function candidate(id) {
     if (!confirm('Contratar ' + c.name + '? Cria o cadastro de funcionário.')) return;
     h.disabled = true;
     const body = { storeId: hs.value, admissionDate: ha.value, salaryCents: cents };
-    const doHire = async () => { const r = await api('/candidates/' + id + '/hire', 'POST', body); closeDrawer(); alert('Contratado para ' + r.store + '. Admissão aberta no checklist.'); go('check'); };
+    const doHire = async () => { const r = await api('/candidates/' + id + '/hire', 'POST', body); closeDrawer(); alert('Contratado para ' + r.store + '. Admissão aberta no checklist.'); go(META.access === 'recrutamento' ? 'candidatos' : 'check'); };
     try { await doHire(); } catch (e) {
       let err = e;
       if (/Confirme para/.test(e.message) && confirm(e.message)) { body.confirmExisting = true; try { await doHire(); return; } catch (e2) { err = e2; } }
@@ -444,7 +444,7 @@ function reviewForm(d, r) {
   try { META = await api('/meta'); DASH = await api('/dashboard'); }
   catch (e) { return loginScreen(e.message); }
   if (META.access === 'recrutamento') {
-    // Acesso só de recrutamento: vagas e candidatos (análise). O resto do RH fica com o dono.
+    // Acesso só de recrutamento: vagas e candidatos (análise e contratação com salário padrão). O resto do RH fica com o dono.
     TABS = TABS.filter(([k]) => k === 'vagas' || k === 'candidatos');
     document.querySelector('header a[href="/admin.html"]').remove();
     document.body.classList.add('recrut');
