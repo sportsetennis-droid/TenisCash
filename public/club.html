@@ -1988,7 +1988,7 @@ function vHome(){
   h+='<div class="dgrid home">';
   var si=staffInfo();if(si)a+=roleBlock(si);
   if(ne)a+='<div class="o1">'+(ne.k==='g'?heroGame(ne.o):heroTrain(ne.o))+'</div>';
-  else a+='<div class="o1"><div style="margin-top:24px">'+empty(I.cal,'Agenda livre por enquanto','Quando seu time marcar um jogo ou treino oficial, ele aparece aqui com contagem regressiva.',d.teams.length?'':'<a class="btn pri sm" href="#/times">Entrar em um time</a>')+'</div></div>';
+  else a+='<div class="o1"><div style="margin-top:24px">'+empty(I.cal,'Agenda livre por enquanto','Quando seu time marcar um jogo ou treino oficial, ele aparece aqui com contagem regressiva.',d.teams.length?'':'<a class="btn pri sm" href="#/times">Entrar em um time</a>')+'</div>'+(d.teams.length?'':ownerCard(12))+'</div>';
 
   if(d.invites.length){
     b+='<section class="sec o2"><div class="sec-h"><h2>Convites</h2><span class="pill soft">'+d.invites.length+' novo'+(d.invites.length>1?'s':'')+'</span></div>';
@@ -2160,6 +2160,8 @@ function vProd(){
 }
 
 /* ===================== TIMES ===================== */
+/* dono de clube: antes só existia em Perfil > Meus clubes e ninguém achava */
+function ownerCard(mt){return '<button class="joinc" data-act="clubowner" style="margin-top:'+mt+'px"><span class="ic">'+I.shield+'</span><span style="flex:1"><b>Sou dono de clube</b><span>Crie seu clube e convide técnico e atletas</span></span>'+I.chev.replace('<svg','<svg style="width:18px;height:18px;color:var(--dim)"')+'</button>';}
 function vTeams(){
   var h='<div class="page"><div class="ptitle"><h1 class="disp">Times</h1></div>';
   if(S.err&&!S.dash)return h+errBox()+'</div>';
@@ -2175,7 +2177,7 @@ function vTeams(){
       '<div class="team-s"><div><b class="num">'+ng+'</b><span>Jogos à vista</span></div><div><b class="num">'+nt+'</b><span>Treinos</span></div><div><b class="num">'+(pp==null?'–':esc(pp)+'%')+'</b><span>Sua presença</span></div></div>'+
       '<div class="team-a">'+(t.slug?'<a class="btn lt sm" href="/t/'+encodeURIComponent(t.slug)+'">Tabela e classificação</a>':'')+'<a class="btn ghost sm" href="#/agenda">Agenda</a></div></article>';
   });
-  h+='<button class="joinc" data-act="join" style="margin-top:'+(d.teams.length?'4px':'14px')+'"><span class="ic">'+I.plus+'</span><span style="flex:1"><b>Entrar em um time</b><span>Escolha o torneio e peça para entrar no elenco</span></span>'+I.chev.replace('<svg','<svg style="width:18px;height:18px;color:var(--dim)"')+'</button></div>';
+  h+='<button class="joinc" data-act="join" style="margin-top:'+(d.teams.length?'4px':'14px')+'"><span class="ic">'+I.plus+'</span><span style="flex:1"><b>Entrar em um time</b><span>Escolha o torneio e peça para entrar no elenco</span></span>'+I.chev.replace('<svg','<svg style="width:18px;height:18px;color:var(--dim)"')+'</button>'+ownerCard(4)+'</div>';
   if(d.invites.length)h+='<p class="mut" style="margin-top:14px;font-size:13.5px">Você tem '+d.invites.length+' convite'+(d.invites.length>1?'s':'')+' esperando no <a href="#/inicio" style="color:#fff;font-weight:800;text-decoration:underline;text-underline-offset:3px">Início</a>.</p>';
   if(d.tournaments.length){
     h+='<section class="sec"><div class="sec-h"><h2>Torneios</h2></div><div class="card list">'+d.tournaments.map(function(t){
@@ -2528,18 +2530,21 @@ function waPref(body,el){api('/club-push/preferences',{method:'PUT',body:body}).
 var NCL={sports:[]};
 var CLUB_SPORTS=['FUTSAL','BEACH_TENNIS','TENNIS','PADEL','VOLLEY','SOCCER','BASKETBALL','RUNNING','OTHER'];
 var CROLE={owner:'Dono',coach:'Técnico',athlete:'Atleta'};
-function clubsSheet(){
-  openSheet('<div class="eyebrow acc">Clubes</div><h2 class="disp" style="margin-top:10px">Meus clubes</h2><div id="cl-list"><div class="sk" style="height:64px;border-radius:16px;margin-top:14px"></div></div>');
+function clubsSheet(owner){
+  owner=owner===true;
+  openSheet('<div class="eyebrow acc">Clubes</div><h2 class="disp" style="margin-top:10px">'+(owner?'Dono de clube':'Meus clubes')+'</h2><div id="cl-list"><div class="sk" style="height:64px;border-radius:16px;margin-top:14px"></div></div>');
   api('/clubs/mine').then(function(r){
     var l=(r&&r.clubs)||[],h='';
     if(l.length)h+='<div class="card wh list" style="margin-top:14px">'+l.map(function(c){
       return '<a class="lrow" href="/clube/'+encodeURIComponent(c.slug)+'">'+avatar(c.name,c.crestUrl,40)+'<div class="tx"><b>'+esc(c.name)+'</b><span>'+(c.status==='PENDING'?'Convite pendente — toque para responder':esc(CROLE[c.role]||'Atleta'))+'</span></div>'+I.chev+'</a>';
     }).join('')+'</div>';
+    else if(owner)h+='<p class="lead">Dê um nome e escolha os esportes. Você entra como dono e recebe o código para convidar técnico e atletas.</p>';
     else h+='<p class="lead">Você ainda não está em nenhum clube. Crie o seu ou entre com o código do convite.</p>';
-    h+='<label class="sfield" style="margin-top:16px"><span>Tenho um código de convite</span><input class="search" id="cl-code" type="text" maxlength="12" placeholder="Ex.: K7MP2QXA" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="acts"><button class="btn lt full" data-act="clubjoin">Entrar no clube</button></div>';
-    h+='<div class="sfield" style="margin-top:18px"><span>Criar um clube</span></div><label class="sfield"><span>Nome do clube</span><input class="search" id="cl-name" type="text" maxlength="80" placeholder="Ex.: Cabo Branco Futsal" autocomplete="off"></label>'+
+    var join='<label class="sfield" style="margin-top:16px"><span>Tenho um código de convite</span><input class="search" id="cl-code" type="text" maxlength="12" placeholder="Ex.: K7MP2QXA" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="acts"><button class="btn lt full" data-act="clubjoin">Entrar no clube</button></div>';
+    var make='<div class="sfield" style="margin-top:18px"><span>Criar um clube</span></div><label class="sfield"><span>Nome do clube</span><input class="search" id="cl-name" type="text" maxlength="80" placeholder="Ex.: Cabo Branco Futsal" autocomplete="off"></label>'+
       '<div class="sfield"><span>Esportes</span><div class="sheet-chips" id="cl-sports">'+CLUB_SPORTS.map(function(s){return '<button type="button" class="chip'+(NCL.sports.indexOf(s)>=0?' on':'')+'" data-act="clsport" data-s="'+s+'">'+esc(s==='RUNNING'?'Corrida':sportN(s))+'</button>';}).join('')+'</div></div>'+
       '<div class="serr" id="cl-err" role="alert"></div><div class="acts" style="margin-top:8px"><button class="btn pri full" data-act="clubnew">Criar clube</button></div>';
+    h+=owner?make+join:join+make;
     var box=$('#cl-list');if(box)box.innerHTML=h;
   }).catch(function(e){var box=$('#cl-list');if(box)box.innerHTML='<div class="serr" role="alert">'+esc(e.message)+'</div>';});
 }
@@ -2598,6 +2603,7 @@ document.addEventListener('click',function(e){
   else if(a==='pushoff')pushDisable(el);
   else if(a==='pushtest'){api('/club-push/test',{method:'POST'}).then(function(r){toast(r&&r.sent?'Notificação enviada':'Nada enviado: '+((r&&r.skipped)||'confira a inscrição'),!(r&&r.sent));}).catch(function(err){toast(err.message,true);});}
   else if(a==='clubs'){e.preventDefault();clubsSheet();}
+  else if(a==='clubowner')clubsSheet(true);
   else if(a==='clubnew')clubCreate(el);
   else if(a==='clubjoin')clubJoin(el);
   else if(a==='clsport'){var ix=NCL.sports.indexOf(d.s);if(ix>=0)NCL.sports.splice(ix,1);else NCL.sports.push(d.s);el.classList.toggle('on',ix<0);}
