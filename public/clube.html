@@ -33,6 +33,10 @@ img{display:block;max-width:100%}
 .idn{display:flex;gap:16px;align-items:center}
 .crest{width:84px;height:84px;border-radius:24px;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.55);display:grid;place-items:center;font-weight:900;font-size:30px;flex-shrink:0;overflow:hidden}
 .crest img{width:100%;height:100%;object-fit:cover}
+.logob{display:grid;justify-items:center;gap:6px;color:#fff;flex-shrink:0;min-height:44px}
+.logob .crest.vazio{border-style:dashed}
+.logob>span{font-size:12px;font-weight:800;background:rgba(255,255,255,.2);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.logob[disabled]{opacity:.6}
 .idn h1{font-size:26px;line-height:1.1;font-weight:900;font-stretch:88%;letter-spacing:-.2px}
 .idn .sub{font-size:13px;opacity:.9;margin-top:4px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
@@ -150,7 +154,7 @@ function render(){
   var root=document.documentElement;root.style.setProperty('--c1',color(c.primaryColor,'#EA5128'));root.style.setProperty('--c2',color(c.secondaryColor,'#FFFFFF'));
   var crest=safeImg(c.crestUrl);
   var h='<div class="hero"><div class="wrap"><div class="top"><a href="/club.html">‹ Club Sports &amp; Tennis</a>'+(isMgr?'<button class="btn s" style="background:rgba(255,255,255,.2);color:#fff;min-height:40px" data-a="manage">Gerenciar</button>':'')+'</div>'+
-    '<div class="idn"><div class="crest">'+(crest?'<img src="'+esc(crest)+'" alt="Escudo do '+esc(c.name)+'">':esc(ini(c.name)))+'</div><div><h1>'+esc(c.name)+'</h1><div class="sub">'+esc([c.city&&c.state?c.city+'/'+c.state:c.city,c.membersCount+(c.membersCount===1?' membro':' membros')].filter(Boolean).join(' · '))+'</div></div></div>'+
+    '<div class="idn">'+(isOwner?'<button class="logob" data-a="logo" aria-label="'+(crest?'Trocar':'Colocar')+' a logo do clube">':'')+'<div class="crest'+(crest?'':' vazio')+'">'+(crest?'<img src="'+esc(crest)+'" alt="Logo do '+esc(c.name)+'">':esc(ini(c.name)))+'</div>'+(isOwner?'<span>'+(crest?'Trocar logo':'+ Colocar logo')+'</span></button>':'')+'<div><h1>'+esc(c.name)+'</h1><div class="sub">'+esc([c.city&&c.state?c.city+'/'+c.state:c.city,c.membersCount+(c.membersCount===1?' membro':' membros')].filter(Boolean).join(' · '))+'</div></div></div>'+
     (c.sports&&c.sports.length?'<div class="chips">'+c.sports.map(function(s){return '<span class="chip">'+esc(SPORT[s]||s)+'</span>';}).join('')+'</div>':'')+
     (c.description?'<p class="desc">'+esc(c.description)+'</p>':'')+'</div></div><div class="wrap">';
 
@@ -167,10 +171,19 @@ function render(){
   h+='<div class="sec"><h2>Próximos jogos</h2>'+gamesHtml(D.upcoming)+'</div>';
   if(D.trainings&&D.trainings.length)h+='<div class="sec"><h2>Treinos</h2><div class="card list">'+D.trainings.map(function(t){return '<div><div class="av" style="border-radius:12px">🏃</div><div class="tx"><b>'+esc(t.title)+'</b><span>'+esc([when(t.scheduledAt),t.location,t.focus].filter(Boolean).join(' · '))+'</span></div></div>';}).join('')+'</div></div>';
 
+  var staff=D.staff||[];
+  if(staff.length||(isMgr&&!D.membersHidden))h+='<div class="sec"><h2>Comissão técnica'+(isMgr?' <button class="pill" style="min-height:36px;padding:3px 14px" data-a="staffnew">+ Adicionar</button>':'')+'</h2>'+
+    (staff.length?'<div class="card list">'+staff.map(function(s){
+      var av=safeImg(s.avatarUrl),tx='<div class="av">'+(av?'<img src="'+esc(av)+'" alt="">':esc(ini(s.name)))+'</div><div class="tx"><b>'+esc(s.name)+'</b><span>'+esc(s.title)+'</span></div>';
+      return '<div>'+(s.userId?'<a href="/atleta/'+encodeURIComponent(s.username||s.userId)+'" style="display:flex;gap:12px;align-items:center;flex:1;min-width:0;text-decoration:none">'+tx+'</a>':tx)+(isMgr&&s.removable?'<button class="x" data-a="staffdel" data-s="'+esc(s.id)+'" aria-label="Tirar '+esc(s.name)+' da comissão">✕</button>':'')+'</div>';
+    }).join('')+'</div>':'<div class="card empty">Cadastre o técnico, o auxiliar, o preparador e quem mais trabalha com o time.</div>')+'</div>';
+  // quem é só da comissão aparece em cima, não repete no elenco
+  var squad=D.members.filter(function(m){return m.role==='owner'?!m.staffTitle:m.role==='athlete'&&!m.staffTitle;});
+
   h+='<div class="sec"><h2>Elenco</h2>';
   if(D.membersHidden)h+='<div class="card empty">Clube privado: o elenco aparece só para os membros.</div>';
-  else if(!D.members.length)h+='<div class="card empty">Ninguém no elenco ainda.</div>';
-  else h+='<div class="card list">'+D.members.map(function(m){
+  else if(!squad.length)h+='<div class="card empty">Ninguém no elenco ainda.</div>';
+  else h+='<div class="card list">'+squad.map(function(m){
     var href=m.username||m.userId?'/atleta/'+encodeURIComponent(m.username||m.userId):'';
     var av=safeImg(m.avatarUrl);
     var lv=m.level?'<div class="lvl"><b>'+esc(m.level.level.toFixed(1))+'</b><span>'+esc((SPORT[m.level.sport]||m.level.sport)+(m.level.provisional?' · prov.':''))+'</span></div>':'';
@@ -230,7 +243,7 @@ function manageSheet(){
       '<div class="row2"><label class="f">Cidade<input id="fCity" maxlength="80" value="'+esc(c.city||'')+'"></label><label class="f">UF<input id="fState" maxlength="2" value="'+esc(c.state||'')+'"></label></div>'+
       '<div class="colors"><label class="f">Cor principal<input type="color" id="fC1" value="'+esc(color(c.primaryColor,'#EA5128'))+'"></label><label class="f">Cor secundária<input type="color" id="fC2" value="'+esc(color(c.secondaryColor,'#FFFFFF'))+'"></label></div>'+
       '<div class="f" style="font-size:12.5px;font-weight:800;color:var(--mut);margin-bottom:6px">Esportes</div><div class="sports">'+Object.keys(SPORT).map(function(s){return '<label><input type="checkbox" value="'+s+'"'+(c.sports.indexOf(s)>=0?' checked':'')+'>'+esc(SPORT[s])+'</label>';}).join('')+'</div>'+
-      '<label class="f">Escudo (PNG/JPG)<input type="file" id="fCrest" accept="image/png,image/jpeg,image/webp"></label>'+
+      '<label class="f">Logo do clube (PNG/JPG)<input type="file" id="fCrest" accept="image/png,image/jpeg,image/webp"></label>'+
       '<label class="f">Privacidade<select id="fPriv"><option value="public"'+(c.privacyLevel==='public'?' selected':'')+'>Público</option><option value="invite_only"'+(c.privacyLevel==='invite_only'?' selected':'')+'>Só com convite</option><option value="private"'+(c.privacyLevel==='private'?' selected':'')+'>Privado (elenco só pra membros)</option></select></label>'+
       '<button class="btn p w" data-a="save">Salvar</button></div>';
     h+='<div class="sec"><h2>Membros</h2><div class="card list">'+D.members.map(function(m){
@@ -258,15 +271,40 @@ function resizeImage(file){
     var fr=new FileReader();fr.onerror=function(){rej(new Error('não deu para ler a imagem'));};
     fr.onload=function(){var img=new Image();img.onerror=function(){rej(new Error('imagem inválida'));};img.onload=function(){
       var S=256,cv=document.createElement('canvas');cv.width=S;cv.height=S;var cx=cv.getContext('2d');
-      var r=Math.min(img.width,img.height),sx=(img.width-r)/2,sy=(img.height-r)/2;cx.drawImage(img,sx,sy,r,r,0,0,S,S);
+      var k=S/Math.max(img.width,img.height),w=img.width*k,hh=img.height*k;cx.imageSmoothingQuality='high';cx.drawImage(img,(S-w)/2,(S-hh)/2,w,hh); // logo inteira, sem cortar
       res(cv.toDataURL('image/png'));};img.src=fr.result;};
     fr.readAsDataURL(file);
   });
 }
 
+// Logo direto na página: escolhe a imagem e já grava
+var logoIn=document.createElement('input');logoIn.type='file';logoIn.id='logoIn';logoIn.accept='image/png,image/jpeg,image/webp';logoIn.hidden=true;document.body.appendChild(logoIn);
+logoIn.addEventListener('change',function(){
+  var f=logoIn.files[0];logoIn.value='';if(!f)return;
+  var b=document.querySelector('.logob');if(b)b.disabled=true;toast('Enviando a logo…');
+  resizeImage(f).then(function(d){return api('/clubs/'+encodeURIComponent(SLUG),{method:'PATCH',body:{crestUrl:d}});})
+    .then(function(){toast('Logo salva');return load();}).catch(function(e){toast(e.message);if(b)b.disabled=false;});
+});
+function staffSheet(){
+  var free=D.members.filter(function(m){return !m.staffTitle;});
+  openSheet('<h3>Adicionar à comissão</h3><label class="f">Função<select id="stT"><option value="">Escolha…</option>'+(D.staffTitles||[]).map(function(t){return '<option>'+esc(t)+'</option>';}).join('')+'</select></label>'+
+    '<label class="f">Quem é<select id="stU"><option value="">Pessoa sem conta no app</option>'+free.map(function(m){return '<option value="'+esc(m.userId)+'">'+esc(m.name)+'</option>';}).join('')+'</select></label>'+
+    '<label class="f" id="stNL">Nome completo<input id="stN" maxlength="80" autocomplete="off" autocapitalize="words"></label>'+
+    '<button class="btn p w" data-a="staffadd">Adicionar</button><p class="fine">Para alguém também gerenciar o clube, o dono muda o papel para Técnico em Gerenciar › Membros.</p>');
+  document.getElementById('stU').onchange=function(){document.getElementById('stNL').style.display=this.value?'none':'';};
+}
+
 function act(a,el){
   var base='/clubs/'+encodeURIComponent(SLUG);
   if(a==='manage')return manageSheet();
+  if(a==='logo')return logoIn.click();
+  if(a==='staffnew')return staffSheet();
+  if(a==='staffadd'){
+    var sT=document.getElementById('stT').value,sU=document.getElementById('stU').value,sN=(document.getElementById('stN').value||'').trim();
+    if(!sT)return toast('Escolha a função');if(!sU&&sN.length<2)return toast('Digite o nome da pessoa');
+    el.disabled=true;return api(base+'/staff',{method:'POST',body:sU?{userId:sU,title:sT}:{name:sN,title:sT}}).then(function(){toast('Adicionado à comissão');closeSheet();return load();}).catch(function(e){toast(e.message);el.disabled=false;});
+  }
+  if(a==='staffdel'){if(!confirm('Tirar esta pessoa da comissão?'))return;return api(base+'/staff/'+encodeURIComponent(el.getAttribute('data-s')),{method:'DELETE'}).then(function(){toast('Removido da comissão');return load();}).catch(function(e){toast(e.message);});}
   if(a==='accept'||a==='decline')return api(base+'/respond',{method:'POST',body:{action:a}}).then(function(){toast(a==='accept'?'Bem-vindo ao clube!':'Convite recusado');return load();}).catch(function(e){toast(e.message);});
   if(a==='join')return api('/clubs/join',{method:'POST',body:{code:CODE}}).then(function(){toast('Você entrou no clube!');history.replaceState(null,'',location.pathname);CODE='';return load();}).catch(function(e){if(e.status===401){try{localStorage.removeItem('tc_token');}catch(x){}render();}toast(e.message);});
   if(a==='login'){try{localStorage.setItem('club_join_return',location.pathname+'?convite='+CODE);localStorage.setItem('club_autojoin',CODE);}catch(e){}return;}

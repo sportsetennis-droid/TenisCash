@@ -3072,6 +3072,7 @@ model Club {
   inviteCode     String?  @unique // convite por link/código (/clube/:slug?convite=CODE)
 
   memberships ClubMembership[]
+  staff       ClubStaff[]
   // Liga Aberta F2: inscrições de time ligadas a este clube (nome/escudo/cores vêm daqui)
   entries     TournamentEntry[]
   // Liga Aberta F2: torneio onde o clube NASCEU (criado pela inscrição/migração). Só nesse
@@ -3095,9 +3096,23 @@ model ClubMembership {
   joinedAt        DateTime @default(now())
   status          String   @default("ACTIVE") // ACTIVE | PENDING (convite direto aguardando aceite) | DECLINED
   invitedByUserId String?
+  staffTitle      String? // função na comissão técnica (não muda a permissão; quem manda nisso é o role)
 
   @@unique([clubId, userId])
   @@index([userId]) // Liga F5
+}
+
+// Comissão técnica sem conta no app (só nome + função). Quem tem conta usa ClubMembership.staffTitle.
+model ClubStaff {
+  id              String   @id @default(cuid())
+  clubId          String
+  club            Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  name            String
+  title           String
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+
+  @@index([clubId])
 }
 
 // Vínculo EXPLÍCITO (feito pelo dono do clube) entre o clube permanente e a

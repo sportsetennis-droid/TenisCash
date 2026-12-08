@@ -20,6 +20,11 @@ function setPrisma(p) { prisma = p; }
 
 const ROLES = ['owner', 'coach', 'athlete'];
 const ROLE_LABEL = { owner: 'Dono', coach: 'Técnico', athlete: 'Atleta' };
+const STAFF_TITLES = [
+  'Técnico', 'Auxiliar técnico', 'Preparador físico', 'Treinador de goleiros', 'Fisioterapeuta',
+  'Massagista', 'Médico', 'Analista de desempenho', 'Supervisor', 'Roupeiro', 'Diretor', 'Presidente',
+];
+const MAX_STAFF = 40;
 const CLUB_SPORTS = new Set([
   'TENNIS', 'BEACH_TENNIS', 'PADEL', 'FUTSAL', 'SOCCER', 'VOLLEY', 'BASKETBALL',
   'HANDBALL', 'TABLE_TENNIS', 'RUNNING', 'OTHER',
@@ -292,6 +297,36 @@ async function removeMember(ctx, idOrSlug, targetUserId) {
   return { removed: r.count };
 }
 
+// ------------------------------------------------------ comissão técnica
+// A função é só identificação: quem gerencia o clube continua definido pelo papel (dono/técnico).
+async function addStaff(ctx, idOrSlug, { userId, name, title } = {}) {
+  const club = await loadClub(idOrSlug);
+  await requireRole(club, ctx, ['owner', 'coach']);
+  if (!STAFF_TITLES.includes(title)) fail(400, 'escolha a função na comissão');
+  if (userId) {
+    const m = await membershipOf(club.id, String(userId));
+    if (!m || m.status !== 'ACTIVE') fail(404, 'membro não encontrado');
+    await prisma.clubMembership.update({ where: { id: m.id }, data: { staffTitle: title } });
+    return { id: 'u:' + m.userId, title };
+  }
+  const n = cleanText(name, 80);
+  if (!n || n.length < 2) fail(400, 'informe o nome da pessoa');
+  if (await prisma.clubStaff.count({ where: { clubId: club.id } }) >= MAX_STAFF) fail(409, 'limite de pessoas na comissão atingido');
+  const s = await prisma.clubStaff.create({ data: { clubId: club.id, name: n, title, createdByUserId: ctx.userId } });
+  return { id: s.id, name: s.name, title: s.title };
+}
+async function removeStaff(ctx, idOrSlug, staffId) {
+  const club = await loadClub(idOrSlug);
+  await requireRole(club, ctx, ['owner', 'coach']);
+  const id = String(staffId || '');
+  // "u:<userId>" = membro com conta: sai da comissão e continua no clube
+  const r = id.startsWith('u:')
+    ? await prisma.clubMembership.updateMany({ where: { clubId: club.id, userId: id.slice(2), staffTitle: { not: null } }, data: { staffTitle: null } })
+    : await prisma.clubStaff.deleteMany({ where: { id, clubId: club.id } });
+  if (!r.count) fail(404, 'pessoa não encontrada na comissão');
+  return { removed: r.count };
+}
+
 // --------------------------------------------------------------- torneio
 // Liga F1: torneio privado/arquivado que o usuário não pode ver = "não existe".
 async function requireVisibleTournament(ctx, tournamentId) {
@@ -375,9 +410,18 @@ async function publicView(idOrSlug, viewer = {}) {
     const p = pm.get(m.userId) || {};
     return {
       userId: m.userId, name: m.user.name, username: m.user.username || p.username || null, avatarUrl: p.avatarUrl || null,
-      role: normRole(m.role), roleLabel: ROLE_LABEL[normRole(m.role)], joinedAt: m.joinedAt, level: best.get(m.userId) || null,
+      role: normRole(m.role), roleLabel: ROLE_LABEL[normRole(m.role)], staffTitle: m.staffTitle || null, joinedAt: m.joinedAt, level: best.get(m.userId) || null,
     };
   }).sort((a, b) => order[a.role] - order[b.role] || String(a.name).localeCompare(String(b.name)));
+
+  // Comissão: membros com função (ou papel de técnico) + pessoas sem conta, na ordem das funções
+  const noAccount = canSeeMembers ? await prisma.clubStaff.findMany({ where: { clubId: club.id }, orderBy: { createdAt: 'asc' } }) : [];
+  const staff = [
+    ...members.filter((m) => m.staffTitle || m.role === 'coach').map((m) => ({
+      id: 'u:' + m.userId, userId: m.userId, name: m.name, username: m.username, avatarUrl: m.avatarUrl, title: m.staffTitle || 'Técnico', removable: !!m.staffTitle,
+    })),
+    ...noAccount.map((s) => ({ id: s.id, userId: null, name: s.name, username: null, avatarUrl: null, title: s.title, removable: true })),
+  ].sort((a, b) => STAFF_TITLES.indexOf(a.title) - STAFF_TITLES.indexOf(b.title));
 
   // Vínculos explícitos → próximos jogos + treinos
   // Liga F1: só torneio que quem olha pode ver na LISTA (público e não arquivado; não
@@ -449,6 +493,8 @@ async function publicView(idOrSlug, viewer = {}) {
       membersCount: members.length, createdAt: club.createdAt,
     },
     members: canSeeMembers ? members : [],
+    staff: canSeeMembers ? staff : [],
+    staffTitles: STAFF_TITLES,
     membersHidden: !canSeeMembers,
     medals: canSeeMembers ? medals : [],
     upcoming,
@@ -459,8 +505,8 @@ async function publicView(idOrSlug, viewer = {}) {
 }
 
 module.exports = {
-  setPrisma, ClubError, ROLES, ROLE_LABEL, CLUB_SPORTS,
+  setPrisma, ClubError, ROLES, ROLE_LABEL, CLUB_SPORTS, STAFF_TITLES,
   slugify, newCode, normRole,
-  createClub, updateClub, inviteInfo, joinByCode, inviteUser, respondInvite, setRole, removeMember,
+  createClub, updateClub, inviteInfo, joinByCode, inviteUser, respondInvite, setRole, removeMember, addStaff, removeStaff,
   addLink, removeLink, entryOptions, myClubs, publicView, loadClub, roleOf,
 };
