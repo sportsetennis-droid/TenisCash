@@ -179,7 +179,7 @@ async function mergeInTx(tx, keepId, oldId) {
     if (has) {
       const rank = { owner: 0, coach: 1, admin: 1, athlete: 2, member: 2 };
       const better = (rank[m.role] ?? 3) < (rank[has.role] ?? 3) ? m.role : has.role;
-      await tx.clubMembership.update({ where: { id: has.id }, data: { role: better, status: has.status === 'ACTIVE' || m.status === 'ACTIVE' ? 'ACTIVE' : has.status } });
+      await tx.clubMembership.update({ where: { id: has.id }, data: { role: better, staffTitle: has.staffTitle || m.staffTitle, status: has.status === 'ACTIVE' || m.status === 'ACTIVE' ? 'ACTIVE' : has.status } });
       await tx.clubMembership.delete({ where: { id: m.id } }); cmDup++;
     } else { await tx.clubMembership.update({ where: { id: m.id }, data: { userId: keepId } }); cmMoved++; }
   }

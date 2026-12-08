@@ -397,6 +397,7 @@ h1,h2,h3{font-weight:800}
 .team-s span{display:block;margin-top:4px;font-size:9.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
 .team-a{display:flex;gap:8px;margin-top:16px}
 .team-a .btn{flex:1}
+#cl-logo::file-selector-button{border:0;border-radius:999px;background:#fff;color:#C93E19;font:inherit;font-size:13px;font-weight:700;padding:6px 12px;margin-right:10px}
 .joinc{display:flex;align-items:center;gap:14px;width:100%;padding:18px;border-radius:var(--r);border:1.5px dashed rgba(255,255,255,.5);text-align:left;transition:all .25s var(--ease)}
 .joinc:active{transform:scale(.98);border-color:#fff}
 .joinc .ic{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#D9461F;flex:none}
@@ -2542,18 +2543,29 @@ function clubsSheet(owner){
     else h+='<p class="lead">Você ainda não está em nenhum clube. Crie o seu ou entre com o código do convite.</p>';
     var join='<label class="sfield" style="margin-top:16px"><span>Tenho um código de convite</span><input class="search" id="cl-code" type="text" maxlength="12" placeholder="Ex.: K7MP2QXA" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="acts"><button class="btn lt full" data-act="clubjoin">Entrar no clube</button></div>';
     var make='<div class="sfield" style="margin-top:18px"><span>Criar um clube</span></div><label class="sfield"><span>Nome do clube</span><input class="search" id="cl-name" type="text" maxlength="80" placeholder="Ex.: Cabo Branco Futsal" autocomplete="off"></label>'+
+      '<label class="sfield"><span>Logo do clube (opcional)</span><input class="search" id="cl-logo" type="file" accept="image/png,image/jpeg,image/webp" style="padding-top:13px"></label>'+
       '<div class="sfield"><span>Esportes</span><div class="sheet-chips" id="cl-sports">'+CLUB_SPORTS.map(function(s){return '<button type="button" class="chip'+(NCL.sports.indexOf(s)>=0?' on':'')+'" data-act="clsport" data-s="'+s+'">'+esc(s==='RUNNING'?'Corrida':sportN(s))+'</button>';}).join('')+'</div></div>'+
       '<div class="serr" id="cl-err" role="alert"></div><div class="acts" style="margin-top:8px"><button class="btn pri full" data-act="clubnew">Criar clube</button></div>';
     h+=owner?make+join:join+make;
     var box=$('#cl-list');if(box)box.innerHTML=h;
   }).catch(function(e){var box=$('#cl-list');if(box)box.innerHTML='<div class="serr" role="alert">'+esc(e.message)+'</div>';});
 }
+// logo inteira num quadrado transparente de 256 px (não corta)
+function logoData(file){
+  return new Promise(function(res,rej){
+    var u=URL.createObjectURL(file),img=new Image();
+    img.onerror=function(){URL.revokeObjectURL(u);rej(new Error('Não deu para ler a logo. Use uma imagem PNG ou JPG.'));};
+    img.onload=function(){var S=256,cv=document.createElement('canvas');cv.width=cv.height=S;var cx=cv.getContext('2d'),k=S/Math.max(img.width,img.height),w=img.width*k,h=img.height*k;cx.imageSmoothingQuality='high';cx.drawImage(img,(S-w)/2,(S-h)/2,w,h);URL.revokeObjectURL(u);res(cv.toDataURL('image/png'));};
+    img.src=u;
+  });
+}
 function clubCreate(btn){
   var n=($('#cl-name').value||'').trim(),err=$('#cl-err');
   if(n.length<2){err.textContent='Dê um nome ao clube.';$('#cl-name').focus();return;}
   err.textContent='';btn.disabled=true;
   if(MOCK){closeSheet();toast('Clube criado!');btn.disabled=false;return;}
-  api('/clubs',{method:'POST',body:{name:n,sports:NCL.sports}}).then(function(c){location.href='/clube/'+encodeURIComponent(c.slug);})
+  var lf=$('#cl-logo').files[0],body={name:n,sports:NCL.sports};
+  (lf?logoData(lf).then(function(d){body.crestUrl=d;}):Promise.resolve()).then(function(){return api('/clubs',{method:'POST',body:body});}).then(function(c){location.href='/clube/'+encodeURIComponent(c.slug);})
   .catch(function(e){err.textContent=e.message;btn.disabled=false;});
 }
 function clubJoin(btn){

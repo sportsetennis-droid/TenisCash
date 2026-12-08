@@ -848,6 +848,18 @@ const STATEMENTS = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "Club_inviteCode_key" ON "Club" ("inviteCode")`,
   `ALTER TABLE "ClubMembership" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'ACTIVE'`,
   `ALTER TABLE "ClubMembership" ADD COLUMN IF NOT EXISTS "invitedByUserId" TEXT`,
+  `ALTER TABLE "ClubMembership" ADD COLUMN IF NOT EXISTS "staffTitle" TEXT`,
+  `CREATE TABLE IF NOT EXISTS "ClubStaff" (
+     "id" TEXT NOT NULL,
+     "clubId" TEXT NOT NULL,
+     "name" TEXT NOT NULL,
+     "title" TEXT NOT NULL,
+     "createdByUserId" TEXT,
+     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     CONSTRAINT "ClubStaff_pkey" PRIMARY KEY ("id"),
+     CONSTRAINT "ClubStaff_clubId_fkey" FOREIGN KEY ("clubId") REFERENCES "Club"("id") ON DELETE CASCADE ON UPDATE CASCADE
+   )`,
+  `CREATE INDEX IF NOT EXISTS "ClubStaff_clubId_idx" ON "ClubStaff" ("clubId")`,
   `ALTER TABLE "PushSubscription" ADD COLUMN IF NOT EXISTS "app" TEXT`,
   `CREATE TABLE IF NOT EXISTS "ClubTournamentLink" (
      "id" TEXT NOT NULL,

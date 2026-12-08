@@ -57,6 +57,13 @@ router.post('/:idOrSlug/respond', authMiddleware, wrap((req) => clubs.respondInv
 router.patch('/:idOrSlug/members/:userId', authMiddleware, wrap((req) => clubs.setRole(ctx(req), req.params.idOrSlug, req.params.userId, (req.body || {}).role)));
 router.delete('/:idOrSlug/members/:userId', authMiddleware, wrap((req) => clubs.removeMember(ctx(req), req.params.idOrSlug, req.params.userId)));
 
+// Comissão técnica: quem tem conta (userId de um membro) ou só nome + função
+router.post('/:idOrSlug/staff', authMiddleware, wrap((req) => {
+  contentFilter.assertClean([{ field: 'name', value: (req.body || {}).name }]);
+  return clubs.addStaff(ctx(req), req.params.idOrSlug, req.body || {});
+}, 201));
+router.delete('/:idOrSlug/staff/:staffId', authMiddleware, wrap((req) => clubs.removeStaff(ctx(req), req.params.idOrSlug, req.params.staffId)));
+
 router.get('/:idOrSlug/entry-options', authMiddleware, wrap(async (req) => ({ entries: await clubs.entryOptions(ctx(req), req.params.idOrSlug, req.query.tournamentId) })));
 router.post('/:idOrSlug/links', authMiddleware, wrap((req) => clubs.addLink(ctx(req), req.params.idOrSlug, req.body || {}), 201));
 router.delete('/:idOrSlug/links/:linkId', authMiddleware, wrap((req) => clubs.removeLink(ctx(req), req.params.idOrSlug, req.params.linkId)));

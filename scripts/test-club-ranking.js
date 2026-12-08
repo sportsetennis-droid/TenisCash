@@ -452,6 +452,24 @@ async function snapshot() {
     assert.strictEqual((await req(server, 'PATCH', '/api/clubs/' + club.slug + '/members/' + B.id, { token: tok(A), body: { role: 'coach' } })).json.role, 'coach');
     assert.strictEqual((await req(server, 'PATCH', '/api/clubs/' + club.slug + '/members/' + A.id, { token: tok(A), body: { role: 'athlete' } })).status, 409);
     assert.strictEqual((await req(server, 'PATCH', '/api/clubs/' + club.slug + '/members/' + B.id, { token: tok(A), body: { role: 'rei' } })).status, 400);
+    // comissão técnica: só dono/técnico cadastra; função da lista; com conta ou só o nome
+    const st = '/api/clubs/' + club.slug + '/staff';
+    assert.strictEqual((await req(server, 'POST', st, { body: { name: 'Zé', title: 'Massagista' } })).status, 401);
+    assert.strictEqual((await req(server, 'POST', st, { token: tok(D), body: { name: 'Zé', title: 'Massagista' } })).status, 403);
+    assert.strictEqual((await req(server, 'POST', st, { token: tok(A), body: { name: 'Zé', title: 'Rei' } })).status, 400);
+    assert.strictEqual((await req(server, 'POST', st, { token: tok(A), body: { title: 'Massagista' } })).status, 400);
+    assert.strictEqual((await req(server, 'POST', st, { token: tok(A), body: { userId: D.id, title: 'Massagista' } })).status, 404, 'quem não é membro não entra pela conta');
+    const s1 = await req(server, 'POST', st, { token: tok(A), body: { name: 'José Massagista', title: 'Massagista' } });
+    assert.strictEqual(s1.status, 201);
+    assert.strictEqual((await req(server, 'POST', st, { token: tok(A), body: { userId: B.id, title: 'Auxiliar técnico' } })).status, 201);
+    let sv = (await req(server, 'GET', '/api/clubs/' + club.slug)).json;
+    assert.strictEqual(sv.staff.find((x) => x.userId === B.id).title, 'Auxiliar técnico');
+    assert.strictEqual(sv.staff[sv.staff.length - 1].name, 'José Massagista');
+    assert.strictEqual((await req(server, 'DELETE', st + '/' + s1.json.id, { token: tok(D) })).status, 403);
+    assert.strictEqual((await req(server, 'DELETE', st + '/' + s1.json.id, { token: tok(A) })).status, 200);
+    assert.strictEqual((await req(server, 'DELETE', st + '/u:' + B.id, { token: tok(A) })).status, 200);
+    sv = (await req(server, 'GET', '/api/clubs/' + club.slug)).json;
+    assert.ok(!sv.staff.some((x) => x.name === 'José Massagista') && sv.members.some((x) => x.userId === B.id), 'sai da comissão e continua membro');
     const ed = await req(server, 'PATCH', '/api/clubs/' + club.slug, { token: tok(A), body: { description: 'Clube de futsal master', secondaryColor: '#ffffff' } });
     assert.strictEqual(ed.status, 200); assert.strictEqual(ed.json.secondaryColor, '#FFFFFF');
     const mine = await req(server, 'GET', '/api/clubs/mine', { token: tok(coach) });
