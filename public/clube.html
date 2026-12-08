@@ -158,8 +158,11 @@ function render(){
   if(v&&v.status==='PENDING'){
     h+='<div class="sec"><div class="card inv"><b>Você foi convidado como '+esc((ROLE[v.pendingRole]||'atleta').toLowerCase())+'</b><span style="color:var(--dim);font-size:14px">Aceite para entrar no elenco e receber os avisos de jogos e treinos.</span><div class="row2"><button class="btn s" data-a="decline">Recusar</button><button class="btn p" data-a="accept">Aceitar</button></div></div></div>';
   }else if(CODE&&!(v&&v.status==='ACTIVE')){
-    h+='<div class="sec"><div class="card inv"><b>Convite para o '+esc(c.name)+'</b>'+(token()?'<button class="btn p w" data-a="join">Entrar no clube</button>':'<span style="color:var(--dim);font-size:14px">Entre na sua conta do Club para aceitar.</span><a class="btn p w" href="/club.html#/entrar" data-a="login">Entrar no Club</a>')+'</div></div>';
+    h+='<div class="sec"><div class="card inv"><b>Convite para o '+esc(c.name)+'</b>'+(token()?'<button class="btn p w" data-a="join">Entrar no clube</button>':'<span style="color:var(--dim);font-size:14px">Faça seu cadastro e você já entra no elenco.</span><a class="btn p w" href="/club.html#/cadastro" data-a="login">Criar conta e entrar no clube</a><a class="btn s w" href="/club.html#/entrar" data-a="login">Já tenho conta</a>')+'</div></div>';
   }
+
+  // dono/técnico: link de cadastro dos jogadores logo na página, sem precisar abrir Gerenciar
+  if(isMgr&&!(v&&v.status==='PENDING'))h+='<div class="sec"><h2>Link para os jogadores</h2><div class="card inv"><span style="color:var(--dim);font-size:14px">Mande no grupo do time. Quem abrir faz o cadastro e já entra no elenco.</span><div id="topInv" class="row2"><div class="sk" style="height:46px"></div></div></div></div>';
 
   h+='<div class="sec"><h2>Próximos jogos</h2>'+gamesHtml(D.upcoming)+'</div>';
   if(D.trainings&&D.trainings.length)h+='<div class="sec"><h2>Treinos</h2><div class="card list">'+D.trainings.map(function(t){return '<div><div class="av" style="border-radius:12px">🏃</div><div class="tx"><b>'+esc(t.title)+'</b><span>'+esc([when(t.scheduledAt),t.location,t.focus].filter(Boolean).join(' · '))+'</span></div></div>';}).join('')+'</div></div>';
@@ -186,6 +189,19 @@ function render(){
   h+='<div class="sec"><div class="card inv"><b>Organize o seu campeonato</b><span style="color:var(--dim);font-size:14px">Tabela, súmula e ao vivo no celular em 2 minutos.</span><a class="btn p w" href="/criar-liga" data-testid="criar-liga">Criar minha liga</a></div></div>';
   h+='<p class="fine" style="text-align:center;margin-top:26px">Club Sports &amp; Tennis</p></div>';
   app.innerHTML=h;
+  if(document.getElementById('topInv'))topInvite();
+}
+function invBtns(u){return '<button class="btn s" data-a="copy" data-u="'+esc(u)+'">Copiar link</button><button class="btn p" data-a="share" data-u="'+esc(u)+'">Compartilhar</button>';}
+function topInvite(){
+  api('/clubs/'+encodeURIComponent(SLUG)+'/invite').then(function(r){var b=document.getElementById('topInv');if(b)b.innerHTML=invBtns(location.origin+r.path);})
+  .catch(function(e){var b=document.getElementById('topInv');if(b)b.innerHTML='<span class="fine">'+esc(e.message)+'</span>';});
+}
+// Voltou do cadastro/login aberto pelo convite: entra no clube sem pedir outro toque.
+function autoJoin(){
+  var k='';try{k=localStorage.getItem('club_autojoin')||'';}catch(e){}
+  if(!k||!CODE||k!==CODE||!token()||!D)return;
+  try{localStorage.removeItem('club_autojoin');}catch(e){}
+  if(!(D.viewer&&D.viewer.status==='ACTIVE'))act('join');
 }
 
 function gamesHtml(list){
@@ -228,7 +244,7 @@ function manageSheet(){
   openSheet(h);
   api('/clubs/'+encodeURIComponent(SLUG)+'/invite').then(function(r){
     var url=location.origin+r.path;
-    document.getElementById('invBox').innerHTML='<div class="code">'+esc(r.code)+'</div><div class="row2"><button class="btn s" data-a="copy" data-u="'+esc(url)+'">Copiar link</button><button class="btn p" data-a="share" data-u="'+esc(url)+'">Compartilhar</button></div>'+(isOwner?'<button class="btn s w" data-a="regen">Gerar código novo</button>':'');
+    document.getElementById('invBox').innerHTML='<div class="code">'+esc(r.code)+'</div><div class="row2">'+invBtns(url)+'</div>'+(isOwner?'<button class="btn s w" data-a="regen">Gerar código novo</button>':'');
   }).catch(function(e){document.getElementById('invBox').innerHTML='<span class="fine">'+esc(e.message)+'</span>';});
   if(isOwner)api('/tournaments').then(function(r){
     var sel=document.getElementById('lkT');if(!sel)return;
@@ -252,12 +268,12 @@ function act(a,el){
   var base='/clubs/'+encodeURIComponent(SLUG);
   if(a==='manage')return manageSheet();
   if(a==='accept'||a==='decline')return api(base+'/respond',{method:'POST',body:{action:a}}).then(function(){toast(a==='accept'?'Bem-vindo ao clube!':'Convite recusado');return load();}).catch(function(e){toast(e.message);});
-  if(a==='join')return api('/clubs/join',{method:'POST',body:{code:CODE}}).then(function(){toast('Você entrou no clube!');history.replaceState(null,'',location.pathname);CODE='';return load();}).catch(function(e){toast(e.message);});
-  if(a==='login'){try{localStorage.setItem('club_join_return',location.pathname+location.search);}catch(e){}return;}
+  if(a==='join')return api('/clubs/join',{method:'POST',body:{code:CODE}}).then(function(){toast('Você entrou no clube!');history.replaceState(null,'',location.pathname);CODE='';return load();}).catch(function(e){if(e.status===401){try{localStorage.removeItem('tc_token');}catch(x){}render();}toast(e.message);});
+  if(a==='login'){try{localStorage.setItem('club_join_return',location.pathname+'?convite='+CODE);localStorage.setItem('club_autojoin',CODE);}catch(e){}return;}
   if(a==='leave'){if(!confirm('Sair do clube?'))return;return api(base+'/members/'+encodeURIComponent(D.viewer&&D.viewer.userId||'me'),{method:'DELETE'}).then(load).catch(function(e){toast(e.message);});}
   if(a==='copy'){var u=el.getAttribute('data-u');(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){toast('Link copiado');}).catch(function(){prompt('Copie o link:',u);});return;}
-  if(a==='share'){var su=el.getAttribute('data-u');if(navigator.share)navigator.share({title:D.club.name,text:'Entre no '+D.club.name+' no Club Sports & Tennis',url:su}).catch(function(){});else window.open('https://wa.me/?text='+encodeURIComponent('Entre no '+D.club.name+': '+su),'_blank');return;}
-  if(a==='regen')return api(base+'/invite-code',{method:'POST'}).then(function(){toast('Código novo gerado');manageSheet();}).catch(function(e){toast(e.message);});
+  if(a==='share'){var su=el.getAttribute('data-u');if(navigator.share)navigator.share({title:D.club.name,text:'Faça seu cadastro e entre no elenco do '+D.club.name,url:su}).catch(function(){});else window.open('https://wa.me/?text='+encodeURIComponent('Faça seu cadastro e entre no elenco do '+D.club.name+': '+su),'_blank');return;}
+  if(a==='regen')return api(base+'/invite-code',{method:'POST'}).then(function(){toast('Código novo gerado');manageSheet();if(document.getElementById('topInv'))topInvite();}).catch(function(e){toast(e.message);});
   if(a==='invite'){var un=(document.getElementById('invUser').value||'').trim().replace(/^@/,'');if(!un)return toast('Digite o @ do atleta');var rs=document.getElementById('invRole');
     return api(base+'/invite',{method:'POST',body:{username:un,role:rs?rs.value:'athlete'}}).then(function(){toast('Convite enviado');document.getElementById('invUser').value='';}).catch(function(e){toast(e.message);});}
   if(a==='save'){
@@ -281,7 +297,7 @@ document.addEventListener('change',function(e){
   if(el.getAttribute('data-a')==='role'){var v=el.value;if(v==='owner'&&!confirm('Passar o clube para este membro? Você vira técnico.')){manageSheet();return;}
     api('/clubs/'+encodeURIComponent(SLUG)+'/members/'+encodeURIComponent(el.getAttribute('data-u')),{method:'PATCH',body:{role:v}}).then(function(){toast('Papel atualizado');return load().then(function(){if(D.viewer&&(D.viewer.role==='owner'||D.viewer.role==='coach'))manageSheet();else closeSheet();});}).catch(function(err){toast(err.message);});}
 });
-load();
+load().then(autoJoin);
 })();
 </script>
 </body>
