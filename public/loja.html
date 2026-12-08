@@ -432,7 +432,7 @@
 <script src="/_product-search-bar.js?v=20260520k-1841"></script>
 <script src="/_product-card.js?v=stock-verification-20260917-sale"></script>
 <script src="/_webauthn.js?v=20260611"></script>
-<script src="/stock-verification.js?v=1"></script>
+<script src="/stock-verification.js?v=2"></script>
 <link rel="stylesheet" href="/_mobile.css?v=1"><script src="/_mobile.js?v=1" defer></script>
 </head>
 <body>
@@ -4106,7 +4106,7 @@ async function loadStoreInventory(page=1) {
               <div class="product-brand">${p.brand || ''}</div>
               <div class="product-name">${p.name || ''}</div>
               <div class="product-price">${fmt(p.promoPrice || p.price)}</div>
-              <span class="product-badge">📦 ${p.storeStockTotal} un. no estoque anterior</span>
+              <span class="product-badge">📦 ${p.storeStockTotal} un. em estoque</span>
               ${sitLabel && p.situationCount ? `<span class="product-badge" style="background:#fff4e5;color:#8a4b00;">${sitLabel[0]} ${p.situationCount} un. ${sitLabel[1]}</span>` : ''}
               ${StockVerification.render(p)}
               ${Number(p.storeStockTotal) > 0 ? `<button class="btn btn-small" type="button" style="width:100%;min-height:44px;margin-top:8px;" onclick="event.stopPropagation();openStoreTransfer('${p.id}')">🔁 Transferir</button>` : ''}

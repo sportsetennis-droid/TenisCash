@@ -22,7 +22,7 @@ function summarizeVariant(bipes, captures, size, movements, checks = []) {
  }
  const first=bipes.reduce((v,b)=>Math.min(v,+new Date(b.bipedAt)),Infinity);
  const last=bipes.reduce((v,b)=>Math.max(v,+new Date(b.bipedAt)),0);
- let delta=0,uncertain=false;
+ let delta=0,sold=0,transferred=0,uncertain=false;
  for(const m of movements){
   if(+new Date(m.createdAt)<=first)continue;
   // The stock-replacement entry (+1) of a bipe of this same group is the count
@@ -30,12 +30,12 @@ function summarizeVariant(bipes, captures, size, movements, checks = []) {
   if(m.source==='stock-replacement-scan'&&bipeIds.has(m.metadata?.bipeId))continue;
   // Sales/transfers out reduce the verified subset conservatively. Receipts,
   // returns, recounts and interleaved scans require reconciliation, not green.
-  if(m.quantity<0 && /^(sale|exchange_sale|transfer_out)$/.test(m.type)) delta+=m.quantity;
+  if(m.quantity<0 && /^(sale|exchange_sale|transfer_out)$/.test(m.type)) {delta+=m.quantity;if(m.type==='transfer_out')transferred-=m.quantity;else sold-=m.quantity;}
   else uncertain=true;
   if(+new Date(m.createdAt)<=last)uncertain=true;
  }
  if(counted+delta<0)uncertain=true;
- return {counted,available:Math.max(0,counted+delta),movementDelta:delta,pending,status:pending||uncertain?'pending':counted?'verified':'unverified',reconcile:uncertain,evidence};
+ return {counted,available:Math.max(0,counted+delta),movementDelta:delta,sold,transferred,pending,status:pending||uncertain?'pending':counted?'verified':'unverified',reconcile:uncertain,evidence};
 }
 // Mesma loja consultada várias vezes seguidas (cada filtro da aba Estoque refaz a
 // busca): reaproveita o cálculo por alguns segundos e junta pedidos simultâneos.
