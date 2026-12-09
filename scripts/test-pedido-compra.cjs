@@ -40,7 +40,7 @@ const item = (codigo, extra) => ({ codigo, nome: `PRODUTO ${codigo}`, pdv: 200, 
     const r = await fetch(base + p, { method: m, headers: { 'Content-Type': 'application/json', ...(who ? { Authorization: `Bearer ${jwt.sign({ userId: who.id }, JWT_SECRET)}` } : {}) }, body: b ? JSON.stringify(b) : undefined });
     return { st: r.status, j: await r.json().catch(() => null) };
   };
-  let docs = []; let prod; let store; let sale;
+  let docs = []; let outraLoja; let prod; let store; let sale;
   try {
     assert.equal((await req(null, 'GET', '/catalogos')).st, 401);
     assert.equal((await req(cli, 'GET', '/catalogos')).st, 403);
@@ -65,16 +65,19 @@ const item = (codigo, extra) => ({ codigo, nome: `PRODUTO ${codigo}`, pdv: 200, 
     await doc('2026-01-01', 'entrada', '61.088.894/0029-09', 80, { ipiValue: 10 });
     await doc('2026-06-01', 'transferencia', '61088894002909', 1);
     await doc('2026-06-01', 'entrada', '11111111000111', 2);
-    store = await prisma.store.create({ data: { code: `PC${Date.now()}`, name: 'Loja teste' } });
+    store = await prisma.store.create({ data: { code: `LOJAT${Date.now()}`, name: 'Loja teste' } });
+    outraLoja = await prisma.store.create({ data: { code: `LOJAU${Date.now()}`, name: 'Outra' } });
     prod = await prisma.product.create({ data: { sku: `pc-${Date.now()}`, name: 'X', brand: 'Penalty', category: 'Tênis', price: 200, sizes: { create: [{ size: '42', barcode: '7900000000017', stock: 2 }] } }, include: { sizes: true } });
     await prisma.storeStock.create({ data: { storeId: store.id, productSizeId: prod.sizes[0].id, stock: 3 } });
-    const venda = (status, quantity) => prisma.sale.create({ data: { sellerId: adm.id, totalAmount: 1, status, items: { create: [{ productId: prod.id, productSizeId: prod.sizes[0].id, productName: 'X', brand: 'Penalty', quantity, unitPrice: 1, totalPrice: 1 }] } } });
+    const venda = (status, quantity) => prisma.sale.create({ data: { sellerId: adm.id, storeId: outraLoja.id, totalAmount: 1, status, items: { create: [{ productId: prod.id, productSizeId: prod.sizes[0].id, productName: 'X', brand: 'Penalty', quantity, unitPrice: 1, totalPrice: 1 }] } } });
     sale = [await venda('completed', 4), await venda('cancelled', 9)];
 
     const cat = (await req(adm, 'GET', '/catalogos/penalty')).j;
     const a = cat.itens.find((i) => i.codigo === '124223');
     assert.equal(a.nota.custo, 85, 'última nota + IPI por peça');
     assert.deepEqual([a.estoque, a.vendidos, a.cores[0].estoque, a.cores[1].estoque], [3, 4, 3, 0]);
+    assert.deepEqual(a.cores[0].lojas, { [store.code]: { estoque: 3, vendidos: 0 }, [outraLoja.code]: { estoque: 0, vendidos: 4 } }, 'estoque e venda por loja');
+    assert.ok(cat.lojas.some((l) => l.codigo === store.code));
     assert.equal(cat.pct['Calçados'], 42.5);
     const f = await fetch(`${base}/foto/${a.cores[0].foto}`);
     assert.equal(f.headers.get('content-type'), 'image/jpeg');
@@ -93,6 +96,29 @@ const item = (codigo, extra) => ({ codigo, nome: `PRODUTO ${codigo}`, pdv: 200, 
     // 2×85 (nota) + 1×42,50 (estimado) + 10×11,99 (lojista) = 332,40 − 10%
     assert.deepEqual([t.pecas, t.produtos, t.bruto, t.total, t.estimado, t.venda], [13, 3, 332.4, 299.16, 38.25, 500]);
     assert.equal(calc.totais(cat.itens, { ...r.j, precos: { 124223: 90 } }, cat.pct).bruto, 342.4, 'preço do representante vence a nota');
+    // por loja: cada loja com a sua quantidade; linha antiga sem loja continua; loja inventada não entra
+    const pl = { ...corpo, versao: r.j.versao, linhas: { [`${store.code}|124223|1681`]: { 37: 2 }, [`${outraLoja.code}|124223|1681`]: { 37: 1, 38: 1 }, '124999|9000': { 38: 1 } } };
+    assert.equal((await req(adm, 'PUT', `/pedidos/${p.id}`, { ...pl, linhas: { 'LOJA99X|124223|1681': { 37: 1 } } })).st, 400);
+    const rl = await req(adm, 'PUT', `/pedidos/${p.id}`, pl);
+    assert.deepEqual(rl.j.linhas, pl.linhas);
+    const tl = calc.totais(cat.itens, rl.j, cat.pct);
+    assert.deepEqual([tl.pecas, tl.produtos, tl.cores, tl.semLoja, tl.lojas[store.code].total, tl.lojas[outraLoja.code].total, tl.lojas[''].total, tl.total], [5, 2, 2, 1, 153, 153, 38.25, 344.25]);
+
+    // fornecedor com um código por tamanho, código de barras no catálogo e produto sem preço
+    const b2 = { id: 'fs', marca: 'Spalding e Kempa', cnpjRaiz: '28836099', categoria: 'Bolas', itens: [
+      { codigo: '84421Z', nome: 'BOLA', pdv: 190, tamanhos: ['5', '7'], eans: ['7900000000017'], cores: [{ codigo: '84421Z', sigla: 'VERDE/GOLD', refs: { 5: '84423Z', 7: '84421Z' }, img: JPG }, { codigo: '85255Z', sigla: 'PRETO', refs: { 7: '85255Z' }, img: JPG }] },
+      { codigo: '791836CN', nome: 'TABELA', semPreco: true, tamanhos: ['Único'], cores: [{ codigo: '791836CN', sigla: 'COR DA FOTO', refs: { 'Único': '791836CN' }, img: JPG }] }] };
+    assert.equal((await req(adm, 'POST', '/catalogos', b2)).j.catalogo, 'fs');
+    await doc('2026-02-01', 'entrada', '28836099000185', 80, { supplierCode: '84423Z', ean: '0689344407036' });
+    await doc('2026-03-01', 'entrada', '28836099000185', 55, { supplierCode: 'JOMA1', ean: '7900000000999' });
+    const fs2 = (await req(adm, 'GET', '/catalogos/fs')).j; const [bola, tab] = fs2.itens;
+    assert.deepEqual([bola.nota.custo, bola.estoque, bola.vendidos, tab.nota, tab.estoque], [80, 3, 4, null, 0], 'liga pelo código e pelo código de barras');
+    assert.deepEqual([bola.cores[0].nome, bola.cores[1].nome], ['Verde/Dourado', 'Preto']);
+    assert.equal(calc.custo(tab, {}, fs2.pct).fonte, 'sem');
+    const p2 = (await req(adm, 'POST', '/catalogos/fs/pedidos', {})).j;
+    const r2 = await req(adm, 'PUT', `/pedidos/${p2.id}`, { versao: p2.versao, linhas: { [`${store.code}|84421Z|85255Z`]: { 5: 3, 7: 2 } } });
+    assert.deepEqual(r2.j.linhas, { [`${store.code}|84421Z|85255Z`]: { 7: 2 } }, 'cor só aceita o tamanho que tem código');
+
     p = (await req(adm, 'GET', '/catalogos/penalty/pedidos')).j.pedidos[0];
     assert.equal(p.nome, 'Natal 2');
     assert.equal((await req(cli, 'DELETE', `/pedidos/${p.id}`)).st, 403);
@@ -104,7 +130,7 @@ const item = (codigo, extra) => ({ codigo, nome: `PRODUTO ${codigo}`, pdv: 200, 
   } finally {
     for (const v of sale || []) { await prisma.saleItem.deleteMany({ where: { saleId: v.id } }); await prisma.sale.delete({ where: { id: v.id } }); }
     if (prod) { await prisma.storeStock.deleteMany({ where: { productSizeId: prod.sizes[0].id } }); await prisma.productSize.deleteMany({ where: { productId: prod.id } }); await prisma.product.delete({ where: { id: prod.id } }); }
-    if (store) await prisma.store.delete({ where: { id: store.id } });
+    for (const l of [store, outraLoja]) if (l) await prisma.store.delete({ where: { id: l.id } });
     await prisma.xmlFiscalDocument.deleteMany({ where: { id: { in: docs } } });
     await prisma.supplierCatalogImage.deleteMany(); await prisma.supplierCatalogItem.deleteMany(); await prisma.supplierOrderDraft.deleteMany(); await prisma.supplierCatalog.deleteMany();
     await prisma.user.deleteMany({ where: { id: { in: [adm.id, cli.id] } } });

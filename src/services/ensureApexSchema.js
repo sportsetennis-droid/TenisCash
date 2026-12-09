@@ -870,6 +870,7 @@ const STATEMENTS = [
      "pdv" DOUBLE PRECISION, "pvl" DOUBLE PRECISION, "sizes" JSONB NOT NULL, "colors" JSONB NOT NULL, "specs" JSONB NOT NULL,
      "launch" BOOLEAN NOT NULL DEFAULT false, "sort" INTEGER NOT NULL DEFAULT 0,
      CONSTRAINT "SupplierCatalogItem_pkey" PRIMARY KEY ("id"))`,
+  `ALTER TABLE "SupplierCatalogItem" ADD COLUMN IF NOT EXISTS "eans" JSONB`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "SupplierCatalogItem_catalogId_code_key" ON "SupplierCatalogItem" ("catalogId", "code")`,
   `CREATE TABLE IF NOT EXISTS "SupplierCatalogImage" (
      "id" TEXT NOT NULL, "catalogId" TEXT NOT NULL, "category" TEXT NOT NULL, "data" BYTEA NOT NULL,

@@ -7431,6 +7431,7 @@ model SupplierCatalogItem {
   sizes     Json
   colors    Json
   specs     Json
+  eans      Json?
   launch    Boolean @default(false)
   sort      Int     @default(0)
 
