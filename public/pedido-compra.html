@@ -9,7 +9,7 @@
 <title>Pedido de compra</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/brand/sports-tennis-icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/pedido-compra.css?v=3">
+<link rel="stylesheet" href="/pedido-compra.css?v=4">
 </head>
 <body>
 <header><div class="w"><div class="top"><h1 id="tit">Pedido de compra</h1><a href="/admin.html">Admin</a></div>
@@ -22,11 +22,12 @@
 <main class="w"><p class="info" id="info">Carregando…</p><div class="g" id="g"></div></main>
 <div class="bar"><div class="w"><div class="x" aria-live="polite"><b id="tt">R$ 0,00</b><small id="tp">Nenhuma peça escolhida</small></div><button class="btn" id="verp">Ver pedido</button></div></div>
 <div class="veu" id="veu"><section class="sh" role="dialog" aria-modal="true" aria-labelledby="sht"><div class="h"><h2 id="sht"></h2><button class="fx" id="fx" aria-label="Fechar">✕</button></div><div class="b" id="shb"></div><div class="f" id="shf"></div></section></div>
+<div id="zoom" role="dialog" aria-modal="true" aria-label="Foto do produto" hidden><button class="fx" id="zx" aria-label="Fechar foto">✕</button><img id="zi" alt=""><div class="zb"><button class="fx" id="za" aria-label="Cor anterior">‹</button><b id="zn" aria-live="polite"></b><button class="fx" id="zp" aria-label="Próxima cor">›</button></div></div>
 <div id="msg" role="status"></div>
 <!-- ?carregar=1 mostra o campo para subir o pacote de um catálogo (JSON) -->
 <input type="file" id="imp" accept=".json,application/json" multiple aria-label="Arquivos do catálogo">
 <div id="papel"></div>
-<script src="/pedido-calc.js?v=3"></script>
-<script src="/pedido-compra.js?v=3"></script>
+<script src="/pedido-calc.js?v=4"></script>
+<script src="/pedido-compra.js?v=4"></script>
 </body>
 </html>
