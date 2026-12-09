@@ -551,6 +551,7 @@ app.use('/api/seller/portfolio', sellerPortfolioRoutes);
 app.use('/api/seller/agent', sellerAgentRoutes);
 app.use('/api/seller/production', sellerProductionRoutes);
 app.use('/api/seller/schedule', sellerScheduleRoutes);
+app.use('/api/print-jobs', require('./routes/printJobs'));
 // Escala informada pelo vendedor (link pessoal do WhatsApp ou login do app) — dono 18/11/2026.
 app.use('/api/minha-escala', require('./routes/selfSchedule'));
 // RH completo (dono 18/11/2026): recrutamento + vagas públicas, férias CLT, documentos, admissão/desligamento, avaliação.

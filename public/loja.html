@@ -5767,6 +5767,29 @@ _bioRevealButtons(); // mostra "Entrar com o rosto" se o aparelho tiver Face ID/
 
 // Esconde login se já tem sessão (cosmético)
 if (!token) document.getElementById('loginWrap').style.display = 'flex';
+
+// ===== Ordem de impressão remota (dono 09/12/2026) =====
+// O admin cria a ordem em /api/print-jobs; este PDV, aberto no caixa, busca a cada 30 s,
+// imprime a página pedida num iframe escondido (sem pop-up) e confirma.
+(function printJobsPoll(){
+  let busy = false;
+  function toast(msg){ let t=document.getElementById('printJobToast'); if(!t){ t=document.createElement('div'); t.id='printJobToast'; t.style.cssText='position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#E5571E;color:#fff;padding:12px 18px;border-radius:10px;font:700 14px system-ui,sans-serif;z-index:99999;box-shadow:0 4px 16px rgba(0,0,0,.25);max-width:90vw;text-align:center'; document.body.appendChild(t);} t.textContent=msg; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>{t.style.display='none'},12000); }
+  function printPath(path){ return new Promise(resolve=>{ const f=document.createElement('iframe'); f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0'; f.src=path; f.onload=()=>{ setTimeout(()=>{ try{ f.contentWindow.focus(); f.contentWindow.print(); resolve({ok:true}); }catch(e){ resolve({ok:false,info:String(e&&e.message||e)}); } setTimeout(()=>f.remove(),60000); },500); }; f.onerror=()=>resolve({ok:false,info:'página não abriu'}); document.body.appendChild(f); }); }
+  async function tick(){
+    if (busy || !token || !activeStore || !activeStore.id) return;
+    busy = true;
+    try {
+      const d = await api('/api/print-jobs/pending?storeId=' + encodeURIComponent(activeStore.id));
+      for (const j of (d.jobs || [])) {
+        toast('Imprimindo: ' + j.label + ' — confirme em Imprimir se aparecer a janela');
+        let r = {ok:true};
+        for (let c = 0; c < (j.copies || 1); c++) r = await printPath(j.path);
+        try { await api('/api/print-jobs/' + j.id + '/ack', { method:'POST', body: JSON.stringify(r) }); } catch(_){}
+      }
+    } catch(_) {} finally { busy = false; }
+  }
+  setInterval(tick, 30000); setTimeout(tick, 5000);
+})();
 </script>
 <script src="/scanner-recovery.js?v=20261114-1" defer></script>
 </body>
