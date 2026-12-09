@@ -161,23 +161,6 @@ async function lojas(prisma) {
   });
 }
 
-const mediana = (l) => { const a = [...l].sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
-// Percentual custo/PDV que as notas mostram em cada categoria (mediana). Categoria com menos de 5 notas usa a mediana geral.
-function percentuais(itens) {
-  const porCat = {}; const geral = [];
-  for (const i of itens) {
-    porCat[i.categoria] = porCat[i.categoria] || [];
-    if (i.nota && i.pdv && i.nota.custo < i.pdv) { const p = i.nota.custo / i.pdv * 100; porCat[i.categoria].push(p); geral.push(p); }
-  }
-  const pct = {}; const base = {};
-  for (const [c, l] of Object.entries(porCat)) {
-    const usa = l.length >= 5 ? l : geral;
-    pct[c] = usa.length ? Math.round(mediana(usa) * 10) / 10 : 50; // sem nota nenhuma: 50% = markup mínimo de 100%
-    base[c] = l.length >= 5 ? l.length : 0;
-  }
-  return { pct, base, notas: geral.length };
-}
-
 async function catalogo(prisma, id) {
   const cat = await prisma.supplierCatalog.findUnique({ where: { id } });
   if (!cat) throw erro(404, 'Catálogo não encontrado.');
@@ -191,7 +174,7 @@ async function catalogo(prisma, id) {
       ...(h.cores[l.code] || vazio()),
     };
   });
-  return { id: cat.id, marca: cat.brand, atualizadoEm: cat.updatedAt, lojas: ls, itens, ...percentuais(itens) };
+  return { id: cat.id, marca: cat.brand, atualizadoEm: cat.updatedAt, lojas: ls, itens };
 }
 
 // Linha = "LOJA02|código|cor". Linha antiga, sem loja ("código|cor"), continua valendo até o dono dizer a loja.
@@ -216,11 +199,9 @@ function limparPedido(body, itens, codigosLoja) {
   }
   const precos = {};
   for (const [c, v] of Object.entries(body.precos || {})) if (porCod.has(c) && dinheiro(v)) precos[c] = dinheiro(v);
-  const cats = new Set(itens.map((i) => i.category)); const pct = {};
-  for (const [c, v] of Object.entries(body.pct || {})) if (cats.has(c) && Number(v) >= 1 && Number(v) <= 100) pct[c] = Math.round(Number(v) * 10) / 10;
   const d = Number(body.desconto) || 0;
   if (d < 0 || d > 90) throw erro(400, 'Desconto precisa ficar entre 0 e 90%.');
-  return { linhas, precos, pct, desconto: Math.round(d * 100) / 100 };
+  return { linhas, precos, desconto: Math.round(d * 100) / 100 };
 }
 const ver = (p) => ({ id: p.id, catalogo: p.catalogId, nome: p.name, observacao: p.note || '', versao: p.version, atualizadoEm: p.updatedAt, ...p.data });
 
@@ -232,7 +213,7 @@ async function criar(prisma, catalogId, body, userId) {
   if (!await prisma.supplierCatalog.findUnique({ where: { id: catalogId }, select: { id: true } })) throw erro(404, 'Catálogo não encontrado.');
   const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Fortaleza' });
   return ver(await prisma.supplierOrderDraft.create({ data: {
-    id: novoId(), catalogId, name: txt(body.nome, 80) || `Pedido ${hoje}`, data: { linhas: {}, precos: {}, pct: {}, desconto: 0 }, createdByUserId: userId || null } }));
+    id: novoId(), catalogId, name: txt(body.nome, 80) || `Pedido ${hoje}`, data: { linhas: {}, precos: {}, desconto: 0 }, createdByUserId: userId || null } }));
 }
 async function salvar(prisma, id, body) {
   const p = await prisma.supplierOrderDraft.findFirst({ where: { id, archivedAt: null } });
@@ -255,4 +236,4 @@ async function lista(prisma) {
   return c.map((x) => ({ id: x.id, marca: x.brand, atualizadoEm: x.updatedAt }));
 }
 
-module.exports = { importar, catalogo, lista, pedidos, criar, salvar, arquivar, tamanhos, corPorExtenso, percentuais, limparPedido };
+module.exports = { importar, catalogo, lista, pedidos, criar, salvar, arquivar, tamanhos, corPorExtenso, limparPedido };

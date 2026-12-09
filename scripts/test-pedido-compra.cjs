@@ -78,31 +78,31 @@ const item = (codigo, extra) => ({ codigo, nome: `PRODUTO ${codigo}`, pdv: 200, 
     assert.deepEqual([a.estoque, a.vendidos, a.cores[0].estoque, a.cores[1].estoque], [3, 4, 3, 0]);
     assert.deepEqual(a.cores[0].lojas, { [store.code]: { estoque: 3, vendidos: 0 }, [outraLoja.code]: { estoque: 0, vendidos: 4 } }, 'estoque e venda por loja');
     assert.ok(cat.lojas.some((l) => l.codigo === store.code));
-    assert.equal(cat.pct['Calçados'], 42.5);
     const f = await fetch(`${base}/foto/${a.cores[0].foto}`);
     assert.equal(f.headers.get('content-type'), 'image/jpeg');
     assert.equal((await fetch(`${base}/foto/xxx`)).status, 404);
 
     // pedido
     let p = (await req(adm, 'POST', '/catalogos/penalty/pedidos', { nome: 'Natal' })).j;
-    const corpo = { versao: p.versao, nome: 'Natal 2', linhas: { '124223|1681': { 37: 2, 99: 5 }, '124999|9000': { 38: 1 }, '675558|1681': { 'Único': 10 }, '000000|1': { 37: 1 } }, precos: {}, pct: {}, desconto: 10 };
+    const corpo = { versao: p.versao, nome: 'Natal 2', linhas: { '124223|1681': { 37: 2, 99: 5 }, '124999|9000': { 38: 1 }, '675558|1681': { 'Único': 10 }, '000000|1': { 37: 1 } }, precos: {}, desconto: 10 };
     assert.equal((await req(adm, 'PUT', `/pedidos/${p.id}`, { ...corpo, linhas: { '124223|1681': { 37: -1 } } })).st, 400);
     assert.equal((await req(adm, 'PUT', `/pedidos/${p.id}`, { ...corpo, desconto: 99 })).st, 400);
     const r = await req(adm, 'PUT', `/pedidos/${p.id}`, corpo);
     assert.equal(r.st, 200);
     assert.deepEqual(r.j.linhas, { '124223|1681': { 37: 2 }, '124999|9000': { 38: 1 }, '675558|1681': { 'Único': 10 } }, 'tamanho e código fora do catálogo não entram');
     assert.equal((await req(adm, 'PUT', `/pedidos/${p.id}`, corpo)).st, 409, 'outro aparelho não sobrescreve');
-    const t = calc.totais(cat.itens, r.j, cat.pct);
-    // 2×85 (nota) + 1×42,50 (estimado) + 10×11,99 (lojista) = 332,40 − 10%
-    assert.deepEqual([t.pecas, t.produtos, t.bruto, t.total, t.estimado, t.venda], [13, 3, 332.4, 299.16, 38.25, 500]);
-    assert.equal(calc.totais(cat.itens, { ...r.j, precos: { 124223: 90 } }, cat.pct).bruto, 342.4, 'preço do representante vence a nota');
+    const t = calc.totais(cat.itens, r.j);
+    // total = preço de venda (2×200 + 1×100); custo só do que é real: 2×85 (nota) + 10×11,99 (lojista) − 10%. Nada estimado.
+    assert.deepEqual([t.pecas, t.produtos, t.venda, t.semVenda, t.custo, t.pecasCusto, t.markup], [13, 3, 500, 10, 260.91, 12, 161]);
+    assert.equal(calc.custo(cat.itens.find((i) => i.codigo === '124999'), r.j).fonte, 'sem', 'sem nota nem preço de compra não ganha custo');
+    assert.equal(calc.totais(cat.itens, { ...r.j, precos: { 124223: 90 } }).custo, 269.91, 'preço do representante vence a nota');
     // por loja: cada loja com a sua quantidade; linha antiga sem loja continua; loja inventada não entra
     const pl = { ...corpo, versao: r.j.versao, linhas: { [`${store.code}|124223|1681`]: { 37: 2 }, [`${outraLoja.code}|124223|1681`]: { 37: 1, 38: 1 }, '124999|9000': { 38: 1 } } };
     assert.equal((await req(adm, 'PUT', `/pedidos/${p.id}`, { ...pl, linhas: { 'LOJA99X|124223|1681': { 37: 1 } } })).st, 400);
     const rl = await req(adm, 'PUT', `/pedidos/${p.id}`, pl);
     assert.deepEqual(rl.j.linhas, pl.linhas);
-    const tl = calc.totais(cat.itens, rl.j, cat.pct);
-    assert.deepEqual([tl.pecas, tl.produtos, tl.cores, tl.semLoja, tl.lojas[store.code].total, tl.lojas[outraLoja.code].total, tl.lojas[''].total, tl.total], [5, 2, 2, 1, 153, 153, 38.25, 344.25]);
+    const tl = calc.totais(cat.itens, rl.j);
+    assert.deepEqual([tl.pecas, tl.produtos, tl.cores, tl.semLoja, tl.lojas[store.code].venda, tl.lojas[outraLoja.code].venda, tl.lojas[''].venda, tl.venda], [5, 2, 2, 1, 400, 400, 100, 900]);
 
     // fornecedor com um código por tamanho, código de barras no catálogo e produto sem preço
     const b2 = { id: 'fs', marca: 'Spalding e Kempa', cnpjRaiz: '28836099', categoria: 'Bolas', itens: [
@@ -114,7 +114,7 @@ const item = (codigo, extra) => ({ codigo, nome: `PRODUTO ${codigo}`, pdv: 200, 
     const fs2 = (await req(adm, 'GET', '/catalogos/fs')).j; const [bola, tab] = fs2.itens;
     assert.deepEqual([bola.nota.custo, bola.estoque, bola.vendidos, tab.nota, tab.estoque], [80, 3, 4, null, 0], 'liga pelo código e pelo código de barras');
     assert.deepEqual([bola.cores[0].nome, bola.cores[1].nome], ['Verde/Dourado', 'Preto']);
-    assert.equal(calc.custo(tab, {}, fs2.pct).fonte, 'sem');
+    assert.equal(calc.custo(tab, {}).fonte, 'sem');
     const p2 = (await req(adm, 'POST', '/catalogos/fs/pedidos', {})).j;
     const r2 = await req(adm, 'PUT', `/pedidos/${p2.id}`, { versao: p2.versao, linhas: { [`${store.code}|84421Z|85255Z`]: { 5: 3, 7: 2 } } });
     assert.deepEqual(r2.j.linhas, { [`${store.code}|84421Z|85255Z`]: { 7: 2 } }, 'cor só aceita o tamanho que tem código');
