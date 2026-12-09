@@ -145,6 +145,7 @@ if (CANONICAL_HOST) {
 }
 // fotos da loja (até 5 fotos em base64): parser próprio com limite maior, antes do global (que pula corpo já lido)
 app.use('/api/fotos-loja', express.json({ limit: '8mb' }));
+app.use('/api/pedido-compra/catalogos', express.json({ limit: '16mb' })); // catálogo do fornecedor com fotos
 app.use('/api/meustenis', express.json({ limit: '12mb' })); // Meus Tênis: foto do celular já vem reduzida no navegador
 app.use(express.json({
   // 1.5mb pra acomodar foto/audio em base64 do /api/messages-v2
@@ -655,6 +656,7 @@ app.use('/api/medals', require('./routes/medals')); // medalhas digitais (Open B
 app.use('/api/search', require('./routes/search')); // busca tolerante a erro (pg_trgm) + catálogo offline do vendedor
 app.use('/api/google-wallet', require('./routes/googleWallet')); // cartão TenisCash na Carteira do Google (só com credencial)
 app.use('/api/team-calendar', require('./routes/teamCalendar')); // escala/folgas do vendedor em .ics
+app.use('/api/pedido-compra', require('./routes/pedidoCompra')); // pedido ao fornecedor pelo catálogo, total em tempo real
 app.use('/api/sales-dashboard', require('./routes/salesDashboard')); // painel de vendas (admin, só leitura)
 app.use('/api/copa', copaRoutes);
 app.use('/api/whatsapp', whatsappRoutes);

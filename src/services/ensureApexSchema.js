@@ -860,6 +860,26 @@ const STATEMENTS = [
      CONSTRAINT "ClubStaff_clubId_fkey" FOREIGN KEY ("clubId") REFERENCES "Club"("id") ON DELETE CASCADE ON UPDATE CASCADE
    )`,
   `CREATE INDEX IF NOT EXISTS "ClubStaff_clubId_idx" ON "ClubStaff" ("clubId")`,
+  // Pedido de compra pelo catálogo do fornecedor
+  `CREATE TABLE IF NOT EXISTS "SupplierCatalog" (
+     "id" TEXT NOT NULL, "brand" TEXT NOT NULL, "cnpjRoot" TEXT, "refLength" INTEGER NOT NULL DEFAULT 6, "colorLength" INTEGER NOT NULL DEFAULT 4,
+     "createdByUserId" TEXT, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     CONSTRAINT "SupplierCatalog_pkey" PRIMARY KEY ("id"))`,
+  `CREATE TABLE IF NOT EXISTS "SupplierCatalogItem" (
+     "id" TEXT NOT NULL, "catalogId" TEXT NOT NULL, "code" TEXT NOT NULL, "name" TEXT NOT NULL, "category" TEXT NOT NULL, "section" TEXT,
+     "pdv" DOUBLE PRECISION, "pvl" DOUBLE PRECISION, "sizes" JSONB NOT NULL, "colors" JSONB NOT NULL, "specs" JSONB NOT NULL,
+     "launch" BOOLEAN NOT NULL DEFAULT false, "sort" INTEGER NOT NULL DEFAULT 0,
+     CONSTRAINT "SupplierCatalogItem_pkey" PRIMARY KEY ("id"))`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "SupplierCatalogItem_catalogId_code_key" ON "SupplierCatalogItem" ("catalogId", "code")`,
+  `CREATE TABLE IF NOT EXISTS "SupplierCatalogImage" (
+     "id" TEXT NOT NULL, "catalogId" TEXT NOT NULL, "category" TEXT NOT NULL, "data" BYTEA NOT NULL,
+     CONSTRAINT "SupplierCatalogImage_pkey" PRIMARY KEY ("id"))`,
+  `CREATE INDEX IF NOT EXISTS "SupplierCatalogImage_catalogId_category_idx" ON "SupplierCatalogImage" ("catalogId", "category")`,
+  `CREATE TABLE IF NOT EXISTS "SupplierOrderDraft" (
+     "id" TEXT NOT NULL, "catalogId" TEXT NOT NULL, "name" TEXT NOT NULL, "note" TEXT, "data" JSONB NOT NULL, "version" INTEGER NOT NULL DEFAULT 1,
+     "createdByUserId" TEXT, "archivedAt" TIMESTAMP(3), "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     CONSTRAINT "SupplierOrderDraft_pkey" PRIMARY KEY ("id"))`,
+  `CREATE INDEX IF NOT EXISTS "SupplierOrderDraft_catalogId_updatedAt_idx" ON "SupplierOrderDraft" ("catalogId", "updatedAt")`,
   `ALTER TABLE "PushSubscription" ADD COLUMN IF NOT EXISTS "app" TEXT`,
   `CREATE TABLE IF NOT EXISTS "ClubTournamentLink" (
      "id" TEXT NOT NULL,

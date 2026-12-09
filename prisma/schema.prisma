@@ -7406,3 +7406,57 @@ model MinorProfile {
 
   @@index([guardianUserId])
 }
+
+// Pedido de compra pelo catálogo do fornecedor (dono 08/12/2026). Só rascunho: não mexe em produto, preço ou estoque.
+model SupplierCatalog {
+  id              String   @id
+  brand           String
+  cnpjRoot        String?
+  refLength       Int      @default(6)
+  colorLength     Int      @default(4)
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @default(now()) @updatedAt
+}
+
+model SupplierCatalogItem {
+  id        String  @id
+  catalogId String
+  code      String
+  name      String
+  category  String
+  section   String?
+  pdv       Float?
+  pvl       Float?
+  sizes     Json
+  colors    Json
+  specs     Json
+  launch    Boolean @default(false)
+  sort      Int     @default(0)
+
+  @@unique([catalogId, code])
+}
+
+model SupplierCatalogImage {
+  id        String @id
+  catalogId String
+  category  String
+  data      Bytes
+
+  @@index([catalogId, category])
+}
+
+model SupplierOrderDraft {
+  id              String    @id
+  catalogId       String
+  name            String
+  note            String?
+  data            Json
+  version         Int       @default(1)
+  createdByUserId String?
+  archivedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @default(now())
+
+  @@index([catalogId, updatedAt])
+}

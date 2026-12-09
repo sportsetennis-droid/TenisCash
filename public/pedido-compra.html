@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#E5571E">
+<title>Pedido de compra</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/brand/sports-tennis-icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/pedido-compra.css?v=1">
+</head>
+<body>
+<header><div class="w"><div class="top"><h1 id="tit">Pedido de compra</h1><a href="/admin.html">Admin</a></div>
+<div class="ped"><select id="ped" aria-label="Pedido aberto"></select><button id="novo">+ Novo pedido</button></div></div></header>
+<div class="filt"><div class="w"><div class="l1"><input class="in" id="q" type="search" placeholder="Buscar nome ou código" aria-label="Buscar nome ou código" autocomplete="off">
+<div class="l2"><select class="in" id="sec" aria-label="Linha"></select>
+<select class="in" id="ord" aria-label="Ordem"><option value="">Ordem do catálogo</option><option value="cmenor">Menor custo</option><option value="cmaior">Maior custo</option><option value="vend">Mais vendidos na loja</option><option value="mk">Maior markup</option></select></div></div>
+<div class="chips" id="cats" role="group" aria-label="Categoria"></div></div></div>
+<main class="w"><p class="info" id="info">Carregando…</p><div class="g" id="g"></div></main>
+<div class="bar"><div class="w"><div class="x" aria-live="polite"><b id="tt">R$ 0,00</b><small id="tp">Nenhuma peça escolhida</small></div><button class="btn" id="verp">Ver pedido</button></div></div>
+<div class="veu" id="veu"><section class="sh" role="dialog" aria-modal="true" aria-labelledby="sht"><div class="h"><h2 id="sht"></h2><button class="fx" id="fx" aria-label="Fechar">✕</button></div><div class="b" id="shb"></div><div class="f" id="shf"></div></section></div>
+<div id="msg" role="status"></div>
+<!-- ?carregar=1 mostra o campo para subir o pacote de um catálogo (JSON) -->
+<input type="file" id="imp" accept=".json,application/json" multiple aria-label="Arquivos do catálogo">
+<div id="papel"></div>
+<script src="/pedido-calc.js?v=1"></script>
+<script src="/pedido-compra.js?v=1"></script>
+</body>
+</html>
