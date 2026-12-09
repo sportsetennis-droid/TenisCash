@@ -274,6 +274,7 @@ app.get('/api/_folhaview', async (req, res) => {
       select: { id: true, userId: true, kind: true, version: true, status: true, paidAt: true, result: true } });
     const rows = [];
     for (const u of users) {
+      if (req.query.userId && u.id !== req.query.userId) continue;
       const prof = profMap.get(u.id);
       const store = storeMap.get(prof?.storeId || u.storeId);
       const row = { userId: u.id, name: u.name, role: u.role, active: u.active, store: store ? store.code + ' ' + store.name : null,
@@ -285,6 +286,8 @@ app.get('/api/_folhaview', async (req, res) => {
           items: (result.items || []).map((i) => ({ code: i.code, label: i.label, kind: i.kind, cents: i.cents })),
           pendencies: result.pendencies || [], salesCents: result.commission?.confirmed?.totalCents || 0,
           timeTotals: result.time?.totals || null };
+        // detalhe dia a dia (só com userId): batidas e horas de cada dia
+        if (req.query.userId && req.query.detail === '1') { row.days = result.time?.days || []; row.dailyExpectedMinutes = result.time?.dailyExpectedMinutes ?? null; row.weeks = result.time?.weeks || []; }
       } catch (e) { row.previewError = e.message; }
       rows.push(row);
     }
