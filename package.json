@@ -33,6 +33,7 @@
     "migrate:liga-f5-media": "node scripts/migrate-liga-f5-media.js",
     "test:fin": "node scripts/test-fin-core.js && node scripts/test-stone-connect.js && node scripts/test-fin-payables.js",
     "test:payroll": "node scripts/test-payroll-engine.js",
+    "test:pedido-compra": "node scripts/test-pedido-compra.cjs",
     "test:payroll-http": "node scripts/test-payroll-http.cjs",
     "test:fin-http": "node scripts/test-fin-http.cjs && node scripts/test-stone-http.cjs && node scripts/test-fin-payables-http.cjs",
     "test:finite-owner-confirmation": "node scripts/test-scanner-repeat-confirmation.cjs && node scripts/test-stock-replacement-owner-hook.cjs && node scripts/test-finite-owner-confirmation.cjs && node scripts/test-three-owner-confirmation.cjs",
