@@ -172,12 +172,25 @@ function precos(i) {
 }
 function corHtml(i, c) {
   var l = P.linhas[chave(LJ, i.codigo, c.codigo)] || {}, nome = c.nome || c.sigla, ts = tamCor(i, c), n = (c.lojas || {})[LJ] || { estoque: 0, vendidos: 0 };
-  return '<div class="cor" data-k="' + esc(c.codigo) + '"><div class="ch"><img loading="lazy" alt="' + esc(nome) + '" src="' + foto(c.foto) + '"><div class="ct"><b>' + esc(nome) + '</b><span>' + esc(codCor(c)) + '</span>' +
+  return '<div class="cor" data-k="' + esc(c.codigo) + '"><div class="ch"><button class="ft" data-z="' + esc(c.codigo) + '" aria-label="Ampliar foto: ' + esc(nome) + '"><img loading="lazy" alt="" src="' + foto(c.foto) + '"></button><div class="ct"><b>' + esc(nome) + '</b><span>' + esc(codCor(c)) + '</span>' +
     (c.estoque || c.vendidos ? (LJ ? '<span>' + esc(loja(LJ).nome) + ': tem ' + nu(n.estoque) + ' · vendeu ' + nu(n.vendidos) + ' em 12 meses</span>' : '') + '<span>Todas as lojas: tem ' + nu(c.estoque) + ' · vendeu ' + nu(c.vendidos) + '</span>' : '') + '</div></div>' +
     (!LJ ? '</div>' : '<div class="tz">' + ts.map(function (t) {
       var q = l[t] || 0;
       return '<div class="z' + (q ? ' on' : '') + '"><button data-d="-1" aria-label="Tirar um: ' + esc(nome + ', ' + t) + '">−</button><label>' + esc(t) + '<input type="number" inputmode="numeric" min="0" max="9999" data-t="' + esc(t) + '" value="' + q + '"></label><button data-d="1" aria-label="Pôr um: ' + esc(nome + ', ' + t) + '">+</button></div>';
     }).join('') + '</div><div class="rap">' + (ts.length === 1 ? '<button data-r="6">+6</button><button data-r="12">+12</button>' : '<button data-r="1">+1 de cada tamanho</button>') + '<button data-r="0">Limpar cor</button></div></div>');
+}
+// foto em tela cheia, passando pelas cores do produto
+var Z = 0;
+function zoom(n) {
+  var cs = POR[aberto].cores; Z = (n + cs.length) % cs.length; var c = cs[Z];
+  $('zi').src = foto(c.foto); $('zi').alt = c.nome || c.sigla;
+  $('zn').textContent = (c.nome || c.sigla) + (cs.length > 1 ? ' · ' + (Z + 1) + ' de ' + cs.length : '');
+  $('za').disabled = $('zp').disabled = cs.length < 2;
+  if ($('zoom').hidden) { $('zoom').hidden = false; $('zx').focus(); }
+}
+function fecharZoom() {
+  $('zoom').hidden = true;
+  var b = $('shb').querySelectorAll('.ft')[Z]; if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); }
 }
 function botoesLoja(atr, i) {
   return '<div class="ljs">' + CAT.lojas.map(function (l) {
@@ -323,11 +336,17 @@ $('ord').onchange = function () { F.ord = this.value; if (CAT) lista(); };
 $('verp').onclick = function () { if (P) pedido(); };
 $('fx').onclick = fechar;
 $('veu').onclick = function (e) { if (e.target === this) fechar(); };
+$('zx').onclick = $('zi').onclick = fecharZoom;
+$('za').onclick = function () { zoom(Z - 1); };
+$('zp').onclick = function () { zoom(Z + 1); };
 document.addEventListener('keydown', function (e) {
   if (!aberto) return;
-  if (e.key === 'Escape') return fechar();
+  var zz = !$('zoom').hidden;
+  if (e.key === 'Escape') return zz ? fecharZoom() : fechar();
+  if (zz && e.key === 'ArrowLeft') return zoom(Z - 1);
+  if (zz && e.key === 'ArrowRight') return zoom(Z + 1);
   if (e.key !== 'Tab') return;
-  var f = [].filter.call($('veu').querySelectorAll('button,input,summary,textarea'), function (x) { return x.offsetParent; });
+  var f = [].filter.call($(zz ? 'zoom' : 'veu').querySelectorAll('button,input,summary,textarea'), function (x) { return x.offsetParent && !x.disabled; });
   if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
   else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
 });
@@ -350,6 +369,7 @@ $('novo').onclick = function () {
 $('shb').onclick = function (e) {
   var b = e.target.closest('button'); if (!b) return;
   if (b.dataset.i) { if (b.dataset.lj) LJ = b.dataset.lj; return produto(b.dataset.i); }
+  if (b.dataset.z) return zoom(POR[aberto].cores.findIndex(function (c) { return c.codigo === b.dataset.z; }));
   if (b.dataset.l) return trocarLoja(b.dataset.l);
   if (b.dataset.dar) return darLoja(b.dataset.dar);
   if (b.dataset.a) return ({ cop: copiar, csv: planilha, pdf: imprimir, del: apagar })[b.dataset.a](b);
