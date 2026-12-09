@@ -10,6 +10,7 @@ header{background:var(--o);color:#fff;padding:12px 16px}
 .top h1{font-size:19px;margin:0;flex:1;font-weight:900}
 .top a{color:#fff;font-weight:700;font-size:15px;padding:12px 4px}
 .ped{display:flex;gap:8px;margin-top:4px}
+.ped[hidden]{display:none}
 .ped select{flex:1;min-width:0}
 .in,.ped select{min-height:44px;border:1px solid #cfc8c3;border-radius:10px;padding:0 12px;background:#fff;color:var(--ink);font-size:16px;width:100%}
 .ped button{background:#fff;color:var(--od);font-weight:800;border-radius:10px;min-height:44px;padding:0 14px;white-space:nowrap}
@@ -69,6 +70,16 @@ main{padding:12px 16px}
 .z input{width:100%;border:0;background:none;text-align:center;font-weight:900;font-size:17px;padding:0;display:block;min-height:26px;-moz-appearance:textfield;appearance:textfield;color:var(--ink)}
 .z input::-webkit-inner-spin-button{display:none}
 .z button{width:44px;min-height:50px;font-size:22px;font-weight:800;color:var(--od);flex:none}
+.lj{display:contents}
+.lj>b{display:block;position:sticky;top:-12px;z-index:2;background:#fff;padding:10px 0 8px;border-top:1px solid var(--li)}
+.lj .ljs{margin-bottom:12px}
+.ljs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.ljs button{min-height:44px;border:1px solid #cfc8c3;border-radius:10px;font-weight:700;font-size:14px;padding:4px 8px;line-height:1.2}
+.ljs button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ljs i{font-style:normal;background:var(--od);color:#fff;border-radius:10px;padding:1px 7px;font-size:12px;margin-left:4px}
+.av .ljs{margin-top:8px}
+.av .ljs button{background:#fff}
+h4{margin:16px 0 4px;font-size:15px;display:flex;justify-content:space-between;gap:10px}
 .rap{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .rap button{min-height:44px;padding:0 12px;border-radius:10px;background:var(--bg);font-weight:700;font-size:13px}
 .av{background:var(--wb);color:#5d3d00;border-radius:10px;padding:10px 12px;font-size:13.5px;margin:0 0 12px}
@@ -92,6 +103,7 @@ summary{min-height:44px;line-height:44px;font-weight:700;cursor:pointer}
   .g{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
   .l1{grid-template-columns:2fr 1fr 1fr}
   .l2{display:contents}
+  .ljs{grid-template-columns:repeat(3,minmax(0,1fr))}
   .veu{align-items:center}
   .sh{border-radius:18px}
 }
@@ -101,6 +113,7 @@ summary{min-height:44px;line-height:44px;font-weight:700;cursor:pointer}
   #papel{display:block!important;font-size:11px}
   #papel table{width:100%;border-collapse:collapse}
   #papel td,#papel th{border:1px solid #999;padding:4px;text-align:left}
+  #papel section+section{break-before:page}
   #papel tr{break-inside:avoid}
   #papel img{width:44px;height:44px;object-fit:contain}
 }

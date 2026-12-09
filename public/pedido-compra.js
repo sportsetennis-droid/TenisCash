@@ -1,7 +1,7 @@
 'use strict';
 /* Pedido de compra pelo catálogo do fornecedor. API: /api/pedido-compra. Conta: /pedido-calc.js (a mesma do servidor). */
 var QS = new URLSearchParams(location.search);
-var CAT = null, PEDS = [], P = null, POR = {}, aberto = null, foco = null;
+var CAT = null, PEDS = [], P = null, POR = {}, aberto = null, foco = null, LJ = '';
 var F = { cat: '', sec: '', q: '', ord: '', so: '' };
 var timer = null, salvando = null, sujo = false, travado = false;
 
@@ -33,22 +33,34 @@ function api(p, m, b) {
 var FONTE = { rep: 'preço do representante', catalogo: 'preço de lojista do catálogo', nota: 'custo da última nota', estimado: 'custo estimado', sem: 'sem custo' };
 var SELO = { rep: 'representante', catalogo: 'lojista', nota: 'nota', estimado: 'estimado', sem: 'sem custo' };
 function custo(i) { return PedidoCalc.custo(i, P, CAT.pct); }
-function qtdCor(cod, cor) { var l = P.linhas[cod + '|' + cor] || {}; return Object.keys(l).reduce(function (s, z) { return s + l[z]; }, 0); }
-function qtd(i) { return i.cores.reduce(function (s, c) { return s + qtdCor(i.codigo, c.codigo); }, 0); }
+// linha do pedido: "LOJA02|código|cor" (sem loja: "código|cor", só em pedido feito antes da escolha por loja)
+function chave(loja, cod, cor) { return (loja ? loja + '|' : '') + cod + '|' + cor; }
+function qtdCor(loja, cod, cor) { var l = P.linhas[chave(loja, cod, cor)] || {}; return Object.keys(l).reduce(function (s, z) { return s + l[z]; }, 0); }
+function qtdLoja(loja, i) { return i.cores.reduce(function (s, c) { return s + qtdCor(loja, i.codigo, c.codigo); }, 0); }
+function qtd(i) { return CAT.lojas.reduce(function (s, l) { return s + qtdLoja(l.codigo, i); }, qtdLoja('', i)); }
+function loja(c) { return CAT.lojas.find(function (l) { return l.codigo === c; }); }
+function tamCor(i, c) { return c.refs ? i.tamanhos.filter(function (t) { return c.refs[t]; }) : i.tamanhos; }
+function codCor(c) { if (!c.refs) return c.codigo + ' - ' + c.sigla; return Object.keys(c.refs).map(function (t) { return c.refs[t]; }).filter(function (r, n, a) { return a.indexOf(r) === n; }).join(' · '); }
+function marca() { return CAT.marca === CAT.marca.toUpperCase() ? CAT.marca.charAt(0) + CAT.marca.slice(1).toLowerCase() : CAT.marca; }
 function mk(i) { var c = custo(i).valor * (1 - (P.desconto || 0) / 100); return i.pdv && c ? Math.round((i.pdv / c - 1) * 100) : null; }
 
 // ---------- abrir ----------
-function iniciar() {
+function iniciar(qual) {
+  var lembra = ''; try { lembra = localStorage.getItem('pc_catalogo') || ''; LJ = localStorage.getItem('pc_loja') || ''; } catch (e) { /* sem armazenamento */ }
   api('/catalogos').then(function (j) {
     if (!j.catalogos.length) { $('info').textContent = 'Nenhum catálogo carregado ainda.'; throw null; }
-    var id = encodeURIComponent(QS.get('c') || j.catalogos[0].id);
+    var id = [qual, QS.get('c'), lembra].find(function (x) { return x && j.catalogos.some(function (c) { return c.id === x; }); }) || j.catalogos[0].id;
+    $('lmarca').hidden = j.catalogos.length < 2;
+    $('marca').innerHTML = j.catalogos.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === id ? ' selected' : '') + '>Catálogo ' + esc(c.marca) + '</option>'; }).join('');
+    try { localStorage.setItem('pc_catalogo', id); } catch (e) { /* sem armazenamento */ }
     return Promise.all([api('/catalogos/' + id), api('/catalogos/' + id + '/pedidos')]);
   }).then(function (r) {
     CAT = r[0]; PEDS = r[1].pedidos; POR = {};
+    if (!loja(LJ)) LJ = '';
     CAT.itens.forEach(function (i) { POR[i.codigo] = i; });
     if (!PEDS.length) return api('/catalogos/' + CAT.id + '/pedidos', 'POST', {}).then(function (p) { PEDS = [p]; });
   }).then(function () {
-    $('tit').textContent = 'Pedido ' + CAT.marca.charAt(0) + CAT.marca.slice(1).toLowerCase();
+    $('tit').textContent = $('lmarca').hidden ? 'Pedido ' + marca() : 'Pedido de compra';
     var u = ''; try { u = localStorage.getItem('pc_pedido'); } catch (e) { /* sem armazenamento */ }
     abrirPedido(PEDS.some(function (p) { return p.id === u; }) ? u : PEDS[0].id);
   }).catch(function (e) {
@@ -82,7 +94,7 @@ function card(i) {
     '<img loading="lazy" alt="" src="' + foto(i.cores[0].foto) + '"><span class="n">' + esc(i.nome) + '</span>' +
     '<span class="s">' + esc(i.codigo) + ' · ' + pl(i.cores.length, 'cor', 'cores') + tam + (i.estoque || i.vendidos ? '<br>Tem ' + nu(i.estoque) + ' · vendeu ' + nu(i.vendidos) + ' em 12 meses' : '') + '</span>' +
     '<span class="p">' + (c.valor ? rs(c.valor) : '—') + ' <span class="t ' + c.fonte + '">' + SELO[c.fonte] + '</span></span>' +
-    '<span class="v">' + (i.pdv ? 'Vende a ' + rs(i.pdv) : 'Sem preço de venda no catálogo') + '</span></button>';
+    (i.ficha.ENTREGA && !/^DISP/.test(i.ficha.ENTREGA) ? '<span class="v">Entrega: ' + esc(i.ficha.ENTREGA) + '</span>' : '') + '<span class="v">' + (i.pdv ? 'Vende a ' + rs(i.pdv) : 'Sem preço de venda no catálogo') + '</span></button>';
 }
 function lista() {
   var q = norm(F.q).split(/\s+/).filter(Boolean);
@@ -99,13 +111,13 @@ function lista() {
     mk: function (a, b) { return (mk(b) || -1) - (mk(a) || -1); },
   }[F.ord];
   if (o) l.sort(o);
-  $('info').textContent = pl(l.length, 'produto', 'produtos') + ' · toque para escolher cor, tamanho e quantidade';
+  $('info').textContent = pl(l.length, 'produto', 'produtos') + ' · toque para escolher loja, cor, tamanho e quantidade';
   $('g').innerHTML = l.map(card).join('') || '<p>Nenhum produto neste filtro.</p>';
 }
 function barra() {
   var t = PedidoCalc.totais(CAT.itens, P, CAT.pct);
   $('tt').textContent = rs(t.total);
-  $('tp').textContent = t.pecas ? pl(t.pecas, 'peça', 'peças') + ' · ' + pl(t.produtos, 'produto', 'produtos') + (t.venda ? ' · vende por ' + rs(t.venda) : '') + (t.estimado ? ' · parte estimada' : '') : 'Nenhuma peça escolhida';
+  $('tp').textContent = t.pecas ? pl(t.pecas, 'peça', 'peças') + ' · ' + pl(t.produtos, 'produto', 'produtos') + (t.venda ? ' · vende por ' + rs(t.venda) : '') + (t.estimado ? ' · parte estimada' : '') + (t.semCusto ? ' · ' + pl(t.semCusto, 'peça sem preço', 'peças sem preço') : '') + (t.semLoja ? ' · ' + nu(t.semLoja) + ' sem loja' : '') : 'Nenhuma peça escolhida';
   return t;
 }
 
@@ -148,7 +160,7 @@ function fechar() {
 }
 function subtotal(i) {
   var q = qtd(i);
-  return '<div style="flex:1"><b style="font-size:19px">' + rs(q * custo(i).valor) + '</b><br><small>' + pl(q, 'peça', 'peças') + ' deste produto</small></div><button class="btn" data-a="ok">Pronto</button>';
+  return '<div style="flex:1"><b style="font-size:19px">' + rs(q * custo(i).valor) + '</b><br><small>' + pl(q, 'peça', 'peças') + ' deste produto' + (LJ && q ? ' · ' + nu(qtdLoja(LJ, i)) + ' para ' + esc(loja(LJ).nome) : '') + '</small></div><button class="btn" data-a="ok">Pronto</button>';
 }
 function precos(i) {
   var c = custo(i), m = mk(i);
@@ -158,82 +170,128 @@ function precos(i) {
     (m != null && m < 100 ? '<p class="av">Vendendo pelo preço do catálogo, o markup fica abaixo do mínimo de 100%.</p>' : '');
 }
 function corHtml(i, c) {
-  var l = P.linhas[i.codigo + '|' + c.codigo] || {}, nome = c.nome || c.sigla;
-  return '<div class="cor" data-k="' + esc(c.codigo) + '"><div class="ch"><img loading="lazy" alt="' + esc(nome) + '" src="' + foto(c.foto) + '"><div class="ct"><b>' + esc(nome) + '</b><span>' + esc(c.codigo + ' - ' + c.sigla) + '</span>' +
-    (c.estoque || c.vendidos ? '<span>Tem ' + nu(c.estoque) + ' nas lojas · vendeu ' + nu(c.vendidos) + ' em 12 meses</span>' : '') + '</div></div><div class="tz">' +
-    i.tamanhos.map(function (t) {
+  var l = P.linhas[chave(LJ, i.codigo, c.codigo)] || {}, nome = c.nome || c.sigla, ts = tamCor(i, c), n = (c.lojas || {})[LJ] || { estoque: 0, vendidos: 0 };
+  return '<div class="cor" data-k="' + esc(c.codigo) + '"><div class="ch"><img loading="lazy" alt="' + esc(nome) + '" src="' + foto(c.foto) + '"><div class="ct"><b>' + esc(nome) + '</b><span>' + esc(codCor(c)) + '</span>' +
+    (c.estoque || c.vendidos ? (LJ ? '<span>' + esc(loja(LJ).nome) + ': tem ' + nu(n.estoque) + ' · vendeu ' + nu(n.vendidos) + ' em 12 meses</span>' : '') + '<span>Todas as lojas: tem ' + nu(c.estoque) + ' · vendeu ' + nu(c.vendidos) + '</span>' : '') + '</div></div>' +
+    (!LJ ? '</div>' : '<div class="tz">' + ts.map(function (t) {
       var q = l[t] || 0;
       return '<div class="z' + (q ? ' on' : '') + '"><button data-d="-1" aria-label="Tirar um: ' + esc(nome + ', ' + t) + '">−</button><label>' + esc(t) + '<input type="number" inputmode="numeric" min="0" max="9999" data-t="' + esc(t) + '" value="' + q + '"></label><button data-d="1" aria-label="Pôr um: ' + esc(nome + ', ' + t) + '">+</button></div>';
-    }).join('') + '</div><div class="rap">' + (i.tamanhos.length === 1 ? '<button data-r="6">+6</button><button data-r="12">+12</button>' : '<button data-r="1">+1 de cada tamanho</button>') + '<button data-r="0">Limpar cor</button></div></div>';
+    }).join('') + '</div><div class="rap">' + (ts.length === 1 ? '<button data-r="6">+6</button><button data-r="12">+12</button>' : '<button data-r="1">+1 de cada tamanho</button>') + '<button data-r="0">Limpar cor</button></div></div>');
 }
+function botoesLoja(atr, i) {
+  return '<div class="ljs">' + CAT.lojas.map(function (l) {
+    var q = i ? qtdLoja(l.codigo, i) : 0;
+    return '<button ' + atr + '="' + esc(l.codigo) + '"' + (i ? ' aria-pressed="' + (LJ === l.codigo) + '"' : '') + '>' + esc(l.nome) + (q ? '<i>' + nu(q) + '</i>' : '') + '</button>';
+  }).join('') + '</div>';
+}
+function lojasHtml(i) {
+  var s = qtdLoja('', i);
+  return '<b>' + (LJ ? 'Vai para: ' + esc(loja(LJ).nome) : 'Para qual loja vai? Escolha para liberar as quantidades') + '</b>' + botoesLoja('data-l', i) +
+    (s ? '<p class="av" style="margin:8px 0 0">' + pl(s, 'peça deste produto está', 'peças deste produto estão') + ' sem loja. Defina em "Ver pedido".</p>' : '');
+}
+function coresHtml(i) { return i.cores.map(function (c) { return corHtml(i, c); }).join(''); }
 function produto(cod) {
-  var i = POR[cod];
-  var f = Object.keys(i.ficha || {}).map(function (k) { return '<dt>' + esc(k.charAt(0) + k.slice(1).toLowerCase()) + '</dt><dd>' + esc(i.ficha[k]) + '</dd>'; }).join('');
-  abrir(i.nome, '<div id="pr">' + precos(i) + '</div><div class="pc"><label for="pm">Preço que o representante passou</label><input class="in" id="pm" inputmode="decimal" placeholder="R$" value="' + (P.precos[cod] ? br(P.precos[cod].toFixed(2)) : '') + '"></div>' +
-    i.cores.map(function (c) { return corHtml(i, c); }).join('') + (f ? '<details><summary>Ficha do produto</summary><dl class="kv ficha">' + f + '</dl></details>' : ''), subtotal(i));
+  var i = POR[cod], fx = i.ficha || {};
+  var f = Object.keys(fx).map(function (k) { return '<dt>' + esc(k.charAt(0) + k.slice(1).toLowerCase()) + '</dt><dd>' + esc(fx[k]) + '</dd>'; }).join('');
+  var av = [fx.ENTREGA && !/^DISPON[IÍ]VEL$/.test(fx.ENTREGA) ? 'Entrega: ' + fx.ENTREGA : '', fx.VENDA ? 'O fornecedor vende em: ' + fx.VENDA.toLowerCase() + '. Confirme com o representante se o preço é por unidade.' : '', fx['OBSERVAÇÃO'] || ''].filter(Boolean);
+  abrir(i.nome, '<div id="pr">' + precos(i) + '</div>' + (av.length ? '<p class="av">' + av.map(esc).join('<br>') + '</p>' : '') + '<div class="pc"><label for="pm">Preço que o representante passou</label><input class="in" id="pm" inputmode="decimal" placeholder="R$" value="' + (P.precos[cod] ? br(P.precos[cod].toFixed(2)) : '') + '"></div>' +
+    '<div class="lj" id="lj">' + lojasHtml(i) + '</div><div id="cores">' + coresHtml(i) + '</div>' + (f ? '<details><summary>Ficha do produto</summary><dl class="kv ficha">' + f + '</dl></details>' : ''), subtotal(i));
   aberto = cod;
 }
+function trocarLoja(c) {
+  LJ = c; try { localStorage.setItem('pc_loja', c); } catch (e) { /* sem armazenamento */ }
+  var i = POR[aberto]; $('lj').innerHTML = lojasHtml(i); $('cores').innerHTML = coresHtml(i); $('shf').innerHTML = subtotal(i);
+  $('lj').querySelector('[aria-pressed=true]').focus({ preventScroll: true });
+}
 function por(cor, t, q) {
-  var k = aberto + '|' + cor, l = P.linhas[k] || (P.linhas[k] = {});
+  if (!LJ) return 0;
+  var k = chave(LJ, aberto, cor), l = P.linhas[k] || (P.linhas[k] = {});
   q = Math.max(0, Math.min(9999, Math.floor(Number(q) || 0)));
   if (q) l[t] = q; else delete l[t];
   if (!Object.keys(l).length) delete P.linhas[k];
   return q;
 }
+// peças escolhidas antes de existir a escolha por loja
+function darLoja(c) {
+  Object.keys(P.linhas).forEach(function (k) {
+    if (k.split('|').length !== 2) return;
+    var d = P.linhas[c + '|' + k] || (P.linhas[c + '|' + k] = {}), o = P.linhas[k];
+    Object.keys(o).forEach(function (t) { d[t] = Math.min(9999, (d[t] || 0) + o[t]); });
+    delete P.linhas[k];
+  });
+  mudou(); pedido(); msg('Peças passadas para ' + loja(c).nome);
+}
 function pinta(cx) { cx.querySelectorAll('.z').forEach(function (z) { z.classList.toggle('on', Number(z.querySelector('input').value) > 0); }); }
 
 // ---------- resumo e envio ----------
-function linhasPedido() {
+function linhasPedido(lj) {
   var r = [];
   CAT.itens.forEach(function (i) {
     i.cores.forEach(function (c) {
-      var l = P.linhas[i.codigo + '|' + c.codigo];
-      if (l) r.push({ i: i, c: c, l: l, q: qtdCor(i.codigo, c.codigo), t: i.tamanhos.filter(function (t) { return l[t]; }) });
+      var l = P.linhas[chave(lj, i.codigo, c.codigo)];
+      if (l) r.push({ i: i, c: c, l: l, q: qtdCor(lj, i.codigo, c.codigo), t: i.tamanhos.filter(function (t) { return l[t]; }) });
     });
   });
   return r;
 }
+function grupos() {
+  return [{ codigo: '', nome: 'Sem loja definida', titulo: 'Sem loja definida' }].concat(CAT.lojas).map(function (l) { return { l: l, ls: linhasPedido(l.codigo) }; }).filter(function (g) { return g.ls.length; });
+}
 function totalPecas(ls) { return pl(ls.reduce(function (a, x) { return a + x.q; }, 0), 'peça', 'peças'); }
 function tams(x) { return x.t.map(function (t) { return t + ': ' + x.l[t]; }).join(' · '); }
 function pedido() {
-  var ls = linhasPedido();
+  var gs = grupos(), tt = PedidoCalc.totais(CAT.itens, P, CAT.pct);
   abrir('Resumo do pedido', '<label>Nome do pedido<input class="in" id="pn" maxlength="80" value="' + esc(P.nome) + '"></label><div id="res" style="margin-top:14px"></div>' +
     '<div class="pc"><label for="ds">Desconto do representante (%)</label><input class="in" id="ds" inputmode="decimal" value="' + br(P.desconto || 0) + '"></div>' +
-    '<details><summary>Como o custo estimado é calculado</summary><p class="info">O catálogo traz o preço de venda ao consumidor. Onde já existe nota da marca, vale o custo da última nota. No resto, vale o percentual que as ' + nu(CAT.notas) + ' referências com nota mostram. Se o representante passar outro, mude aqui.</p>' +
+    '<details><summary>Como o custo estimado é calculado</summary><p class="info">O catálogo traz o preço de venda ao consumidor. ' + (CAT.notas ? 'Onde já existe nota da marca, vale o custo da última nota. No resto, vale o percentual que ' + pl(CAT.notas, 'referência com nota mostra', 'referências com nota mostram') + '.' : 'Nenhum produto deste catálogo tem nota nossa, então a conta usa metade do preço de venda.') + ' Se o representante passar outro, mude aqui.</p>' +
     Object.keys(CAT.pct).map(function (c, n) { return '<div class="pc"><label for="pp' + n + '">' + esc(c) + ' (%)</label><input class="in" id="pp' + n + '" inputmode="decimal" data-p="' + esc(c) + '" value="' + br(P.pct[c] || CAT.pct[c]) + '"></div>'; }).join('') + '</details>' +
-    '<h3>Mandar para o representante</h3><p class="info" style="margin:0">Vai só código, cor, tamanho e quantidade. Seus custos não aparecem.</p>' +
+    '<h3>Mandar para o representante</h3><p class="info" style="margin:0">Vai separado por loja, só com código, cor, tamanho e quantidade. Seus custos não aparecem.</p>' +
     '<div class="ac"><button class="btn b2" data-a="cop">Copiar texto</button><button class="btn b2" data-a="csv">Baixar planilha</button><button class="btn b2" data-a="pdf">Imprimir ou PDF</button><button class="btn b3" data-a="del">Apagar pedido</button></div>' +
-    '<h3>Itens</h3>' + (ls.map(function (x) {
-      return '<button class="li" data-i="' + esc(x.i.codigo) + '"><img alt="" loading="lazy" src="' + foto(x.c.foto) + '"><div><b>' + esc(x.i.nome) + '</b><span>' + esc(x.i.codigo + ' · ' + x.c.codigo + ' - ' + (x.c.nome || x.c.sigla)) + '</span><span>' + esc(tams(x)) + '</span></div><strong>' + rs(x.q * custo(x.i).valor) + '</strong></button>';
+    (gs.map(function (g) {
+      return '<h4><span>' + esc(g.l.nome) + '</span><span>' + totalPecas(g.ls) + ' · <span data-tl="' + esc(g.l.codigo) + '">' + rs(tt.lojas[g.l.codigo].total) + '</span></span></h4>' + g.ls.map(function (x) {
+        return '<button class="li" data-i="' + esc(x.i.codigo) + '" data-lj="' + esc(g.l.codigo) + '"><img alt="" loading="lazy" src="' + foto(x.c.foto) + '"><div><b>' + esc(x.i.nome) + '</b><span>' + esc((x.c.refs ? '' : x.i.codigo + ' · ') + codCor(x.c) + (x.c.nome || x.c.refs ? ' · ' + (x.c.nome || x.c.sigla) : '')) + '</span><span>' + esc(tams(x)) + '</span></div><strong>' + (custo(x.i).valor ? rs(x.q * custo(x.i).valor) : 'sem preço') + '</strong></button>';
+      }).join('');
     }).join('') || '<p>Nenhuma peça escolhida.</p>'), '<button class="btn" data-a="ok" style="flex:1">Continuar escolhendo</button>');
   aberto = 'ped'; resumo(barra());
 }
 function resumo(t) {
   $('res').innerHTML = '<dl class="kv"><dt>Total do pedido</dt><dd class="big">' + rs(t.total) + '</dd><dt>Peças</dt><dd>' + nu(t.pecas) + '</dd>' + (t.desconto ? '<dt>Desconto</dt><dd>− ' + rs(t.desconto) + '</dd>' : '') +
-    Object.keys(t.categorias).map(function (c) { return '<dt>' + esc(c) + ' (' + pl(t.categorias[c].pecas, 'peça', 'peças') + ')</dt><dd>' + rs(t.categorias[c].total) + '</dd>'; }).join('') +
+    CAT.lojas.filter(function (l) { return t.lojas[l.codigo]; }).map(function (l) { return '<dt>' + esc(l.nome) + ' (' + pl(t.lojas[l.codigo].pecas, 'peça', 'peças') + ')</dt><dd>' + rs(t.lojas[l.codigo].total) + '</dd>'; }).join('') + '</dl><dl class="kv">' +
+    Object.keys(t.categorias).map(function (c) { return '<dt>' + esc(c) + ' (' + pl(t.categorias[c].pecas, 'peça', 'peças') + ')</dt><dd>' + (t.categorias[c].total ? rs(t.categorias[c].total) : 'sem preço') + '</dd>'; }).join('') +
     (t.venda ? '<dt>Venda pelo preço do catálogo</dt><dd>' + rs(t.venda) + '</dd><dt>Markup médio</dt><dd>' + t.markup + '%</dd>' : '') + '</dl>' +
+    (t.semLoja ? '<div class="av">' + pl(t.semLoja, 'peça está', 'peças estão') + ' sem loja. Para qual loja vão?' + botoesLoja('data-dar') + '</div>' : '') +
+    (t.semCusto ? '<p class="av">' + pl(t.semCusto, 'peça está', 'peças estão') + ' sem preço e fora deste total. Digite o preço do representante no produto.</p>' : '') +
     (t.estimado ? '<p class="av">' + rs(t.estimado) + ' deste total são custo estimado. Confirme com o representante antes de fechar.</p>' : '');
+  $('shb').querySelectorAll('[data-tl]').forEach(function (e) { e.textContent = rs((t.lojas[e.dataset.tl] || {}).total); });
 }
+function cab(l) { return l.titulo + (l.cnpj ? ' · CNPJ ' + l.cnpj : ''); }
 function texto() {
-  var ls = linhasPedido(), u = '', s = '*' + P.nome + ' — ' + CAT.marca + '*\n';
-  ls.forEach(function (x) {
-    if (u !== x.i.codigo) { s += '\n*' + x.i.codigo + '* ' + x.i.nome + '\n'; u = x.i.codigo; }
-    s += 'Cor ' + x.c.codigo + ' - ' + x.c.sigla + ' → ' + (x.i.tamanhos[0] === 'Único' ? pl(x.q, 'peça', 'peças') : tams(x) + ' (' + pl(x.q, 'peça', 'peças') + ')') + '\n';
+  var gs = grupos(), s = '*' + P.nome + ' — ' + marca() + '*\n';
+  gs.forEach(function (g) {
+    var u = '';
+    s += '\n*LOJA: ' + cab(g.l) + '*\n';
+    g.ls.forEach(function (x) {
+      if (u !== x.i.codigo) { s += '\n' + (x.c.refs ? '*' + x.i.nome + '*' : '*' + x.i.codigo + '* ' + x.i.nome) + '\n'; u = x.i.codigo; }
+      if (x.c.refs) x.t.forEach(function (t) { s += x.c.refs[t] + ' · ' + (x.c.nome || x.c.sigla) + (t === 'Único' ? '' : ' · tam. ' + t) + ' → ' + pl(x.l[t], 'peça', 'peças') + '\n'; });
+      else s += 'Cor ' + x.c.codigo + ' - ' + x.c.sigla + ' → ' + (x.i.tamanhos[0] === 'Único' ? pl(x.q, 'peça', 'peças') : tams(x) + ' (' + pl(x.q, 'peça', 'peças') + ')') + '\n';
+    });
+    s += '\nTotal desta loja: ' + totalPecas(g.ls) + '\n';
   });
-  return s + '\nTotal: ' + totalPecas(ls);
+  return s + '\n*Total do pedido: ' + pl(gs.reduce(function (a, g) { return a + g.ls.reduce(function (b, x) { return b + x.q; }, 0); }, 0), 'peça', 'peças') + '*';
 }
 function planilha() {
-  var l = [['Código', 'Produto', 'Código da cor', 'Cor', 'Tamanho', 'Quantidade']];
-  linhasPedido().forEach(function (x) { x.t.forEach(function (t) { l.push([x.i.codigo, x.i.nome, x.c.codigo, x.c.sigla, t.replace(/^(\d+)-(\d+)$/, '$1 a $2'), x.l[t]]); }); });
-  var c = '﻿' + l.map(function (r) { return r.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
+  var l = [['Loja', 'CNPJ', 'Código', 'Produto', 'Código da cor', 'Cor', 'Tamanho', 'Quantidade']];
+  grupos().forEach(function (g) { g.ls.forEach(function (x) { x.t.forEach(function (t) { l.push([g.l.titulo, g.l.cnpj || '', x.c.refs ? x.c.refs[t] : x.i.codigo, x.i.nome, x.c.refs ? '' : x.c.codigo, x.c.refs ? x.c.nome || x.c.sigla : x.c.sigla, t.replace(/^(\d+)-(\d+)$/, '$1 a $2'), x.l[t]]); }); }); });
+  var c = '﻿' + l.map(function (r) { return r.map(function (v) { v = /^\d{11,}$/.test(v) ? '="' + v + '"' : v; /* o Excel estraga código comprido */ return '"' + String(v).replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
   var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([c], { type: 'text/csv;charset=utf-8' }));
   a.download = P.nome.replace(/[^\wÀ-ú -]/g, '-') + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
 }
 function imprimir() {
-  var ls = linhasPedido();
-  $('papel').innerHTML = '<h2>' + esc(P.nome) + ' — ' + esc(CAT.marca) + '</h2><table><tr><th></th><th>Código</th><th>Produto</th><th>Cor</th><th>Tamanhos</th><th>Qtd</th></tr>' +
-    ls.map(function (x) { return '<tr><td><img src="' + foto(x.c.foto) + '"></td><td>' + esc(x.i.codigo) + '</td><td>' + esc(x.i.nome) + '</td><td>' + esc(x.c.codigo + ' - ' + x.c.sigla) + '</td><td>' + esc(tams(x)) + '</td><td>' + x.q + '</td></tr>'; }).join('') + '</table><p><b>Total: ' + totalPecas(ls) + '</b></p>';
+  $('papel').innerHTML = grupos().map(function (g) {
+    return '<section><h2>' + esc(P.nome) + ' — ' + esc(marca()) + '</h2><p><b>' + esc(cab(g.l)) + '</b></p><table><tr><th></th><th>Código</th><th>Produto</th><th>Cor</th><th>Tamanhos</th><th>Qtd</th></tr>' +
+      g.ls.map(function (x) { return '<tr><td><img src="' + foto(x.c.foto) + '"></td><td>' + esc(x.c.refs ? x.t.map(function (t) { return x.c.refs[t]; }).filter(function (r, n, a) { return a.indexOf(r) === n; }).join(' / ') : x.i.codigo) + '</td><td>' + esc(x.i.nome) + '</td><td>' + esc(x.c.refs ? x.c.nome || x.c.sigla : x.c.codigo + ' - ' + x.c.sigla) + '</td><td>' + esc(tams(x)) + '</td><td>' + x.q + '</td></tr>'; }).join('') + '</table><p><b>Total desta loja: ' + totalPecas(g.ls) + '</b></p></section>';
+  }).join('');
   Promise.all([].map.call($('papel').querySelectorAll('img'), function (m) { return m.decode().catch(function () { /* imprime sem a foto */ }); })).then(function () { window.print(); });
 }
 function copiar(b) {
@@ -274,6 +332,10 @@ document.addEventListener('keydown', function (e) {
   if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
   else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
 });
+$('marca').onchange = function () {
+  var v = this.value; clearTimeout(timer);
+  salvar().then(function () { if (sujo) { $('marca').value = CAT.id; return; } F = { cat: '', sec: '', q: '', ord: F.ord, so: '' }; $('q').value = ''; scrollTo(0, 0); iniciar(v); });
+};
 $('ped').onchange = function () {
   var v = this.value; clearTimeout(timer);
   salvar().then(function () { if (sujo) { $('ped').value = P.id; return; } abrirPedido(v); });
@@ -288,17 +350,19 @@ $('novo').onclick = function () {
 };
 $('shb').onclick = function (e) {
   var b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.i) return produto(b.dataset.i);
+  if (b.dataset.i) { if (b.dataset.lj) LJ = b.dataset.lj; return produto(b.dataset.i); }
+  if (b.dataset.l) return trocarLoja(b.dataset.l);
+  if (b.dataset.dar) return darLoja(b.dataset.dar);
   if (b.dataset.a) return ({ cop: copiar, csv: planilha, pdf: imprimir, del: apagar })[b.dataset.a](b);
   var cx = b.closest('.cor'); if (!cx) return;
   var k = cx.dataset.k;
   if (b.dataset.d) { var n = b.parentNode.querySelector('input'); n.value = por(k, n.dataset.t, Number(n.value) + Number(b.dataset.d)); }
   else cx.querySelectorAll('input').forEach(function (x) { x.value = por(k, x.dataset.t, b.dataset.r === '0' ? 0 : Number(x.value) + Number(b.dataset.r)); });
-  pinta(cx); $('shf').innerHTML = subtotal(POR[aberto]); mudou();
+  pinta(cx); $('lj').innerHTML = lojasHtml(POR[aberto]); $('shf').innerHTML = subtotal(POR[aberto]); mudou();
 };
 $('shb').oninput = function (e) {
   var n = e.target;
-  if (n.dataset.t) { por(n.closest('.cor').dataset.k, n.dataset.t, n.value); pinta(n.closest('.cor')); $('shf').innerHTML = subtotal(POR[aberto]); return mudou(); }
+  if (n.dataset.t) { por(n.closest('.cor').dataset.k, n.dataset.t, n.value); pinta(n.closest('.cor')); $('lj').innerHTML = lojasHtml(POR[aberto]); $('shf').innerHTML = subtotal(POR[aberto]); return mudou(); }
   if (n.id === 'pm') {
     var v = numBR(n.value);
     if (v > 0) P.precos[aberto] = PedidoCalc.r2(v); else delete P.precos[aberto];
@@ -313,15 +377,15 @@ $('shb').oninput = function (e) {
 $('shb').addEventListener('focusin', function (e) { if (e.target.dataset.t) e.target.select(); });
 $('shb').addEventListener('focusout', function (e) {
   var n = e.target; if (!n.dataset.t || !aberto) return;
-  n.value = (P.linhas[aberto + '|' + n.closest('.cor').dataset.k] || {})[n.dataset.t] || 0;
+  n.value = (P.linhas[chave(LJ, aberto, n.closest('.cor').dataset.k)] || {})[n.dataset.t] || 0;
 });
 $('shf').onclick = function (e) { if (e.target.closest('[data-a=ok]')) fechar(); };
 $('imp').onchange = function () {
   var fs = [].slice.call(this.files), r = []; if (!fs.length) return;
   fs.reduce(function (p, f, i) {
     return p.then(function () { $('info').textContent = 'Carregando ' + (i + 1) + ' de ' + fs.length + '…'; return f.text(); })
-      .then(function (t) { return api('/catalogos', 'POST', t); }).then(function (j) { r.push(j.categoria + ': ' + j.produtos); });
-  }, Promise.resolve()).then(function () { msg('Catálogo carregado: ' + r.join(', ')); iniciar(); })
+      .then(function (t) { return api('/catalogos', 'POST', t); }).then(function (j) { r.id = j.catalogo; r.push(j.categoria + ': ' + j.produtos); });
+  }, Promise.resolve()).then(function () { msg('Catálogo carregado: ' + r.join(', ')); iniciar(r.id); })
     .catch(function (e) { $('info').textContent = 'Não carregou: ' + e.message; });
   this.value = '';
 };
