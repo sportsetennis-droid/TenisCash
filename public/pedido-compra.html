@@ -9,7 +9,7 @@
 <title>Pedido de compra</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/brand/sports-tennis-icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/pedido-compra.css?v=2">
+<link rel="stylesheet" href="/pedido-compra.css?v=3">
 </head>
 <body>
 <header><div class="w"><div class="top"><h1 id="tit">Pedido de compra</h1><a href="/admin.html">Admin</a></div>
@@ -17,7 +17,7 @@
 <div class="ped"><select id="ped" aria-label="Pedido aberto"></select><button id="novo">+ Novo pedido</button></div></div></header>
 <div class="filt"><div class="w"><div class="l1"><input class="in" id="q" type="search" placeholder="Buscar nome ou código" aria-label="Buscar nome ou código" autocomplete="off">
 <div class="l2"><select class="in" id="sec" aria-label="Linha"></select>
-<select class="in" id="ord" aria-label="Ordem"><option value="">Ordem do catálogo</option><option value="cmenor">Menor custo</option><option value="cmaior">Maior custo</option><option value="vend">Mais vendidos na loja</option><option value="mk">Maior markup</option></select></div></div>
+<select class="in" id="ord" aria-label="Ordem"><option value="">Ordem do catálogo</option><option value="cmenor">Menor preço</option><option value="cmaior">Maior preço</option><option value="vend">Mais vendidos na loja</option></select></div></div>
 <div class="chips" id="cats" role="group" aria-label="Categoria"></div></div></div>
 <main class="w"><p class="info" id="info">Carregando…</p><div class="g" id="g"></div></main>
 <div class="bar"><div class="w"><div class="x" aria-live="polite"><b id="tt">R$ 0,00</b><small id="tp">Nenhuma peça escolhida</small></div><button class="btn" id="verp">Ver pedido</button></div></div>
@@ -26,7 +26,7 @@
 <!-- ?carregar=1 mostra o campo para subir o pacote de um catálogo (JSON) -->
 <input type="file" id="imp" accept=".json,application/json" multiple aria-label="Arquivos do catálogo">
 <div id="papel"></div>
-<script src="/pedido-calc.js?v=2"></script>
-<script src="/pedido-compra.js?v=2"></script>
+<script src="/pedido-calc.js?v=3"></script>
+<script src="/pedido-compra.js?v=3"></script>
 </body>
 </html>
