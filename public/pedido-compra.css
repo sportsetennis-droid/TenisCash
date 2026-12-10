@@ -124,3 +124,8 @@ summary{min-height:44px;line-height:44px;font-weight:700;cursor:pointer}
   #papel tr{break-inside:avoid}
   #papel img{width:44px;height:44px;object-fit:contain}
 }
+
+.lg{display:flex;flex-direction:column;gap:10px;max-width:360px;margin:10px auto;text-align:left;color:inherit}
+.lg label{display:flex;flex-direction:column;gap:4px;font-weight:700}
+.lg .btn{min-height:44px}
+.sair{background:none;border:0;color:#fff;font-weight:700;font:inherit;text-decoration:underline;cursor:pointer;min-height:44px;padding:0 4px}

@@ -9,10 +9,10 @@
 <title>Pedido de compra</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/brand/sports-tennis-icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/pedido-compra.css?v=5">
+<link rel="stylesheet" href="/pedido-compra.css?v=6">
 </head>
 <body>
-<header><div class="w"><div class="top"><h1 id="tit">Pedido de compra</h1><a href="/admin.html">Admin</a></div>
+<header><div class="w"><div class="top"><h1 id="tit">Pedido de compra</h1><a href="/admin.html" id="adm" hidden>Admin</a><button id="sair" class="sair" hidden>Sair</button></div>
 <div class="ped" id="lmarca" hidden><select id="marca" aria-label="Catálogo"></select></div>
 <div class="ped"><select id="ped" aria-label="Pedido aberto"></select><button id="novo">+ Novo pedido</button></div></div></header>
 <div class="filt"><div class="w"><div class="l1"><input class="in" id="q" type="search" placeholder="Buscar nome ou código" aria-label="Buscar nome ou código" autocomplete="off">
@@ -27,7 +27,7 @@
 <!-- ?carregar=1 mostra o campo para subir o pacote de um catálogo (JSON) -->
 <input type="file" id="imp" accept=".json,application/json" multiple aria-label="Arquivos do catálogo">
 <div id="papel"></div>
-<script src="/pedido-calc.js?v=5"></script>
-<script src="/pedido-compra.js?v=5"></script>
+<script src="/pedido-calc.js?v=6"></script>
+<script src="/pedido-compra.js?v=6"></script>
 </body>
 </html>
