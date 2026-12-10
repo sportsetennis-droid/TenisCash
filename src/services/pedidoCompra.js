@@ -169,8 +169,9 @@ async function catalogo(prisma, id) {
   const itens = linhas.map((l) => {
     const cores = l.colors.map((c) => ({ ...c, nome: corPorExtenso(c.sigla, cat.brand), ...(h.cores[`${l.code}|${c.codigo}`] || vazio()) }));
     return {
-      codigo: l.code, nome: l.name, categoria: l.category, secao: l.section, pdv: l.pdv, pvl: l.pvl, tamanhos: l.sizes, cores, ficha: l.specs,
-      lancamento: l.launch, nota: h.notas[l.code] || null,
+      // dono 10/12/2026: "Proibido colocar custo" — a tela nunca recebe custo (nem lojista do catálogo, nem custo da nota)
+      codigo: l.code, nome: l.name, categoria: l.category, secao: l.section, pdv: l.pdv, tamanhos: l.sizes, cores, ficha: l.specs,
+      lancamento: l.launch, nota: h.notas[l.code] ? { data: h.notas[l.code].data } : null,
       ...(h.cores[l.code] || vazio()),
     };
   });
