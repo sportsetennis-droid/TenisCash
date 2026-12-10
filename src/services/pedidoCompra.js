@@ -161,30 +161,38 @@ async function lojas(prisma) {
   });
 }
 
-async function catalogo(prisma, id) {
+async function catalogo(prisma, id, esc = null) {
   const cat = await prisma.supplierCatalog.findUnique({ where: { id } });
   if (!cat) throw erro(404, 'Catálogo não encontrado.');
   const linhas = await prisma.supplierCatalogItem.findMany({ where: { catalogId: id }, orderBy: [{ category: 'asc' }, { sort: 'asc' }] });
-  const [h, ls] = await Promise.all([historico(prisma, cat, linhas), lojas(prisma)]);
+  const [h, todas] = await Promise.all([historico(prisma, cat, linhas), lojas(prisma)]);
+  const ls = esc ? todas.filter((l) => esc.lojas.includes(l.codigo)) : todas;
+  // vendedor: estoque e venda só da(s) loja(s) dele
+  const daLoja = (o) => {
+    if (!esc || !o) return o;
+    const lj = {}; let estoque = 0; let vendidos = 0;
+    for (const c of esc.lojas) if (o.lojas[c]) { lj[c] = o.lojas[c]; estoque += o.lojas[c].estoque; vendidos += o.lojas[c].vendidos; }
+    return { estoque, vendidos, lojas: lj };
+  };
   const itens = linhas.map((l) => {
-    const cores = l.colors.map((c) => ({ ...c, nome: corPorExtenso(c.sigla, cat.brand), ...(h.cores[`${l.code}|${c.codigo}`] || vazio()) }));
+    const cores = l.colors.map((c) => ({ ...c, nome: corPorExtenso(c.sigla, cat.brand), ...(daLoja(h.cores[`${l.code}|${c.codigo}`]) || vazio()) }));
     return {
       // dono 10/12/2026: "Proibido colocar custo" — a tela nunca recebe custo (nem lojista do catálogo, nem custo da nota)
       codigo: l.code, nome: l.name, categoria: l.category, secao: l.section, pdv: l.pdv, tamanhos: l.sizes, cores, ficha: l.specs,
       lancamento: l.launch, nota: h.notas[l.code] ? { data: h.notas[l.code].data } : null,
-      ...(h.cores[l.code] || vazio()),
+      ...(daLoja(h.cores[l.code]) || vazio()),
     };
   });
-  return { id: cat.id, marca: cat.brand, atualizadoEm: cat.updatedAt, lojas: ls, itens };
+  return { id: cat.id, marca: cat.brand, atualizadoEm: cat.updatedAt, lojas: ls, admin: !esc, itens };
 }
 
 // Linha = "LOJA02|código|cor". Linha antiga, sem loja ("código|cor"), continua valendo até o dono dizer a loja.
-function limparPedido(body, itens, codigosLoja) {
+function limparPedido(body, itens, codigosLoja, exigeLoja = false) {
   const porCod = new Map(itens.map((i) => [i.code, i]));
   const linhas = {};
   for (const [k, tams] of Object.entries(body.linhas || {})) {
     const partes = k.split('|');
-    if (partes.length < 2 || partes.length > 3) continue;
+    if (partes.length < 2 || partes.length > 3 || (exigeLoja && partes.length !== 3)) continue;
     if (partes.length === 3 && !codigosLoja.includes(partes[0])) throw erro(400, `Loja inválida: ${txt(partes[0], 20)}`);
     const [cod, cor] = partes.slice(-2);
     const it = porCod.get(cod); const c0 = it && it.colors.find((c) => c.codigo === cor);
@@ -206,21 +214,27 @@ function limparPedido(body, itens, codigosLoja) {
 }
 const ver = (p) => ({ id: p.id, catalogo: p.catalogId, nome: p.name, observacao: p.note || '', versao: p.version, atualizadoEm: p.updatedAt, ...p.data });
 
-async function pedidos(prisma, catalogId) {
-  const l = await prisma.supplierOrderDraft.findMany({ where: { catalogId, archivedAt: null }, orderBy: { updatedAt: 'desc' }, take: 100 });
+async function pedidos(prisma, catalogId, esc = null) {
+  const l = await prisma.supplierOrderDraft.findMany({ where: { catalogId, archivedAt: null, ...(esc ? { createdByUserId: esc.userId } : {}) }, orderBy: { updatedAt: 'desc' }, take: 100 });
   return l.map(ver);
 }
-async function criar(prisma, catalogId, body, userId) {
+async function criar(prisma, catalogId, body, userId, esc = null) {
   if (!await prisma.supplierCatalog.findUnique({ where: { id: catalogId }, select: { id: true } })) throw erro(404, 'Catálogo não encontrado.');
   const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Fortaleza' });
   return ver(await prisma.supplierOrderDraft.create({ data: {
-    id: novoId(), catalogId, name: txt(body.nome, 80) || `Pedido ${hoje}`, data: { linhas: {}, precos: {}, desconto: 0 }, createdByUserId: userId || null } }));
+    id: novoId(), catalogId, name: txt(body.nome, 80) || (esc ? await nomeVendedor(prisma, userId, esc, hoje) : `Pedido ${hoje}`), data: { linhas: {}, precos: {}, desconto: 0 }, createdByUserId: userId || null } }));
 }
-async function salvar(prisma, id, body) {
-  const p = await prisma.supplierOrderDraft.findFirst({ where: { id, archivedAt: null } });
+// pedido do vendedor já nasce com o nome da loja e dele, para o dono saber de quem é
+async function nomeVendedor(prisma, userId, esc, hoje) {
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+  const nomes = esc.lojas.map((c) => { const x = LOJAS.find((y) => y.code === c); return x ? x.nome : c; }).join(' e ');
+  return txt(`${nomes} · ${String((u && u.name) || '').trim().split(/\s+/)[0] || 'Vendedor'} · ${hoje}`, 80);
+}
+async function salvar(prisma, id, body, esc = null) {
+  const p = await prisma.supplierOrderDraft.findFirst({ where: { id, archivedAt: null, ...(esc ? { createdByUserId: esc.userId } : {}) } });
   if (!p) throw erro(404, 'Pedido não encontrado.');
   const itens = await prisma.supplierCatalogItem.findMany({ where: { catalogId: p.catalogId }, select: { code: true, category: true, sizes: true, colors: true } });
-  const data = limparPedido(body, itens, (await lojas(prisma)).map((l) => l.codigo));
+  const data = limparPedido(body, itens, esc ? esc.lojas : (await lojas(prisma)).map((l) => l.codigo), !!esc);
   const r = await prisma.supplierOrderDraft.updateMany({
     where: { id, version: Number(body.versao), archivedAt: null },
     data: { data, name: txt(body.nome, 80) || p.name, note: txt(body.observacao, 500) || null, version: { increment: 1 }, updatedAt: new Date() } });

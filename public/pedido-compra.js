@@ -10,7 +10,7 @@ function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function
 function rs(v) { return 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function nu(v) { return Number(v || 0).toLocaleString('pt-BR'); }
 function pl(n, a, b) { return nu(n) + ' ' + (n === 1 ? a : b); }
-function tk() { try { return localStorage.getItem('tc_admin_token') || localStorage.getItem('tc_token') || ''; } catch (e) { return ''; } }
+function tk() { try { return localStorage.getItem('pc_token') || localStorage.getItem('tc_admin_token') || localStorage.getItem('loja_token') || localStorage.getItem('tc_token') || ''; } catch (e) { return ''; } }
 function msg(t) { var m = $('msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(msg.t); msg.t = setTimeout(function () { m.style.display = 'none'; }, 4000); }
 function foto(id) { return id ? '/api/pedido-compra/foto/' + id : ''; }
 function dt(d) { return d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Fortaleza' }) : ''; }
@@ -24,7 +24,7 @@ function api(p, m, b) {
   return fetch('/api/pedido-compra' + p, o).then(function (r) {
     return r.json().catch(function () { return {}; }).then(function (j) {
       if (r.ok) return j;
-      throw Object.assign(new Error(r.status === 401 || r.status === 403 ? 'Entre no admin para abrir o pedido.' : j.error || 'Não foi possível concluir. Tente de novo.'), { status: r.status });
+      throw Object.assign(new Error(r.status === 401 ? 'Entre com seu WhatsApp e sua senha.' : j.error || 'Não foi possível concluir. Tente de novo.'), { status: r.status });
     });
   });
 }
@@ -55,6 +55,8 @@ function iniciar(qual) {
   }).then(function (r) {
     CAT = r[0]; PEDS = r[1].pedidos; POR = {};
     if (!loja(LJ)) LJ = '';
+    if (CAT.lojas.length === 1) LJ = CAT.lojas[0].codigo; // vendedor: a loja dele já vem escolhida
+    $('adm').hidden = !CAT.admin; $('sair').hidden = !!CAT.admin && !temLogin();
     CAT.itens.forEach(function (i) { POR[i.codigo] = i; });
     if (!PEDS.length) return api('/catalogos/' + CAT.id + '/pedidos', 'POST', {}).then(function (p) { PEDS = [p]; });
   }).then(function () {
@@ -62,7 +64,9 @@ function iniciar(qual) {
     var u = ''; try { u = localStorage.getItem('pc_pedido'); } catch (e) { /* sem armazenamento */ }
     abrirPedido(PEDS.some(function (p) { return p.id === u; }) ? u : PEDS[0].id);
   }).catch(function (e) {
-    if (e) $('info').innerHTML = '<span class="erro">' + esc(e.message) + ' <a href="/admin.html">Abrir admin</a></span>';
+    if (!e) return;
+    if (e.status === 401 || e.status === 403) return entrar(e.message);
+    $('info').innerHTML = '<span class="erro">' + esc(e.message) + '</span>';
   });
 }
 function abrirPedido(id) {
@@ -166,7 +170,7 @@ function precos(i) {
 function corHtml(i, c) {
   var l = P.linhas[chave(LJ, i.codigo, c.codigo)] || {}, nome = c.nome || c.sigla, ts = tamCor(i, c), n = (c.lojas || {})[LJ] || { estoque: 0, vendidos: 0 };
   return '<div class="cor" data-k="' + esc(c.codigo) + '"><div class="ch"><button class="ft" data-z="' + esc(c.codigo) + '" aria-label="Ampliar foto: ' + esc(nome) + '"><img loading="lazy" alt="" src="' + foto(c.foto) + '"></button><div class="ct"><b>' + esc(nome) + '</b><span>' + esc(codCor(c)) + '</span>' +
-    (c.estoque || c.vendidos ? (LJ ? '<span>' + esc(loja(LJ).nome) + ': tem ' + nu(n.estoque) + ' · vendeu ' + nu(n.vendidos) + ' em 12 meses</span>' : '') + '<span>Todas as lojas: tem ' + nu(c.estoque) + ' · vendeu ' + nu(c.vendidos) + '</span>' : '') + '</div></div>' +
+    (c.estoque || c.vendidos ? (LJ ? '<span>' + esc(loja(LJ).nome) + ': tem ' + nu(n.estoque) + ' · vendeu ' + nu(n.vendidos) + ' em 12 meses</span>' : '') + (CAT.admin ? '<span>Todas as lojas: tem ' + nu(c.estoque) + ' · vendeu ' + nu(c.vendidos) + '</span>' : '') : '') + '</div></div>' +
     (!LJ ? '</div>' : '<div class="tz">' + ts.map(function (t) {
       var q = l[t] || 0;
       return '<div class="z' + (q ? ' on' : '') + '"><button data-d="-1" aria-label="Tirar um: ' + esc(nome + ', ' + t) + '">−</button><label>' + esc(t) + '<input type="number" inputmode="numeric" min="0" max="9999" data-t="' + esc(t) + '" value="' + q + '"></label><button data-d="1" aria-label="Pôr um: ' + esc(nome + ', ' + t) + '">+</button></div>';
@@ -250,7 +254,7 @@ function pedido() {
   var gs = grupos(), tt = PedidoCalc.totais(CAT.itens, P);
   abrir('Resumo do pedido', '<label>Nome do pedido<input class="in" id="pn" maxlength="80" value="' + esc(P.nome) + '"></label><div id="res" style="margin-top:14px"></div>' +
     '<h3>Mandar para o representante</h3><p class="info" style="margin:0">Vai separado por loja, só com código, cor, tamanho e quantidade.</p>' +
-    '<div class="ac"><button class="btn b2" data-a="cop">Copiar texto</button><button class="btn b2" data-a="csv">Baixar planilha</button><button class="btn b2" data-a="pdf">Imprimir ou PDF</button><button class="btn b3" data-a="del">Apagar pedido</button></div>' +
+    '<div class="ac"><button class="btn b2" data-a="cop">Copiar texto</button><button class="btn b2" data-a="csv">Baixar planilha</button><button class="btn b2" data-a="pdf">Imprimir ou PDF</button>' + (CAT.admin ? '<button class="btn b3" data-a="del">Apagar pedido</button>' : '') + '</div>' +
     (gs.map(function (g) {
       return '<h4><span>' + esc(g.l.nome) + '</span><span>' + totalPecas(g.ls) + ' · <span data-tl="' + esc(g.l.codigo) + '">' + rs(tt.lojas[g.l.codigo].venda) + '</span></span></h4>' + g.ls.map(function (x) {
         return '<button class="li" data-i="' + esc(x.i.codigo) + '" data-lj="' + esc(g.l.codigo) + '"><img alt="" loading="lazy" src="' + foto(x.c.foto) + '"><div><b>' + esc(x.i.nome) + '</b><span>' + esc((x.c.refs ? '' : x.i.codigo + ' · ') + codCor(x.c) + (x.c.nome || x.c.refs ? ' · ' + (x.c.nome || x.c.sigla) : '')) + '</span><span>' + esc(tams(x)) + '</span></div><strong>' + (x.i.pdv ? rs(x.q * x.i.pdv) : 'sem preço') + '</strong></button>';
@@ -391,6 +395,29 @@ $('imp').onchange = function () {
   }, Promise.resolve()).then(function () { msg('Catálogo carregado: ' + r.join(', ')); iniciar(r.id); })
     .catch(function (e) { $('info').textContent = 'Não carregou: ' + e.message; });
   this.value = '';
+};
+
+// ---------- entrar (vendedor) ----------
+// Dono 10/12/2026: cada vendedor abre /pedidos e escolhe só para a loja dele. Login = o mesmo da loja (WhatsApp ou e-mail + senha).
+function temLogin() { try { return !!localStorage.getItem('pc_token'); } catch (e) { return false; } }
+function entrar(motivo) {
+  $('g').innerHTML = '';
+  $('info').innerHTML = '<form id="lg" class="lg"><b>Pedido de compra</b><span>' + esc(motivo || 'Entre com seu WhatsApp e sua senha.') + '</span>' +
+    '<label>WhatsApp ou e-mail<input class="in" id="lu" autocomplete="username" inputmode="email" required></label>' +
+    '<label>Senha<input class="in" id="lp" type="password" autocomplete="current-password" required></label>' +
+    '<button class="btn" id="lb">Entrar</button><span class="erro" id="le"></span></form>';
+  $('lg').onsubmit = function (ev) {
+    ev.preventDefault();
+    var u = $('lu').value.trim(), cred = /@/.test(u) ? { email: u.toLowerCase() } : { phone: u.replace(/\D/g, '') };
+    $('lb').disabled = true; $('le').textContent = '';
+    fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign(cred, { password: $('lp').value })) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || !j.token) throw new Error(j.error || 'Não foi possível entrar.'); return j; }); })
+      .then(function (j) { try { localStorage.setItem('pc_token', j.token); localStorage.removeItem('pc_pedido'); } catch (e) { /* sem armazenamento */ } $('info').textContent = 'Carregando…'; iniciar(); })
+      .catch(function (e) { $('le').textContent = e.message; $('lb').disabled = false; });
+  };
+}
+$('sair').onclick = function () {
+  salvar().then(function () { try { localStorage.removeItem('pc_token'); localStorage.removeItem('pc_pedido'); localStorage.removeItem('pc_loja'); } catch (e) { /* sem armazenamento */ } location.reload(); });
 };
 if (QS.get('carregar') === '1') $('imp').style.display = 'block';
 iniciar();

@@ -40,7 +40,7 @@ const item = (codigo, extra) => ({ codigo, nome: `PRODUTO ${codigo}`, pdv: 200, 
     const r = await fetch(base + p, { method: m, headers: { 'Content-Type': 'application/json', ...(who ? { Authorization: `Bearer ${jwt.sign({ userId: who.id }, JWT_SECRET)}` } : {}) }, body: b ? JSON.stringify(b) : undefined });
     return { st: r.status, j: await r.json().catch(() => null) };
   };
-  let docs = []; let outraLoja; let prod; let store; let sale;
+  let docs = []; let outraLoja; let prod; let store; let sale; let vend; let semLoja;
   try {
     assert.equal((await req(null, 'GET', '/catalogos')).st, 401);
     assert.equal((await req(cli, 'GET', '/catalogos')).st, 403);
@@ -117,8 +117,29 @@ const item = (codigo, extra) => ({ codigo, nome: `PRODUTO ${codigo}`, pdv: 200, 
     const r2 = await req(adm, 'PUT', `/pedidos/${p2.id}`, { versao: p2.versao, linhas: { [`${store.code}|84421Z|85255Z`]: { 5: 3, 7: 2 } } });
     assert.deepEqual(r2.j.linhas, { [`${store.code}|84421Z|85255Z`]: { 7: 2 } }, 'cor só aceita o tamanho que tem código');
 
-    p = (await req(adm, 'GET', '/catalogos/penalty/pedidos')).j.pedidos[0];
-    assert.equal(p.nome, 'Natal 2');
+    // vendedor (dono 10/12): só a loja dele, só o pedido dele, nunca custo
+    vend = await prisma.user.create({ data: { name: 'Teste Vendedor', phone: `pc-seller-${Date.now()}`, pin: 'x', role: 'seller', storeId: store.id, storeIds: [store.id] } });
+    semLoja = await u('seller');
+    assert.equal((await req(semLoja, 'GET', '/catalogos')).st, 403, 'vendedor sem loja não entra');
+    assert.equal((await req(vend, 'GET', '/catalogos')).st, 200);
+    assert.equal((await req(vend, 'POST', '/catalogos', pacote)).st, 403, 'vendedor não carrega catálogo');
+    const cv = (await req(vend, 'GET', '/catalogos/penalty')).j;
+    assert.deepEqual([cv.admin, cv.lojas.map((l) => l.codigo)], [false, [store.code]], 'só a loja dele');
+    const av = cv.itens.find((i) => i.codigo === '124223');
+    assert.deepEqual([av.estoque, av.vendidos, Object.keys(av.cores[0].lojas), av.cores[0].estoque], [3, 0, [store.code], 3], 'estoque e venda só da loja dele');
+    assert.ok(!('pvl' in av) && !('custo' in (av.nota || {})), 'vendedor nunca recebe custo');
+    assert.deepEqual((await req(vend, 'GET', '/catalogos/penalty/pedidos')).j.pedidos, [], 'não vê o pedido do dono');
+    const pv = (await req(vend, 'POST', '/catalogos/penalty/pedidos', {})).j;
+    assert.ok(pv.nome.startsWith(`${store.code} · Teste · `), pv.nome);
+    assert.equal((await req(vend, 'PUT', `/pedidos/${pv.id}`, { versao: pv.versao, linhas: { [`${outraLoja.code}|124223|1681`]: { 37: 1 } } })).st, 400, 'não pede para outra loja');
+    const rv = await req(vend, 'PUT', `/pedidos/${pv.id}`, { versao: pv.versao, linhas: { [`${store.code}|124223|1681`]: { 37: 2 }, '124999|9000': { 38: 1 } } });
+    assert.deepEqual(rv.j.linhas, { [`${store.code}|124223|1681`]: { 37: 2 } }, 'linha sem loja não entra');
+    assert.equal((await req(vend, 'PUT', `/pedidos/${r.j.id}`, { versao: 1, linhas: {} })).st, 404, 'não mexe no pedido do dono');
+    assert.equal((await req(vend, 'DELETE', `/pedidos/${pv.id}`)).st, 403, 'vendedor não apaga');
+    assert.ok((await req(adm, 'GET', '/catalogos/penalty/pedidos')).j.pedidos.some((x) => x.id === pv.id), 'dono vê o pedido do vendedor');
+
+    p = (await req(adm, 'GET', '/catalogos/penalty/pedidos')).j.pedidos.find((x) => x.nome === 'Natal 2');
+    assert.ok(p);
     assert.equal((await req(cli, 'DELETE', `/pedidos/${p.id}`)).st, 403);
     assert.equal((await req(adm, 'DELETE', `/pedidos/${p.id}`)).st, 200);
     assert.equal((await req(adm, 'PUT', `/pedidos/${p.id}`, { ...corpo, versao: p.versao })).st, 404);
@@ -128,6 +149,7 @@ const item = (codigo, extra) => ({ codigo, nome: `PRODUTO ${codigo}`, pdv: 200, 
   } finally {
     for (const v of sale || []) { await prisma.saleItem.deleteMany({ where: { saleId: v.id } }); await prisma.sale.delete({ where: { id: v.id } }); }
     if (prod) { await prisma.storeStock.deleteMany({ where: { productSizeId: prod.sizes[0].id } }); await prisma.productSize.deleteMany({ where: { productId: prod.id } }); await prisma.product.delete({ where: { id: prod.id } }); }
+    for (const x of [vend, semLoja]) if (x) await prisma.user.delete({ where: { id: x.id } });
     for (const l of [store, outraLoja]) if (l) await prisma.store.delete({ where: { id: l.id } });
     await prisma.xmlFiscalDocument.deleteMany({ where: { id: { in: docs } } });
     await prisma.supplierCatalogImage.deleteMany(); await prisma.supplierCatalogItem.deleteMany(); await prisma.supplierOrderDraft.deleteMany(); await prisma.supplierCatalog.deleteMany();
