@@ -926,6 +926,7 @@ require('./services/meusTenisPage').mount(app); // /meustenis e /meustenis/:hand
 require('./ai/rede/mcp/oauth').mount(app); // OAuth do MCP: o Claude conecta só com a URL (dono autoriza com o login do admin)
 require('./ai/rede/mcp/servidor').mount(app); // MCP da rede (/mcp) — só admin/dono via Bearer JWT
 
+app.get(['/pedidos','/pedidos/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/pedido-compra.html'),{cacheControl:false});}); // link curto do pedido de compra (dono 10/12/2026)
 app.get(['/transferencia','/transferencia/'], (_req,res)=>{res.set('Cache-Control','no-store');res.sendFile(path.join(__dirname,'../public/transferencia.html'),{cacheControl:false});});
 app.use(express.static(path.join(__dirname, '../public'), {
   // ETag pro browser revalidar; imagens estáticas cacheiam normal,
