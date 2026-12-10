@@ -30,9 +30,7 @@ function api(p, m, b) {
 }
 
 // ---------- contas da tela ----------
-var FONTE = { rep: 'preço do representante', catalogo: 'preço de lojista do catálogo', nota: 'custo da última nota', sem: 'sem custo' };
-var SELO = { rep: 'representante', catalogo: 'lojista', nota: 'nota', sem: 'sem custo' };
-function custo(i) { return PedidoCalc.custo(i, P); }
+// dono 10/12/2026: "Proibido colocar custo" — esta tela só mostra preço de venda.
 // linha do pedido: "LOJA02|código|cor" (sem loja: "código|cor", só em pedido feito antes da escolha por loja)
 function chave(loja, cod, cor) { return (loja ? loja + '|' : '') + cod + '|' + cor; }
 function qtdCor(loja, cod, cor) { var l = P.linhas[chave(loja, cod, cor)] || {}; return Object.keys(l).reduce(function (s, z) { return s + l[z]; }, 0); }
@@ -42,8 +40,7 @@ function loja(c) { return CAT.lojas.find(function (l) { return l.codigo === c; }
 function tamCor(i, c) { return c.refs ? i.tamanhos.filter(function (t) { return c.refs[t]; }) : i.tamanhos; }
 function codCor(c) { if (!c.refs) return c.codigo + ' - ' + c.sigla; return Object.keys(c.refs).map(function (t) { return c.refs[t]; }).filter(function (r, n, a) { return a.indexOf(r) === n; }).join(' · '); }
 function marca() { return CAT.marca === CAT.marca.toUpperCase() ? CAT.marca.charAt(0) + CAT.marca.slice(1).toLowerCase() : CAT.marca; }
-function preco(i) { return i.pdv || custo(i).valor; }
-function mk(i) { var c = custo(i).valor * (1 - (P.desconto || 0) / 100); return i.pdv && c ? Math.round((i.pdv / c - 1) * 100) : null; }
+function preco(i) { return i.pdv || 0; }
 
 // ---------- abrir ----------
 function iniciar(qual) {
@@ -89,14 +86,14 @@ function filtros() {
   $('sec').innerHTML = '<option value="">Todas as linhas</option>' + ss.map(function (s) { return '<option' + (F.sec === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('');
 }
 function card(i) {
-  var c = custo(i), q = qtd(i), t = i.tamanhos;
+  var q = qtd(i), t = i.tamanhos;
   var tam = t.length > 1 ? ' · ' + esc(t[0]) + ' a ' + esc(t[t.length - 1]) : t[0] !== 'Único' ? ' · ' + esc(t[0]) : '';
   return '<button class="c' + (q ? ' on' : '') + '" data-i="' + esc(i.codigo) + '">' + (i.lancamento ? '<span class="lan">Lançamento</span>' : '') + (q ? '<span class="q">' + nu(q) + '</span>' : '') +
     '<img loading="lazy" alt="" src="' + foto(i.cores[0].foto) + '"><span class="n">' + esc(i.nome) + '</span>' +
     '<span class="s">' + esc(i.codigo) + ' · ' + pl(i.cores.length, 'cor', 'cores') + tam + (i.estoque || i.vendidos ? '<br>Tem ' + nu(i.estoque) + ' · vendeu ' + nu(i.vendidos) + ' em 12 meses' : '') + '</span>' +
-    '<span class="p">' + (i.pdv ? rs(i.pdv) : c.valor ? rs(c.valor) + ' <span class="t ' + c.fonte + '">' + SELO[c.fonte] + '</span>' : 'Sem preço') + '</span>' +
+    '<span class="p">' + (i.pdv ? rs(i.pdv) : 'Sem preço') + '</span>' +
     (i.ficha.ENTREGA && !/^DISP/.test(i.ficha.ENTREGA) ? '<span class="v">Entrega: ' + esc(i.ficha.ENTREGA) + '</span>' : '') +
-    (i.pdv ? '<span class="v">Preço de venda' + (c.valor ? ' · custo ' + rs(c.valor) + ' (' + SELO[c.fonte] + ')' : '') + '</span>' : '<span class="v">Sem preço de venda no catálogo</span>') + '</button>';
+    (i.pdv ? '<span class="v">Preço de venda</span>' : '<span class="v">Sem preço de venda no catálogo</span>') + '</button>';
 }
 function lista() {
   var q = norm(F.q).split(/\s+/).filter(Boolean);
@@ -164,11 +161,7 @@ function subtotal(i) {
   return '<div style="flex:1"><b style="font-size:19px">' + (i.pdv ? rs(q * i.pdv) : 'Sem preço de venda') + '</b><br><small>' + pl(q, 'peça', 'peças') + ' deste produto' + (LJ && q ? ' · ' + nu(qtdLoja(LJ, i)) + ' para ' + esc(loja(LJ).nome) : '') + '</small></div><button class="btn" data-a="ok">Pronto</button>';
 }
 function precos(i) {
-  var c = custo(i), m = mk(i);
-  return '<dl class="kv"><dt>Preço de venda</dt><dd class="big">' + (i.pdv ? rs(i.pdv) : 'não tem no catálogo') + '</dd>' +
-    (c.valor ? '<dt>Custo por peça<br><small>' + FONTE[c.fonte] + (c.fonte === 'nota' ? ' de ' + dt(c.data) : '') + '</small></dt><dd>' + rs(c.valor) + '</dd>' : '') +
-    (m != null ? '<dt>Markup' + (P.desconto ? ' já com o desconto' : '') + '</dt><dd' + (m < 100 ? ' style="color:var(--bad)"' : '') + '>' + m + '%</dd>' : '') + '</dl>' +
-    (m != null && m < 100 ? '<p class="av">Vendendo pelo preço do catálogo, o markup fica abaixo do mínimo de 100%.</p>' : '');
+  return '<dl class="kv"><dt>Preço de venda</dt><dd class="big">' + (i.pdv ? rs(i.pdv) : 'não tem no catálogo') + '</dd></dl>';
 }
 function corHtml(i, c) {
   var l = P.linhas[chave(LJ, i.codigo, c.codigo)] || {}, nome = c.nome || c.sigla, ts = tamCor(i, c), n = (c.lojas || {})[LJ] || { estoque: 0, vendidos: 0 };
@@ -208,7 +201,7 @@ function produto(cod) {
   var i = POR[cod], fx = i.ficha || {};
   var f = Object.keys(fx).map(function (k) { return '<dt>' + esc(k.charAt(0) + k.slice(1).toLowerCase()) + '</dt><dd>' + esc(fx[k]) + '</dd>'; }).join('');
   var av = [fx.ENTREGA && !/^DISPON[IÍ]VEL$/.test(fx.ENTREGA) ? 'Entrega: ' + fx.ENTREGA : '', fx.VENDA ? 'O fornecedor vende em: ' + fx.VENDA.toLowerCase() + '. Confirme com o representante se o preço é por unidade.' : '', fx['OBSERVAÇÃO'] || ''].filter(Boolean);
-  abrir(i.nome, '<div id="pr">' + precos(i) + '</div>' + (av.length ? '<p class="av">' + av.map(esc).join('<br>') + '</p>' : '') + '<div class="pc"><label for="pm">Preço que o representante passou</label><input class="in" id="pm" inputmode="decimal" placeholder="R$" value="' + (P.precos[cod] ? br(P.precos[cod].toFixed(2)) : '') + '"></div>' +
+  abrir(i.nome, '<div id="pr">' + precos(i) + '</div>' + (av.length ? '<p class="av">' + av.map(esc).join('<br>') + '</p>' : '') + 
     '<div class="lj" id="lj">' + lojasHtml(i) + '</div><div id="cores">' + coresHtml(i) + '</div>' + (f ? '<details><summary>Ficha do produto</summary><dl class="kv ficha">' + f + '</dl></details>' : ''), subtotal(i));
   aberto = cod;
 }
@@ -256,8 +249,7 @@ function tams(x) { return x.t.map(function (t) { return t + ': ' + x.l[t]; }).jo
 function pedido() {
   var gs = grupos(), tt = PedidoCalc.totais(CAT.itens, P);
   abrir('Resumo do pedido', '<label>Nome do pedido<input class="in" id="pn" maxlength="80" value="' + esc(P.nome) + '"></label><div id="res" style="margin-top:14px"></div>' +
-    '<div class="pc"><label for="ds">Desconto do representante no custo (%)</label><input class="in" id="ds" inputmode="decimal" value="' + br(P.desconto || 0) + '"></div>' +
-    '<h3>Mandar para o representante</h3><p class="info" style="margin:0">Vai separado por loja, só com código, cor, tamanho e quantidade. Seus custos não aparecem.</p>' +
+    '<h3>Mandar para o representante</h3><p class="info" style="margin:0">Vai separado por loja, só com código, cor, tamanho e quantidade.</p>' +
     '<div class="ac"><button class="btn b2" data-a="cop">Copiar texto</button><button class="btn b2" data-a="csv">Baixar planilha</button><button class="btn b2" data-a="pdf">Imprimir ou PDF</button><button class="btn b3" data-a="del">Apagar pedido</button></div>' +
     (gs.map(function (g) {
       return '<h4><span>' + esc(g.l.nome) + '</span><span>' + totalPecas(g.ls) + ' · <span data-tl="' + esc(g.l.codigo) + '">' + rs(tt.lojas[g.l.codigo].venda) + '</span></span></h4>' + g.ls.map(function (x) {
@@ -271,7 +263,6 @@ function resumo(t) {
   $('res').innerHTML = '<dl class="kv"><dt>Total pelo preço de venda</dt><dd class="big">' + rs(t.venda) + '</dd><dt>Peças</dt><dd>' + nu(t.pecas) + '</dd>' +
     CAT.lojas.filter(function (l) { return t.lojas[l.codigo]; }).map(function (l) { return lin(l.nome, t.lojas[l.codigo]); }).join('') + '</dl><dl class="kv">' +
     Object.keys(t.categorias).map(function (c) { return lin(c, t.categorias[c]); }).join('') + '</dl>' +
-    (t.pecasCusto ? '<dl class="kv"><dt>Custo ' + (t.pecasCusto === t.pecas ? 'do pedido' : 'de ' + nu(t.pecasCusto) + ' das ' + pl(t.pecas, 'peça', 'peças') + '<br><small>só as que têm preço de compra</small>') + '</dt><dd>' + rs(t.custo) + '</dd></dl>' : '') +
     (t.semLoja ? '<div class="av">' + pl(t.semLoja, 'peça está', 'peças estão') + ' sem loja. Para qual loja vão?' + botoesLoja('data-dar') + '</div>' : '') +
     (t.semVenda ? '<p class="av">' + pl(t.semVenda, 'peça não tem', 'peças não têm') + ' preço de venda no catálogo e ' + (t.semVenda === 1 ? 'está' : 'estão') + ' fora do total.</p>' : '');
   $('shb').querySelectorAll('[data-tl]').forEach(function (e) { e.textContent = rs((t.lojas[e.dataset.tl] || {}).venda); });
@@ -382,13 +373,7 @@ $('shb').onclick = function (e) {
 $('shb').oninput = function (e) {
   var n = e.target;
   if (n.dataset.t) { por(n.closest('.cor').dataset.k, n.dataset.t, n.value); pinta(n.closest('.cor')); $('lj').innerHTML = lojasHtml(POR[aberto]); $('shf').innerHTML = subtotal(POR[aberto]); return mudou(); }
-  if (n.id === 'pm') {
-    var v = numBR(n.value);
-    if (v > 0) P.precos[aberto] = PedidoCalc.r2(v); else delete P.precos[aberto];
-    $('pr').innerHTML = precos(POR[aberto]); $('shf').innerHTML = subtotal(POR[aberto]); return mudou();
-  }
-  if (n.id === 'ds') P.desconto = Math.min(90, numBR(n.value));
-  else if (n.id === 'pn') { P.nome = n.value.trim() || P.nome; $('ped').selectedOptions[0].textContent = P.nome; }
+  if (n.id === 'pn') { P.nome = n.value.trim() || P.nome; $('ped').selectedOptions[0].textContent = P.nome; }
   else return;
   mudou(); resumo(barra());
 };
