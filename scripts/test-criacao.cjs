@@ -64,7 +64,7 @@ const IDEIA = Object.fromEntries(Object.keys(s.CAMPOS_IDEIA).map((k) => [k, `tes
     assert.equal((await req(adm, 'POST', `${P}/entrega`, {})).st, 409, 'não entrega com fala do dono');
     assert.equal((await req(adm, 'POST', `${P}/texto`, { titulo: 'Tudo pronto', liberadas: ['frase que ele nunca disse'] })).st, 400);
     assert.equal((await req(adm, 'POST', `${P}/texto`, { titulo: FALA, liberadas: [FALA] })).j.conferido, true, 'texto que ele mandou usar');
-    for (const liberadas of [['e', 'o', 'a'], ['escuta', 'separa', 'perfeito', 'corpo'], ['vendedor é']]) assert.equal((await req(adm, 'POST', `${P}/texto`, { titulo: FALA, liberadas })).st, 400, 'palavra solta não dribla o conferidor');
+    for (const liberadas of [['e', 'o', 'a'], ['escuta', 'separa', 'perfeito', 'corpo'], ['vendedor é'], ['O vendedor é', 'quem escuta a', 'pessoa e separa', 'o tênis perfeito', 'para o corpo dela']]) assert.equal((await req(adm, 'POST', `${P}/texto`, { titulo: FALA, liberadas })).st, 400, 'palavra solta não dribla o conferidor');
     assert.ok(conferir(FALA, FALA, ['e', 'o', 'a']).motivos.length, 'liberar letra não apaga o meio das palavras');
     assert.equal((await req(adm, 'POST', `${P}/texto`, { titulo: 'esse não', arte: 'é esse!', legenda: 'Passa aqui.' })).j.status, 'texto');
     assert.equal((await req(adm, 'POST', `${P}/decisao`, { decisao: 'aprovada', fala: 'ok' })).st, 409, 'não aprova o que não foi entregue');
@@ -120,6 +120,25 @@ const IDEIA = Object.fromEntries(Object.keys(s.CAMPOS_IDEIA).map((k) => [k, `tes
     assert.equal(fora.j.registro.registrado, true);
     const dep = (await req(adm, 'GET', corrida.Q)).j;
     assert.equal(dep.status, 'reprovada'); assert.equal(dep.registros.filter((r) => r.tipo === 'publicacao').length, 1);
+
+    // aprovada sem imagem guardada: o conjunto inteiro entra depois; reprovada: a arte velha fica marcada e não ocupa vaga
+    const semArte = await nova2('Sem arte'); const manda = () => req(adm, 'POST', `${semArte.Q}/imagens?formato=feed`, JPG, 'image/jpeg');
+    for (let n = 0; n < 8; n += 1) assert.equal((await manda()).st, 200, 'o conjunto inteiro entra');
+    await req(adm, 'POST', `${semArte.Q}/decisao`, { decisao: 'reprovada', fala: 'não gostei' });
+    for (let n = 0; n < 8; n += 1) assert.equal((await manda()).st, 200, 'versão nova tem as próprias vagas');
+    const arte = (await req(adm, 'GET', semArte.Q)).j.imagens; assert.deepEqual([arte.filter((x) => x.antiga).length, arte.filter((x) => !x.antiga).length], [8, 8]);
+    await prisma.criacaoImagem.deleteMany({ where: { pecaId: semArte.id } }); await prisma.criacaoRegistro.deleteMany({ where: { pecaId: semArte.id } }); await prisma.criacaoPeca.delete({ where: { id: semArte.id } });
+
+    // links: o que identifica o post fica; rastreio sai
+    const nota = (link) => s.publicar(prisma, null, { conta: 'fb', link }, { id: adm.id });
+    for (const n of [111, 222]) assert.equal((await nota(`https://www.facebook.com/permalink.php?story_fbid=${n}&id=9&mibextid=z`)).registrado, true, 'dois posts do Facebook');
+    assert.equal((await nota('https://www.facebook.com/permalink.php?story_fbid=111&id=9')).registrado, false);
+    await nota('https://www.instagram.com/share/p/BAbc/?x=1');
+    const fb = await prisma.criacaoRegistro.findMany({ where: { tipo: 'publicacao', dados: { path: ['conta'], equals: 'fb' } } });
+    assert.ok(fb.some((r) => r.dados.link === 'https://www.instagram.com/share/p/BAbc/' && !r.dados.codigo), 'link de compartilhar fica como veio');
+    const soLink = await nota('https://www.instagram.com/p/soLink1/'); await s.anotarApagado(prisma, '999999', 'https://www.instagram.com/p/soLink1/');
+    assert.ok((await prisma.criacaoRegistro.findUnique({ where: { id: soLink.id } })).dados.apagadoEm, 'apagado também pelo link');
+    await prisma.criacaoRegistro.deleteMany({ where: { dados: { path: ['conta'], equals: 'fb' } } });
 
     // post que saiu sem peça pode ser ligado depois
     const lig = await nova2('Ligar'); const r2 = (await req(adm, 'POST', `${lig.Q}/publicacao`, { conta: 'x', link: 'https://www.instagram.com/p/t2/' })).j;
@@ -209,7 +228,9 @@ const IDEIA = Object.fromEntries(Object.keys(s.CAMPOS_IDEIA).map((k) => [k, `tes
     const res = await m('criacao_ver', { pecaId }); assert.equal(res.status, 'aprovada'); assert.equal(res.disse.at(-1).fala, 'Poste'); assert.equal(res.conferencia.ok, true);
     assert.equal((await m('criacao_ver', { pecaId, parte: 'historico' })).etapas.at(-1).canal, 'mcp');
     const longa = (await m('criacao_registrar', { etapa: 'nova', contexto: 'palavra nova '.repeat(1500), marca: 'Club', nome: 'Longa' })).pecaId;
-    assert.equal((await m('criacao_ver', { pecaId: longa })).status, 'contexto', 'contexto longo não corta a resposta');
+    await m('criacao_registrar', { etapa: 'ideia', pecaId: longa, ideia: Object.fromEntries(Object.keys(IDEIA).map((k) => [k, 'x'.repeat(1900)])) });
+    const etapas = []; let ini = 0; do { const h = await m('criacao_ver', { pecaId: longa, parte: 'historico', inicio: ini }); etapas.push(...h.etapas); ini = h.proximoInicio; } while (ini); assert.equal(etapas.length, 2, 'etapa grande não quebra a resposta');
+    assert.equal((await m('criacao_ver', { pecaId: longa })).status, 'ideia', 'contexto longo não corta a resposta');
     const p1 = await m('criacao_ver', { pecaId: longa, parte: 'contexto' }); assert.equal(p1.proximoInicio, 9000);
     await prisma.user.update({ where: { id: adm.id }, data: { role: 'manager' } });
     assert.equal((await m('criacao_listar', {})).falhou, true, 'deixou de ser administrador com a sessão aberta');

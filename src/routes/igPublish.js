@@ -302,7 +302,7 @@ router.delete('/media/:id', async (req, res) => {
     const mediaId = String(req.params.id || '');
     if (!/^\d{5,30}$/.test(mediaId)) return res.status(400).json({ error: 'mediaId inválido' });
     const acc = await resolveAccount(req.query.account);
-    const m = await graphGet(mediaId, { fields: 'id,owner,media_type,media_product_type,timestamp' });
+    const m = await graphGet(mediaId, { fields: 'id,owner,media_type,media_product_type,timestamp,permalink' });
     if (m.owner && m.owner.id && String(m.owner.id) !== String(acc.id)) {
       return res.status(403).json({ error: 'mídia não é dessa conta', owner: m.owner.id });
     }
@@ -310,7 +310,7 @@ router.delete('/media/:id', async (req, res) => {
     const r = await fetch(`${GRAPH}/${mediaId}?access_token=${encodeURIComponent(token)}`, { method: 'DELETE' });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || j.error) return res.status(422).json({ error: (j.error && j.error.message) || `Meta ${r.status}`, meta: j.error || null });
-    await criacao.anotarApagado(prisma, mediaId);
+    await criacao.anotarApagado(prisma, mediaId, m.permalink);
     console.log(`[ig/delete] @${acc.username || acc.id} apagou ${mediaId} (${m.media_product_type || m.media_type}) por user ${req.userId}`);
     res.json({ ok: true, account: acc.username || acc.id, mediaId, tipo: m.media_product_type || m.media_type, timestamp: m.timestamp, meta: j });
   } catch (e) {

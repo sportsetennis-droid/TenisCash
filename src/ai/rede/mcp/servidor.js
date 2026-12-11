@@ -492,21 +492,22 @@ function registrarFerramentas(server, ctx) {
     }
     if (parte === 'historico') {
       const etapas = []; let n = inicio; let tam = 0;
+      const curto = (v) => (Array.isArray(v) ? v.slice(0, 10).map(curto) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, curto(x)])) : typeof v === 'string' ? trunc(v, 1000) : v);
       for (; n < p.registros.length; n += 1) {
-        const r = p.registros[n]; const e = { tipo: r.tipo, quando: r.quando, canal: r.canal, autor: r.autor, texto: trunc(r.texto, 1500), dados: r.dados };
+        const r = p.registros[n]; const e = { tipo: r.tipo, quando: r.quando, canal: r.canal, autor: r.autor, texto: trunc(r.texto, 1000), dados: curto(r.dados) };
         const t = JSON.stringify(e).length;
         if (etapas.length && tam + t > 11000) break;
         etapas.push(e); tam += t;
       }
-      return { ...cab, etapas, proximoInicio: n < p.registros.length ? n : null };
+      return { ...cab, proximoInicio: n < p.registros.length ? n : null, etapas };
     }
     const de = (...tipos) => p.registros.filter((r) => tipos.includes(r.tipo));
     const conf = de('texto').at(-1); const posts = de('publicacao');
     return {
       ...cab, disse: de('decisao', 'comentario').slice(-6).map((r) => ({ quando: r.quando, decisao: r.dados && r.dados.decisao, fala: trunc(r.texto, 400), regra: trunc(r.dados && r.dados.regra, 300) })),
-      texto: p.texto && { ...p.texto, legenda: trunc(p.texto.legenda, 1200) }, conferencia: conf && conf.dados.conferencia,
+      texto: p.texto && { titulo: p.texto.titulo, arte: trunc(p.texto.arte, 1000), legenda: trunc(p.texto.legenda, 1200), liberadas: (p.texto.liberadas || []).map((l) => trunc(l, 100)) }, conferencia: conf && { ok: conf.dados.conferencia.ok, motivos: conf.dados.conferencia.motivos.slice(0, 8).map((x) => trunc(x, 150)) },
       ideia: p.ideia && Object.fromEntries(Object.entries(p.ideia).map(([k, v]) => [k, trunc(v, 350)])),
-      imagens: p.imagens.length, posts: posts.length, ultimosPosts: posts.slice(-8).map((r) => ({ conta: r.dados.conta, formato: r.dados.formato, link: r.dados.link, mediaId: r.dados.mediaId })),
+      imagens: p.imagens.filter((x) => !x.antiga).length, posts: posts.length, ultimosPosts: posts.slice(-8).map((r) => ({ conta: r.dados.conta, formato: r.dados.formato, link: r.dados.link, mediaId: r.dados.mediaId })),
       contexto: trunc(p.contexto, 1500), contextoLetras: p.contexto.length,
     };
   });
@@ -559,7 +560,7 @@ function registrarFerramentas(server, ctx) {
     };
     const p = await fazer[a.etapa]();
     const ultimo = p.registros[p.registros.length - 1];
-    return { pecaId: p.id, nome: p.nome, status: p.status, conferido: p.conferido, conferencia: a.etapa === 'texto' ? ultimo.dados.conferencia : undefined, aviso: ['entrega', 'decisao'].includes(a.etapa) && !p.imagens.length ? 'A peça está sem imagem no registro. Suba a arte pela tela.' : undefined, tela: '/criacao.html#' + p.id };
+    return { pecaId: p.id, nome: p.nome, status: p.status, conferido: p.conferido, conferencia: a.etapa === 'texto' ? ultimo.dados.conferencia : undefined, aviso: ['entrega', 'decisao'].includes(a.etapa) && !p.imagens.some((x) => !x.antiga) ? 'A peça está sem imagem no registro. Suba a arte pela tela.' : undefined, tela: '/criacao.html#' + p.id };
   });
 
   // ---------------- PROPOR (não executa) ----------------

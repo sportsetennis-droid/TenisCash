@@ -159,14 +159,17 @@ async function peca(id) {
   if (n !== SEQ) return;
   ATUAL = p;
   const t = p.texto || {}; const i = p.ideia || {};
-  tela(`${p.imagens.length ? `<div class="imgs">${p.imagens.map((x) => `<img data-img="${esc(x.id)}" alt="${esc(p.nome)}, ${esc(x.formato)}">`).join('')}</div>` : ''}
+  const atuais = p.imagens.filter((x) => !x.antiga); const velhas = p.imagens.filter((x) => x.antiga);
+  const tira = (l) => `<div class="imgs">${l.map((x) => `<img data-img="${esc(x.id)}" alt="${esc(p.nome)}, ${esc(x.formato)}">`).join('')}</div>`;
+  tela(`${atuais.length ? tira(atuais) : ''}
     <div class="card"><h2 style="margin:0">${esc(p.nome)}</h2><span class="meta">${esc(p.marca)} · desde ${dia(p.createdAt)}</span><br>${chip(p.status)}
       ${p.historico ? '<p class="hint">Feita antes deste registro existir. Não passou pela sequência.</p>' : ''}
-      ${p.imagens.length || p.status === 'contexto' ? '' : '<p class="hint">A imagem desta peça ainda não foi guardada aqui.</p>'}
+      ${atuais.length || ['contexto', 'reprovada'].includes(p.status) ? '' : '<p class="hint">A imagem desta peça ainda não foi guardada aqui.</p>'}
       ${p.status === 'entregue' ? '<p>Aprovar não publica. A peça só sai quando você mandar postar.</p><div class="row"><button type="button" id="ap">Aprovar</button><button type="button" class="bad" id="re">Reprovar</button></div>' : p.status === 'aprovada' ? '<div class="row"><button type="button" class="bad" id="re">Reprovar</button></div>' : ''}
       <div class="row"><button type="button" class="sec" id="co">Comentar</button><button type="button" class="sec" id="im">Guardar imagem</button></div><input id="arqImg" type="file" accept="image/*" multiple hidden><p id="imMsg" class="hint" role="status"></p></div>
     ${t.legenda ? `<h2>Legenda</h2><div class="card"><p class="txt">${esc(t.legenda)}</p></div>` : ''}
     ${IDEIA.some(([k]) => i[k]) ? `<h2>A ideia</h2><div class="card"><dl>${IDEIA.filter(([k]) => i[k]).map(([k, r]) => `<dt>${r}</dt><dd>${esc(i[k])}</dd>`).join('')}</dl></div>` : ''}
+    ${velhas.length ? `<h2>Arte reprovada</h2>${tira(velhas)}` : ''}
     <h2>Histórico</h2><ol class="hist">${p.registros.filter((r) => r.tipo !== 'imagem').map(passo).join('')}</ol>`, 'Peça', { voltar: true });
   window.scrollTo(0, 0);
   if ($('ap')) $('ap').onclick = () => fala('Aprovar a peça', 'O que você achou? Pode ser só “aprovado”.', 'Aprovar', (f) => api(BASE + '/' + id + '/decisao', { decisao: 'aprovada', fala: f }));
@@ -175,7 +178,7 @@ async function peca(id) {
   $('arqImg').onchange = async () => {
     $('im').disabled = true; $('imMsg').textContent = 'Guardando…';
     try { for (const f of $('arqImg').files) await guardarImagem(id, f); await peca(id); }
-    catch (e) { $('imMsg').textContent = e.message; $('im').disabled = false; $('arqImg').value = ''; }
+    catch (e) { await peca(id).catch(() => {}); if ($('imMsg')) { $('imMsg').textContent = e.message; $('im').disabled = false; } }
   };
   $('co').onclick = () => fala('Comentar a peça', 'Escreva do seu jeito.', 'Guardar', (f) => api(BASE + '/' + id + '/comentario', { fala: f }));
 }
@@ -198,21 +201,33 @@ async function guardarImagem(id, arq) {
 // O que foi digitado fica guardado no aparelho até ser enviado: fechar a folha sem querer não apaga nada.
 const RASC = 'tc_criacao_rascunho:';
 let rascunho = null;
-const guardarRascunho = (v) => { try { if (v) localStorage.setItem(RASC + rascunho, v); else localStorage.removeItem(RASC + rascunho); } catch (_) { /* sem espaço: segue sem rascunho */ } };
+const guardarRascunho = (chave, v) => { try { if (v) localStorage.setItem(RASC + chave, v); else localStorage.removeItem(RASC + chave); } catch (_) { /* sem espaço: segue sem rascunho */ } };
 let voltarFoco = null;
-function abrir(html, chave) { voltarFoco = document.activeElement; $('sheet').innerHTML = html; rascunho = chave; $('sTxt').value = localStorage.getItem(RASC + chave) || ''; $('sTxt').oninput = () => guardarRascunho($('sTxt').value); $('sheet').hidden = false; $('bg').hidden = false; document.body.style.overflow = 'hidden'; const f = $('sheet').querySelector('textarea'); if (f) f.focus(); }
+function abrir(html, chave) { voltarFoco = document.activeElement; $('sheet').innerHTML = html; rascunho = chave; $('sTxt').value = localStorage.getItem(RASC + chave) || ''; $('sTxt').oninput = () => guardarRascunho(chave, $('sTxt').value); $('sheet').hidden = false; $('bg').hidden = false; document.body.style.overflow = 'hidden'; const f = $('sheet').querySelector('textarea'); if (f) f.focus(); }
 function fechar() { $('sheet').hidden = true; $('bg').hidden = true; document.body.style.overflow = ''; if (voltarFoco && voltarFoco.isConnected) voltarFoco.focus(); }
 $('bg').onclick = fechar; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('sheet').hidden) fechar(); });
-function enviar(botao, fn) {
-  $(botao).onclick = async () => {
-    $(botao).disabled = true; $('sErr').textContent = '';
-    try { await fn(); } catch (e) { if ($('sErr')) $('sErr').textContent = e.message; if ($(botao)) $(botao).disabled = false; }
+// A resposta pode chegar depois que a pessoa fechou esta folha e abriu outra: só mexe no que é desta.
+// `fn` envia e devolve o que fazer na tela depois.
+function enviar(fn) {
+  const chave = rascunho; const b = $('sSim'); const aviso = $('sErr'); const campo = $('sTxt');
+  b.onclick = async () => {
+    const texto = campo.value;
+    if (!texto.trim()) { aviso.textContent = 'Escreva alguma coisa antes.'; return; }
+    b.disabled = true; aviso.textContent = '';
+    try {
+      const depois = await fn(texto);
+      if (localStorage.getItem(RASC + chave) === texto) guardarRascunho(chave, '');
+      if (b.isConnected && !$('sheet').hidden) { fechar(); await depois(); return; }
+      if (rascunho === chave && !$('sheet').hidden && $('sTxt').value === texto) $('sTxt').value = '';
+      if ($('sheet').hidden) await rota();
+    } catch (e) { aviso.textContent = e.message; b.disabled = false; }
   };
 }
 function fala(titulo, dica, acao, fn) {
   abrir(`<h2>${titulo}</h2><label for="sTxt">${dica}</label><textarea id="sTxt" maxlength="4000"></textarea><p id="sErr" class="err" role="alert"></p><div class="row"><button type="button" class="sec" id="sNao">Cancelar</button><button type="button" id="sSim">${acao}</button></div>`, ATUAL.id + ':' + acao);
   $('sNao').onclick = fechar;
-  enviar('sSim', async () => { const id = ATUAL.id; const f = $('sTxt').value.trim(); if (!f) throw new Error('Escreva alguma coisa antes.'); await fn(f); guardarRascunho(''); fechar(); await peca(id); });
+  const { id } = ATUAL;
+  enviar(async (f) => { await fn(f.trim()); return () => peca(id); });
 }
 $('novo').onclick = () => {
   abrir(`<h2>O que você está pensando?</h2><p class="hint">O que você escrever aqui é contexto: serve para entender, não entra na peça.</p>
@@ -220,7 +235,7 @@ $('novo').onclick = () => {
     <label for="sMarca">Para qual marca</label><select id="sMarca">${MARCAS.map((m) => `<option>${esc(m)}</option>`).join('')}</select>
     <p id="sErr" class="err" role="alert"></p><div class="row"><button type="button" class="sec" id="sNao">Cancelar</button><button type="button" id="sSim">Guardar</button></div>`, 'novo');
   $('sNao').onclick = fechar;
-  enviar('sSim', async () => { if (!$('sTxt').value.trim()) throw new Error('Escreva alguma coisa antes.'); const p = await api(BASE, { contexto: $('sTxt').value, marca: $('sMarca').value }); guardarRascunho(''); fechar(); location.hash = p.id; });
+  enviar(async (contexto) => { const p = await api(BASE, { contexto, marca: $('sMarca').value }); return () => { location.hash = p.id; }; });
 };
 
 async function posts() {

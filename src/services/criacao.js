@@ -9,7 +9,7 @@ const MARCAS = ['Sports & Tennis', 'Meta Fardamentos', 'Baratão dos Esportes', 
 const FORMATOS = ['feed', 'story', 'reel', 'outro'];
 const STATUS = ['contexto', 'ideia', 'texto', 'entregue', 'aprovada', 'reprovada', 'publicada'];
 const MAX_IMAGEM = 4 * 1024 * 1024;
-const MAX_IMAGENS = 12;
+const MAX_IMAGENS = 12; // por versão da arte
 
 const falha = (status, msg) => Object.assign(new Error(msg), { status });
 const novoId = () => crypto.randomBytes(12).toString('hex');
@@ -62,15 +62,18 @@ function lerTexto(b, contexto) {
   const t = { titulo: txt(b.titulo, 300, 'título', false), arte: txt(b.arte, 2000, 'textos da arte', false), legenda: txt(b.legenda, 2200, 'legenda', false) };
   if (!t.titulo && !t.arte && !t.legenda) throw falha(400, 'Faltou o texto da peça.');
   t.liberadas = (Array.isArray(b.liberadas) ? b.liberadas : []).slice(0, 10).map((x) => txt(x, 300, 'texto liberado'));
-  // Só se libera o que ele escreveu e mandou usar: a frase tem que estar no contexto, inteira ou com
-  // três palavras ou mais. Palavra solta liberada seria um jeito de driblar o conferidor.
+  // Só se libera o que ele escreveu e mandou usar: frases inteiras do contexto e, no máximo, um trecho
+  // de três palavras ou mais. Liberar em pedaços seria um jeito de driblar o conferidor.
   const so = (s) => (limpa(s).match(/[a-z0-9]+/g) || []).join(' ');
   const c = ` ${so(contexto)} `;
   const inteiras = new Set(String(contexto).split(/[.!?\n:;"“”]+/).map(so));
+  let trechos = 0;
   for (const l of t.liberadas) {
     const f = so(l);
     if (!f || !c.includes(` ${f} `)) throw falha(400, `"${l}" não está no contexto. Só se libera texto que o dono escreveu e mandou usar.`);
-    if (f.split(' ').length < 3 && !inteiras.has(f)) throw falha(400, `"${l}" é pedaço de frase. Libere a frase inteira que o dono mandou usar.`);
+    if (l.split(/[.!?\n:;"“”]+/).map(so).filter(Boolean).every((x) => inteiras.has(x))) continue;
+    trechos += 1;
+    if (trechos > 1 || f.split(' ').length < 3) throw falha(400, `"${l}" é pedaço de frase. Libere a frase inteira que o dono mandou usar.`);
   }
   return t;
 }
@@ -139,15 +142,21 @@ async function comentar(db, id, b, quem) {
   return mudar(db, p, null, {}, registro(p.id, 'comentario', quem, { texto: txt(b.fala, 4000, 'o que o dono disse'), dados: { regra: txt(b.regra, 2000, 'o que aprendi', false) } }));
 }
 
+// Imagem guardada antes da última reprovação é de versão velha.
+async function ultimaDecisao(db, pecaId, decisao) {
+  const r = await db.criacaoRegistro.findFirst({ where: { pecaId, tipo: 'decisao', dados: { path: ['decisao'], equals: decisao } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
+  return r && r.createdAt;
+}
 async function imagem(db, id, formato, buf, quem) {
   const p = await buscar(db, id);
   if (!FORMATOS.includes(formato)) throw falha(400, `Formato inválido: ${FORMATOS.join(', ')}.`);
   if (!Buffer.isBuffer(buf) || buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) throw falha(400, 'Mande a imagem em JPG.');
   if (buf.length > MAX_IMAGEM) throw falha(413, 'Imagem maior que 4 MB.');
-  const jaTem = await db.criacaoImagem.count({ where: { pecaId: p.id } });
-  // Arte nova depois do "aprovado" não é a que ele aprovou. Sem nenhuma imagem ainda, é só guardar a que ele viu.
-  if (p.status === 'aprovada' && !p.historico && jaTem) throw falha(409, 'A peça já foi aprovada com outra arte. Para trocar, registre a nova versão e entregue de novo.');
-  if (jaTem >= MAX_IMAGENS) throw falha(409, `A peça já tem ${MAX_IMAGENS} imagens.`);
+  const [aprovou, reprovou] = await Promise.all(['aprovada', 'reprovada'].map((d) => ultimaDecisao(db, p.id, d)));
+  const desta = (ate) => db.criacaoImagem.count({ where: { pecaId: p.id, createdAt: { ...(reprovou ? { gt: reprovou } : {}), ...(ate ? { lte: ate } : {}) } } });
+  // Arte nova depois do "aprovado" não é a que ele aprovou. Se ele aprovou sem imagem guardada aqui, dá para guardar o conjunto depois.
+  if (['aprovada', 'publicada'].includes(p.status) && !p.historico && aprovou && await desta(aprovou)) throw falha(409, 'A peça já foi aprovada com outra arte. Para trocar, registre a nova versão e entregue de novo.');
+  if (await desta() >= MAX_IMAGENS) throw falha(409, `A peça já tem ${MAX_IMAGENS} imagens.`);
   const img = { id: novoId(), pecaId: p.id, formato, data: buf };
   await db.$transaction([
     db.criacaoImagem.create({ data: img }),
@@ -168,7 +177,12 @@ const LINK = /^https:\/\/(www\.)?(instagram\.com|tiktok\.com|facebook\.com)\//;
 function arrumarLink(v) {
   if (!v) return { link: null, codigo: null };
   if (!LINK.test(v)) throw falha(400, 'Link inválido.');
-  const m = v.match(/^https:\/\/(?:www\.)?instagram\.com\/(?:[\w.]+\/)?(p|reels?|tv)\/([\w-]+)/);
+  const m = v.match(/^https:\/\/(?:www\.)?instagram\.com\/(?:(?!share\/)[\w.]+\/)?(p|reels?|tv)\/([\w-]+)/);
+  if (!m && /^https:\/\/(www\.)?facebook\.com\//.test(v)) { // no Facebook, quem identifica o post pode estar depois do "?"
+    const u = new URL(v); const q = new URLSearchParams();
+    for (const k of ['story_fbid', 'fbid', 'v', 'id']) if (u.searchParams.get(k)) q.set(k, u.searchParams.get(k));
+    return { link: u.origin + u.pathname + (q.size ? `?${q}` : ''), codigo: null };
+  }
   return m ? { link: `https://www.instagram.com/${m[1] === 'reels' ? 'reel' : m[1]}/${m[2]}/`, codigo: m[2] } : { link: v.replace(/[?#].*$/, ''), codigo: null };
 }
 function lerPublicacao(b) {
@@ -216,9 +230,9 @@ const anotarPost = (db, pecaId, b, quem) => publicar(db, pecaId, b, { ...quem, c
   .catch((e) => { console.error('[criacao] post saiu, mas não entrou no registro:', e.message); return { registrado: false, motivo: 'Saiu no Instagram, mas não entrou no registro.' }; });
 
 // Post apagado pela API: a linha continua no histórico, com a data em que saiu do ar.
-async function anotarApagado(db, mediaId) {
+async function anotarApagado(db, mediaId, permalink) {
   try {
-    const ja = await acharPost(db, { mediaId: String(mediaId) });
+    const ja = await acharPost(db, { mediaId: String(mediaId), ...(permalink ? arrumarLink(permalink) : {}) });
     if (ja) await db.criacaoRegistro.update({ where: { id: ja.id }, data: { dados: { ...ja.dados, apagadoEm: new Date().toISOString() } } });
   } catch (e) { console.error('[criacao] post apagado, mas o registro não mudou:', e.message); }
 }
@@ -292,7 +306,8 @@ async function ver(db, id) {
   ]);
   const ids = [...new Set(registros.map((r) => r.autorId).filter(Boolean))];
   const nomes = new Map((ids.length ? await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : []).map((u) => [u.id, u.name]));
-  return { ...p, imagens, registros: registros.map(({ autorId, ...r }) => ({ ...r, autor: nomes.get(autorId) || null })) };
+  const reprovou = await ultimaDecisao(db, p.id, 'reprovada');
+  return { ...p, imagens: imagens.map((x) => ({ ...x, antiga: !!(reprovou && !p.historico && x.createdAt <= reprovou) })), registros: registros.map(({ autorId, ...r }) => ({ ...r, autor: nomes.get(autorId) || null })) };
 }
 
 async function publicacoes(db, { antes, limite } = {}) {
