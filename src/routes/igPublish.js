@@ -18,6 +18,8 @@
 //   GET  /api/ig/insights?account=&limit=  [admin] SÓ LEITURA: posts/Reels recentes
 //                                  com alcance, views, curtidas, comentários, salvos,
 //                                  compartilhamentos + stories no ar (24h)
+//   GET  /api/ig/radar?usernames=a,b  [admin] SÓ LEITURA: posts recentes e engajamento
+//                                  de contas públicas de outras marcas (Business Discovery)
 //
 // Não publica sozinho: só publica quando um admin logado chama /publish.
 // Nunca devolve token.
@@ -230,6 +232,50 @@ async function mediaInsights(m) {
   }
   return {};
 }
+
+// Radar de marcas — SÓ LEITURA, API oficial "Business Discovery" (grátis).
+//   GET /api/ig/radar?usernames=nike,centauro&limit=12
+// Para cada conta comercial/criador pública: seguidores e os posts recentes com
+// curtidas e comentários. Engajamento = (curtidas + comentários) / seguidores.
+// A Meta não entrega alcance nem views de conta de terceiros.
+router.get('/radar', async (req, res) => {
+  try {
+    const me = await resolveAccount(req.query.from || 'sportsetennis');
+    const nomes = String(req.query.usernames || '').split(',')
+      .map((s) => s.trim().replace(/^@/, '').toLowerCase())
+      .filter((s) => /^[a-z0-9._]{1,30}$/.test(s)).slice(0, 15);
+    if (!nomes.length) return res.status(400).json({ error: 'usernames obrigatório (ex.: nike,centauro)' });
+    const limit = Math.min(Number(req.query.limit) || 12, 30);
+    const contas = [];
+    for (const u of nomes) {
+      try {
+        const f = `business_discovery.username(${u}){username,name,followers_count,media_count,media.limit(${limit}){caption,media_type,media_product_type,timestamp,permalink,like_count,comments_count}}`;
+        const bd = (await graphGet(me.id, { fields: f })).business_discovery || {};
+        const seg = bd.followers_count || 0;
+        const posts = ((bd.media && bd.media.data) || []).map((m) => {
+          const tot = (m.like_count || 0) + (m.comments_count || 0);
+          return {
+            tipo: m.media_product_type === 'REELS' ? 'REEL' : m.media_type === 'CAROUSEL_ALBUM' ? 'CARROSSEL' : m.media_type,
+            quando: m.timestamp,
+            link: m.permalink,
+            legenda: String(m.caption || '').replace(/\s+/g, ' ').slice(0, 160),
+            curtidas: m.like_count ?? null,
+            comentarios: m.comments_count ?? null,
+            engajamentoPct: seg ? Math.round((tot / seg) * 10000) / 100 : null,
+          };
+        });
+        const comEng = posts.filter((p) => p.engajamentoPct != null);
+        const media = comEng.length ? Math.round((comEng.reduce((s, p) => s + p.engajamentoPct, 0) / comEng.length) * 100) / 100 : null;
+        contas.push({ username: bd.username || u, nome: bd.name || null, seguidores: seg, totalPosts: bd.media_count || null, engajamentoMedioPct: media, posts });
+      } catch (e) {
+        contas.push({ username: u, erro: e.message.slice(0, 200) });
+      }
+    }
+    res.json({ consultadoPor: me.username || me.id, contas });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
 
 router.get('/insights', async (req, res) => {
   try {
