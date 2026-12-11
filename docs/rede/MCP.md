@@ -99,6 +99,14 @@ As ferramentas são organizadas por **tarefa**, não por tabela. Toda resposta �
 | `painel_da_rede` | (nenhuma) | Ligada ou não, gasto de IA hoje e teto, pendentes, neurônios, objetivos, candidatos a poda. |
 | `medalhas_do_atleta` | `handle` | Medalhas verificáveis públicas (quando o módulo `Medal` estiver no ar) e badges do app. Nunca devolve CPF, sal ou credencial. |
 
+| `criacao_listar` | `status?`, `marca?`, `busca?`, `limite?` | Peças de comunicação e a situação de cada uma. Só dono e administrador (gerente não entra). |
+| `criacao_ver` | `pecaId`, `parte?`, `inicio?` | Resumo da peça (situação, texto, conferidor, o que o dono disse, posts). `parte="contexto"` e `parte="historico"` trazem o resto, em partes. |
+| `criacao_documento` | `documento?`, `busca?`, `inicio?` | Skill `criar-do-contexto` e regras de criação, na última versão. |
+
+### Criação (só acrescenta)
+
+`criacao_registrar(etapa, pecaId?, …)` grava uma etapa da peça: `nova` → `ideia` → `texto` → `entrega` → `decisao` → `publicacao` (mais `contexto` e `comentario`). Nada é apagado nem publicado. O texto passa pelo conferidor: com fala do dono, a peça não pode ser entregue. A decisão exige o que o dono disse, literal, e aprovar pede `confirmar=true`. A mesma história aparece em `/criacao.html`.
+
 ### Propor (não executa)
 
 | Ferramenta | O que faz |

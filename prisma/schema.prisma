@@ -7461,3 +7461,67 @@ model SupplierOrderDraft {
 
   @@index([catalogId, updatedAt])
 }
+
+// ============================================================
+// CRIAÇÃO: registro de cada peça de comunicação (ordem do dono, 11/12/2026)
+// Cada peça de comunicação: contexto do dono → ideia → texto conferido → decisão dele → publicação.
+// CriacaoRegistro é histórico: nenhuma rota apaga. Só a linha de um post é completada depois (id, link, peça, apagado).
+// ============================================================
+model CriacaoPeca {
+  id        String   @id
+  pasta     String?  @unique // pasta da peça no computador (docs/marketing/<pasta>): evita registrar duas vezes
+  marca     String
+  nome      String
+  status    String   @default("contexto") // contexto | ideia | texto | entregue | aprovada | reprovada | publicada
+  contexto  String // mensagens do dono, literais
+  ideia     Json?
+  texto     Json? // { titulo, arte, legenda, liberadas } da última versão
+  conferido Boolean  @default(false) // a última versão do texto passou no conferidor
+  historico Boolean  @default(false) // lançada depois de pronta: não passou pela sequência
+  criadoPor String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([status, updatedAt])
+  @@index([updatedAt])
+}
+
+model CriacaoRegistro {
+  id        String   @id
+  pecaId    String? // nulo = publicação feita sem peça registrada
+  tipo      String // contexto | ideia | texto | imagem | entrega | decisao | comentario | publicacao
+  texto     String? // fala literal do dono, ou resumo
+  dados     Json?
+  chave     String?  @unique // evita registrar o mesmo post duas vezes
+  canal     String   @default("painel") // painel | mcp | instagram | importacao
+  autorId   String?
+  quando    DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  @@index([pecaId, quando])
+  @@index([tipo, quando])
+}
+
+model CriacaoImagem {
+  id        String   @id
+  pecaId    String
+  formato   String // feed | story | reel | outro
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([pecaId])
+}
+
+model CriacaoDocumento {
+  id        String   @id
+  chave     String
+  versao    Int
+  titulo    String
+  conteudo  String
+  hash      String
+  autorId   String?
+  canal     String   @default("painel")
+  createdAt DateTime @default(now())
+
+  @@unique([chave, versao])
+}

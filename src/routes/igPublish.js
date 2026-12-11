@@ -11,7 +11,8 @@
 //   GET  /api/ig/accounts         [admin] contas que o token enxerga (username → id)
 //   POST /api/ig/upload           [admin] multipart files[] → URLs públicas (vale 6h)
 //   POST /api/ig/publish          [admin] { account, type: carousel|photo|story|reel,
-//                                           imageUrls[], caption, collaborators[] } → { jobId }
+//                                           imageUrls[], caption, collaborators[], pecaId? } → { jobId }
+//                                  com pecaId só publica peça aprovada; todo post entra no registro (/criacao.html)
 //   GET  /api/ig/jobs/:id         [admin] status do job (publicação demora ~1 min)
 //   DELETE /api/ig/media/:id?account=  [admin] apaga post/Reel/story da conta
 //   GET  /api/ig/insights?account=&limit=  [admin] SÓ LEITURA: posts/Reels recentes
@@ -28,6 +29,7 @@ const multer = require('multer');
 const { authMiddleware, prisma } = require('../middleware');
 const ig = require('../services/instagramPublisher');
 const { igToken } = require('../services/igAccount');
+const criacao = require('../services/criacao');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 40 * 1024 * 1024, files: 10 } }); // 40MB: cabe vídeo de Reel
@@ -158,7 +160,8 @@ router.post('/upload', upload.array('files', 10), (req, res) => {
 router.post('/publish', async (req, res) => {
   try {
     sweep();
-    const { account, type = 'carousel', imageUrls = [], caption = '', collaborators = [], thumbOffset } = req.body || {};
+    const { account, type = 'carousel', imageUrls = [], caption = '', collaborators = [], thumbOffset, pecaId } = req.body || {};
+    if (pecaId !== undefined) await criacao.exigirAprovada(prisma, pecaId); // vazio também barra: é peça que o script perdeu
     const acc = await resolveAccount(account);
     if (!Array.isArray(imageUrls) || !imageUrls.length) return res.status(400).json({ error: 'imageUrls vazio' });
     if (!['carousel', 'photo', 'story', 'reel'].includes(type)) return res.status(400).json({ error: 'type inválido' });
@@ -177,7 +180,9 @@ router.post('/publish', async (req, res) => {
         // reel: imageUrls[0] = URL do MP4 enviado em /upload (trilha própria no arquivo)
         else if (type === 'reel') r = await ig.publishReel({ videoUrl: imageUrls[0], caption, collaborators: collab, igUserId: acc.id, ...(thumbOffset != null ? { thumbOffset: Number(thumbOffset) } : {}) });
         else r = await ig.publishStory({ imageUrl: imageUrls[0], igUserId: acc.id });
-        Object.assign(job, { status: 'done', result: r });
+        // Registro do post, antes de dar o job por terminado. Falha aqui não esconde a publicação, que já saiu.
+        const registro = await criacao.anotarPost(prisma, pecaId, { conta: acc.username || acc.id, formato: type, mediaId: r && r.mediaId, link: r && r.permalink, legenda: type === 'story' ? null : caption, colaboradoras: collab }, { id: req.userId });
+        Object.assign(job, { status: 'done', result: r, registro });
       } catch (e) {
         Object.assign(job, { status: 'error', error: e.message });
       }
@@ -185,7 +190,7 @@ router.post('/publish', async (req, res) => {
 
     res.json({ jobId, account: job.account, type });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    res.status(e.status || 400).json({ error: e.message });
   }
 });
 
@@ -297,7 +302,7 @@ router.delete('/media/:id', async (req, res) => {
     const mediaId = String(req.params.id || '');
     if (!/^\d{5,30}$/.test(mediaId)) return res.status(400).json({ error: 'mediaId inválido' });
     const acc = await resolveAccount(req.query.account);
-    const m = await graphGet(mediaId, { fields: 'id,owner,media_type,media_product_type,timestamp' });
+    const m = await graphGet(mediaId, { fields: 'id,owner,media_type,media_product_type,timestamp,permalink' });
     if (m.owner && m.owner.id && String(m.owner.id) !== String(acc.id)) {
       return res.status(403).json({ error: 'mídia não é dessa conta', owner: m.owner.id });
     }
@@ -305,6 +310,7 @@ router.delete('/media/:id', async (req, res) => {
     const r = await fetch(`${GRAPH}/${mediaId}?access_token=${encodeURIComponent(token)}`, { method: 'DELETE' });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || j.error) return res.status(422).json({ error: (j.error && j.error.message) || `Meta ${r.status}`, meta: j.error || null });
+    await criacao.anotarApagado(prisma, mediaId, m.permalink);
     console.log(`[ig/delete] @${acc.username || acc.id} apagou ${mediaId} (${m.media_product_type || m.media_type}) por user ${req.userId}`);
     res.json({ ok: true, account: acc.username || acc.id, mediaId, tipo: m.media_product_type || m.media_type, timestamp: m.timestamp, meta: j });
   } catch (e) {

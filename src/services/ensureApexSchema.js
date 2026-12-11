@@ -860,6 +860,32 @@ const STATEMENTS = [
      CONSTRAINT "ClubStaff_clubId_fkey" FOREIGN KEY ("clubId") REFERENCES "Club"("id") ON DELETE CASCADE ON UPDATE CASCADE
    )`,
   `CREATE INDEX IF NOT EXISTS "ClubStaff_clubId_idx" ON "ClubStaff" ("clubId")`,
+  // Criação: contexto do dono → ideia → texto conferido → decisão → publicação
+  `CREATE TABLE IF NOT EXISTS "CriacaoPeca" (
+     "id" TEXT NOT NULL, "pasta" TEXT, "marca" TEXT NOT NULL, "nome" TEXT NOT NULL, "status" TEXT NOT NULL DEFAULT 'contexto',
+     "contexto" TEXT NOT NULL, "ideia" JSONB, "texto" JSONB, "conferido" BOOLEAN NOT NULL DEFAULT false, "historico" BOOLEAN NOT NULL DEFAULT false,
+     "criadoPor" TEXT, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     CONSTRAINT "CriacaoPeca_pkey" PRIMARY KEY ("id"))`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "CriacaoPeca_pasta_key" ON "CriacaoPeca" ("pasta")`,
+  `CREATE INDEX IF NOT EXISTS "CriacaoPeca_status_updatedAt_idx" ON "CriacaoPeca" ("status", "updatedAt")`,
+  `CREATE INDEX IF NOT EXISTS "CriacaoPeca_updatedAt_idx" ON "CriacaoPeca" ("updatedAt")`,
+  `CREATE TABLE IF NOT EXISTS "CriacaoRegistro" (
+     "id" TEXT NOT NULL, "pecaId" TEXT, "tipo" TEXT NOT NULL, "texto" TEXT, "dados" JSONB, "chave" TEXT, "canal" TEXT NOT NULL DEFAULT 'painel',
+     "autorId" TEXT, "quando" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     CONSTRAINT "CriacaoRegistro_pkey" PRIMARY KEY ("id"))`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "CriacaoRegistro_chave_key" ON "CriacaoRegistro" ("chave")`,
+  `CREATE INDEX IF NOT EXISTS "CriacaoRegistro_pecaId_quando_idx" ON "CriacaoRegistro" ("pecaId", "quando")`,
+  `CREATE INDEX IF NOT EXISTS "CriacaoRegistro_tipo_quando_idx" ON "CriacaoRegistro" ("tipo", "quando")`,
+  `CREATE TABLE IF NOT EXISTS "CriacaoImagem" (
+     "id" TEXT NOT NULL, "pecaId" TEXT NOT NULL, "formato" TEXT NOT NULL, "data" BYTEA NOT NULL,
+     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     CONSTRAINT "CriacaoImagem_pkey" PRIMARY KEY ("id"))`,
+  `CREATE INDEX IF NOT EXISTS "CriacaoImagem_pecaId_idx" ON "CriacaoImagem" ("pecaId")`,
+  `CREATE TABLE IF NOT EXISTS "CriacaoDocumento" (
+     "id" TEXT NOT NULL, "chave" TEXT NOT NULL, "versao" INTEGER NOT NULL, "titulo" TEXT NOT NULL, "conteudo" TEXT NOT NULL, "hash" TEXT NOT NULL,
+     "autorId" TEXT, "canal" TEXT NOT NULL DEFAULT 'painel', "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     CONSTRAINT "CriacaoDocumento_pkey" PRIMARY KEY ("id"))`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "CriacaoDocumento_chave_versao_key" ON "CriacaoDocumento" ("chave", "versao")`,
   // Pedido de compra pelo catálogo do fornecedor
   `CREATE TABLE IF NOT EXISTS "SupplierCatalog" (
      "id" TEXT NOT NULL, "brand" TEXT NOT NULL, "cnpjRoot" TEXT, "refLength" INTEGER NOT NULL DEFAULT 6, "colorLength" INTEGER NOT NULL DEFAULT 4,

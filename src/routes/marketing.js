@@ -867,6 +867,8 @@ router.post('/creatives/:id/publish', async (req, res) => {
         throw new Error('platform não suportada ainda: ' + platform);
       }
 
+      await require('../services/criacao').anotarPost(prisma, null, { conta: 'sportsetennis', formato: creative.kind === 'reel_video' ? 'reel' : 'photo', mediaId: result.mediaId, link: result.permalink, legenda: caption || creative.captionIg }, { id: req.userId });
+
       // Marca como sucesso
       await prisma.marketingPublication.update({
         where: { id: pub.id },

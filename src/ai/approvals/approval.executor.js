@@ -12,6 +12,7 @@ const { prisma } = require('../../middleware');
 const { logAIAction } = require('../logs/ai-log.service');
 const { sendCampaignBatch } = require('../../whatsapp');
 const instagram = require('../../services/instagram');
+const { anotarPost } = require('../../services/criacao');
 
 async function pickRecipientsForCampaign({ scope, storeId, limit = 200 } = {}) {
   // scope: 'all' | 'with_balance' | 'recent_buyers' | 'inactive'
@@ -102,6 +103,7 @@ async function executeApproval(approval, opts = {}) {
       const caption = opts.caption || payload.caption || payload.instagramCaption;
       if (!imageUrl) return { ok: false, error: 'imageUrl é obrigatório (precisa subir a arte primeiro)' };
       const result = await instagram.postFeed({ imageUrl, caption });
+      if (result.ok) await anotarPost(prisma, null, { conta: 'sportsetennis', formato: 'photo', mediaId: result.postId, legenda: caption }, {});
       await logAIAction({
         agentCode: 'approval-executor',
         action: 'instagram_feed',
@@ -115,6 +117,7 @@ async function executeApproval(approval, opts = {}) {
       const imageUrl = opts.imageUrl || payload.imageUrl;
       if (!imageUrl) return { ok: false, error: 'imageUrl é obrigatório' };
       const result = await instagram.postStory({ imageUrl });
+      if (result.ok) await anotarPost(prisma, null, { conta: 'sportsetennis', formato: 'story', mediaId: result.postId }, {});
       await logAIAction({
         agentCode: 'approval-executor',
         action: 'instagram_story',
