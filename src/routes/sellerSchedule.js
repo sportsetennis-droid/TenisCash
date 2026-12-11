@@ -86,7 +86,14 @@ router.get('/agenda', requireSeller, async (req, res) => {
       }),
     ]);
     const types = Object.entries(agenda.REQUEST_TYPES).map(([value, t]) => ({ value, label: t.label, emoji: t.emoji }));
-    res.json({ today: from, types, requests: requests.filter((r) => r.status !== 'APROVADO'), activities });
+    // Eventos da cidade (mesma fonte de /calendario), da região da loja do vendedor, nos próximos 60 dias.
+    let cityEvents = [];
+    try {
+      const ce = require('../services/cityEvents');
+      const me = await prisma.user.findUnique({ where: { id: req.userId }, select: { store: { select: { name: true, city: true } } } });
+      cityEvents = await ce.list(prisma, { fromYmd: from, toYmd: ce.addDays(from, 60), region: ce.regionOfStore(me && me.store) });
+    } catch (e) { console.error('[seller/agenda:eventos]', e.message); }
+    res.json({ today: from, types, requests: requests.filter((r) => r.status !== 'APROVADO'), activities, cityEvents });
   } catch (err) { console.error('[seller/agenda:get]', err); res.status(500).json({ error: err.message }); }
 });
 

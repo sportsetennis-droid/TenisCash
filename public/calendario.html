@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Calendário de eventos · Club Sports &amp; Tennis</title>
+<meta name="description" content="Corridas, torneios e eventos de João Pessoa e Campina Grande, reunidos pelo Club Sports &amp; Tennis.">
+<meta name="theme-color" content="#EA5128">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/brand/club.webmanifest">
+<link rel="icon" href="/brand/sports-tennis-icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/brand/sports-tennis-icon-180.png">
+<link rel="alternate" type="text/calendar" title="Calendário de eventos" href="/api/eventos/calendario.ics">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+:root{--o1:#EA5128;--ink:#2a1206;--mut:#74412c;--dim:#8f6552;--line:rgba(70,22,0,.12);--card:#fff;--bg:#FFF4EE;
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
+  --ff:'Archivo',system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--ff);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;padding-bottom:calc(96px + var(--sab))}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+a{color:inherit}
+.wrap{max-width:480px;margin:0 auto;padding:0 16px}
+.hero{background:var(--card);border-bottom:1px solid var(--line);padding:calc(16px + var(--sat)) 0 16px}
+.hero img{display:block;height:44px;width:auto;margin-bottom:14px}
+.hero h1{font-size:28px;line-height:1.05;font-weight:900;font-stretch:88%;letter-spacing:-.3px}
+.hero p{color:var(--mut);font-size:14px;margin-top:6px}
+.filters{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0 8px;border-bottom:1px solid var(--line)}
+.row{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
+.row::-webkit-scrollbar{display:none}
+.chip{flex-shrink:0;min-height:44px;padding:0 16px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-weight:700;font-size:14px;color:var(--mut)}
+.chip[aria-pressed="true"]{background:var(--o1);border-color:var(--o1);color:#fff}
+.month{font-size:13px;font-weight:900;letter-spacing:.8px;text-transform:uppercase;color:var(--o1);margin:22px 0 10px}
+.ev{display:flex;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:10px}
+.day{flex-shrink:0;width:56px;text-align:center;border-right:1px solid var(--line);padding-right:12px}
+.day b{display:block;font-size:26px;line-height:1;font-weight:900;font-stretch:88%}
+.day span{display:block;font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--dim);margin-top:4px}
+.day.dom span{color:var(--o1)}
+.info{min-width:0;flex:1}
+.cat{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--o1);margin-bottom:3px}
+.info h2{font-size:16px;line-height:1.25;font-weight:800;overflow-wrap:anywhere}
+.info p{font-size:13px;color:var(--mut);margin-top:3px;overflow-wrap:anywhere}
+.info p.conf{color:var(--dim);font-style:italic}
+.info p.note{background:#FFF1E8;border-radius:10px;padding:8px 10px;color:var(--ink);margin-top:8px}
+.info a.src{display:inline-flex;align-items:center;min-height:44px;font-size:13px;font-weight:700;color:var(--o1);text-decoration:none}
+.empty{text-align:center;color:var(--mut);padding:48px 12px}
+.foot{font-size:12px;color:var(--dim);margin:22px 0 0;line-height:1.5}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px calc(10px + var(--sab));z-index:6}
+.bar .in{max-width:480px;margin:0 auto;display:flex;gap:8px}
+.btn{flex:1;min-height:48px;border-radius:14px;background:var(--o1);color:#fff;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.btn.sec{flex:0 0 auto;padding:0 16px;background:var(--card);color:var(--o1);border:1px solid var(--o1)}
+.sheet{position:fixed;inset:0;background:rgba(42,18,6,.5);display:none;align-items:flex-end;z-index:10}
+.sheet.on{display:flex}
+.sheet form{background:var(--card);width:100%;max-width:480px;margin:0 auto;border-radius:22px 22px 0 0;padding:18px 16px calc(18px + var(--sab));max-height:92vh;overflow-y:auto}
+.sheet h3{font-size:18px;font-weight:900;margin-bottom:10px}
+.sheet label{display:block;font-size:12px;font-weight:800;color:var(--mut);margin:10px 0 4px}
+.sheet input,.sheet select,.sheet textarea{width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;font-size:16px}
+.sheet .two{display:flex;gap:10px}.sheet .two>div{flex:1;min-width:0}
+.sheet .msg{font-size:13px;color:#B3261E;margin-top:8px;min-height:18px}
+.sheet .acts{display:flex;gap:8px;margin-top:12px}
+@media (min-width:900px){
+  body{background:#EADFD8}
+  .phone{max-width:480px;margin:24px auto;background:var(--bg);border-radius:28px;box-shadow:0 20px 60px rgba(42,18,6,.25);overflow:hidden;min-height:calc(100vh - 48px);position:relative}
+  .bar{position:sticky;border-radius:0 0 28px 28px}
+}
+</style>
+</head>
+<body>
+<div class="phone">
+  <header class="hero"><div class="wrap">
+    <a href="/" aria-label="Club Sports &amp; Tennis"><img src="/brand/club-sports-tennis-laranja.svg" alt="Club Sports &amp; Tennis"></a>
+    <h1>Calendário de eventos</h1>
+    <p>Corridas, torneios e eventos de João Pessoa e Campina Grande.</p>
+  </div></header>
+
+  <div class="filters"><div class="wrap">
+    <div class="row" id="regioes" role="group" aria-label="Cidade"></div>
+    <div class="row" id="tipos" role="group" aria-label="Tipo de evento" style="margin-top:6px"></div>
+  </div></div>
+
+  <main class="wrap" id="lista"><p class="empty">Carregando…</p></main>
+  <div class="wrap"><p class="foot">Datas e horários vêm dos sites dos organizadores e podem mudar. Onde aparece “a confirmar”, o organizador ainda não publicou. Confira no site da prova antes de sair de casa.</p></div>
+
+  <div class="bar"><div class="in">
+    <a class="btn" id="assinar" href="/api/eventos/calendario.ics">Pôr no meu calendário</a>
+    <button class="btn sec" id="novo" type="button" hidden>+ Evento</button>
+  </div></div>
+</div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-t">
+  <form id="form">
+    <h3 id="sheet-t">Novo evento</h3>
+    <label for="f-title">Nome do evento</label><input id="f-title" maxlength="160" required>
+    <div class="two">
+      <div><label for="f-date">Dia</label><input id="f-date" type="date" required></div>
+      <div><label for="f-time">Horário (se souber)</label><input id="f-time" type="time"></div>
+    </div>
+    <div class="two">
+      <div><label for="f-region">Cidade</label><select id="f-region"></select></div>
+      <div><label for="f-cat">Tipo</label><select id="f-cat"></select></div>
+    </div>
+    <label for="f-city">Município</label><input id="f-city" maxlength="80">
+    <label for="f-place">Local</label><input id="f-place" maxlength="160">
+    <label for="f-dist">Distâncias</label><input id="f-dist" maxlength="80">
+    <label for="f-src">Link da fonte</label><input id="f-src" type="url" maxlength="500" placeholder="https://">
+    <label for="f-note">Observação</label><textarea id="f-note" maxlength="400" rows="2"></textarea>
+    <p class="msg" id="f-msg" role="alert"></p>
+    <div class="acts"><button class="btn sec" type="button" id="f-cancel">Cancelar</button><button class="btn" type="submit">Salvar</button></div>
+  </form>
+</div>
+
+<script>
+(function(){
+  var MES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  var DIA=['dom','seg','ter','qua','qui','sex','sáb'];
+  var state={events:[],regions:{},categories:{},region:'',cat:''};
+  var token=null; try{token=localStorage.getItem('tc_token');}catch(e){}
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function el(id){return document.getElementById(id);}
+  function parts(ymd){var p=ymd.split('-');return{y:+p[0],m:+p[1],d:+p[2],dow:new Date(Date.UTC(+p[0],+p[1]-1,+p[2])).getUTCDay()};}
+  function safeUrl(u){return /^https?:\/\//i.test(u||'')?u:'';}
+
+  function chips(box,items,cur,key){
+    box.innerHTML=items.map(function(i){return '<button class="chip" type="button" data-v="'+esc(i[0])+'" aria-pressed="'+(i[0]===cur)+'">'+esc(i[1])+'</button>';}).join('');
+    box.onclick=function(e){var b=e.target.closest('.chip');if(!b)return;state[key]=b.getAttribute('data-v');render();};
+  }
+
+  function render(){
+    var regs=[['','Todas']].concat(Object.keys(state.regions).map(function(k){return[k,state.regions[k]];}));
+    chips(el('regioes'),regs,state.region,'region');
+    var used={};state.events.forEach(function(e){used[e.category]=e.categoryLabel;});
+    var cats=[['','Tudo']].concat(Object.keys(used).map(function(k){return[k,used[k]];}));
+    if(state.cat&&!used[state.cat])state.cat='';
+    chips(el('tipos'),cats,state.cat,'cat');
+    el('assinar').href='/api/eventos/calendario.ics'+(state.region?'?regiao='+state.region:'');
+
+    var list=state.events.filter(function(e){return(!state.region||e.region===state.region)&&(!state.cat||e.category===state.cat);});
+    if(!list.length){el('lista').innerHTML='<p class="empty">Nenhum evento publicado para este filtro.</p>';return;}
+    var html='',last='';
+    list.forEach(function(e){
+      var p=parts(e.date),mk=p.y+'-'+p.m;
+      if(mk!==last){html+='<h2 class="month">'+MES[p.m-1]+' de '+p.y+'</h2>';last=mk;}
+      var fim=e.endDate?parts(e.endDate):null;
+      var onde=[e.place,e.city].filter(Boolean).join(' · ');
+      var src=safeUrl(e.sourceUrl);
+      html+='<article class="ev"><div class="day'+(p.dow===0?' dom':'')+'"><b>'+p.d+'</b><span>'+DIA[p.dow]+'</span></div><div class="info">'
+        +'<span class="cat">'+esc(e.categoryLabel)+'</span><h2>'+esc(e.title)+'</h2>'
+        +(fim?'<p>Até '+fim.d+' de '+MES[fim.m-1]+'</p>':'')
+        +(e.startTime?'<p>'+esc(e.startTime)+'</p>':'<p class="conf">Horário a confirmar</p>')
+        +(onde?'<p>'+esc(onde)+'</p>':'<p class="conf">Local a confirmar</p>')
+        +(e.distances?'<p>'+esc(e.distances)+'</p>':'')
+        +(e.note?'<p class="note">'+esc(e.note)+'</p>':'')
+        +(src?'<a class="src" href="'+esc(src)+'" target="_blank" rel="noopener nofollow">Ver no site de origem</a>':'')
+        +(state.admin?'<p><button type="button" class="src" data-del="'+esc(e.id)+'" style="color:#B3261E;font-weight:700;min-height:44px">Tirar do calendário</button></p>':'')
+        +'</div></article>';
+    });
+    el('lista').innerHTML=html;
+  }
+
+  function load(){
+    return fetch('/api/eventos?_='+Date.now(),{cache:'no-store'}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Erro');return j;});})
+      .then(function(j){state.events=j.events||[];state.regions=j.regions||{};state.categories=j.categories||{};render();})
+      .catch(function(e){el('lista').innerHTML='<p class="empty">'+esc(e.message||'Não foi possível carregar o calendário agora.')+'</p>';});
+  }
+
+  // Edição: só aparece com ?editar=1 e login; o servidor confere se é administrador.
+  if(token&&/[?&]editar=1/.test(location.search)){
+    state.admin=true;el('novo').hidden=false;
+    el('novo').onclick=function(){
+      el('f-region').innerHTML=Object.keys(state.regions).map(function(k){return'<option value="'+esc(k)+'">'+esc(state.regions[k])+'</option>';}).join('');
+      el('f-cat').innerHTML=Object.keys(state.categories).map(function(k){return'<option value="'+esc(k)+'">'+esc(state.categories[k])+'</option>';}).join('');
+      el('f-msg').textContent='';el('sheet').classList.add('on');el('f-title').focus();
+    };
+    el('f-cancel').onclick=function(){el('sheet').classList.remove('on');};
+    el('form').onsubmit=function(ev){
+      ev.preventDefault();
+      var body={title:el('f-title').value,date:el('f-date').value,startTime:el('f-time').value,region:el('f-region').value,category:el('f-cat').value,
+        city:el('f-city').value,place:el('f-place').value,distances:el('f-dist').value,sourceUrl:el('f-src').value,note:el('f-note').value};
+      fetch('/api/eventos',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)})
+        .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Não foi possível salvar.');});})
+        .then(function(){el('sheet').classList.remove('on');el('form').reset();return load();})
+        .catch(function(e){el('f-msg').textContent=e.message;});
+    };
+    el('lista').addEventListener('click',function(ev){
+      var b=ev.target.closest('[data-del]');if(!b)return;
+      if(!confirm('Tirar este evento do calendário? Ele some do site e do calendário dos vendedores.'))return;
+      fetch('/api/eventos/'+encodeURIComponent(b.getAttribute('data-del')),{method:'DELETE',headers:{Authorization:'Bearer '+token}})
+        .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Não foi possível remover.');});})
+        .then(load).catch(function(e){alert(e.message);});
+    });
+  }
+
+  load();
+  window.addEventListener('pageshow',function(e){if(e.persisted)load();});
+})();
+</script>
+</body>
+</html>

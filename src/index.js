@@ -654,6 +654,9 @@ app.use('/api/club-ranking', require('./routes/clubRanking')); // F5: Glicko-2 (
 app.use('/api/club-push', require('./routes/clubPush')); // F5: Web Push do Club + preferências
 app.use('/api/clubs', require('./routes/clubs')); // F5: clube permanente (membros, convite, vínculo a torneio)
 app.use('/clube', require('./routes/clubPage')); // F5: página pública /clube/:slug
+app.use('/api/eventos', require('./routes/cityEvents')); // calendário de eventos da cidade (Club + vendedores)
+app.get(['/calendario', '/calendario/', '/eventos', '/eventos/'], (_req, res) => { res.set('Cache-Control', 'no-store'); res.sendFile(path.join(__dirname, '../public/calendario.html'), { cacheControl: false }); });
+app.get('/calendario.ics', (req, res) => res.redirect(302, '/api/eventos/calendario.ics' + (req.query.regiao ? '?regiao=' + encodeURIComponent(String(req.query.regiao)) : '')));
 app.use('/api/liga', require('./routes/ligaSafety')); // Liga F6: denúncia, moderação, privacidade e menores (LIGA_MINORS)
 app.use('/api/liga', require('./routes/ligaPlans')); // Liga F7: planos do organizador por tamanho (sem preço) + troca pelo admin
 app.use('/api/admin/rede', require('./routes/rede')); // Rede Neural de Agentes (painel/propostas/objetivos)
@@ -2589,6 +2592,9 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     const agendaDaily = require('./services/agendaDaily');
     agendaDaily.ensureAgendaSchema(agPrisma).then(() => {
       console.log('[agendaSchema] ok');
+      require('./services/cityEvents').seed(agPrisma)
+        .then((r) => console.log('[eventosCidade] carga inicial', JSON.stringify(r)))
+        .catch((e) => console.error('[eventosCidade] carga inicial:', e.message));
       const run = () => agendaDaily.sendDaily(agPrisma)
         .then((r) => console.log('[agenda] envio do dia', JSON.stringify(r)))
         .catch((e) => console.error('[agenda] envio do dia:', e.message));

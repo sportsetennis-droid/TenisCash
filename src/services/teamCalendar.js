@@ -182,6 +182,16 @@ async function collectEvents(prisma, seller, { now = new Date() } = {}) {
       description: a.note || null,
     });
   }
+  // Eventos da cidade (corridas, torneios…) da região da loja do vendedor.
+  // Mesma fonte da página pública /calendario. Falha aqui não derruba a escala.
+  try {
+    const cityEvents = require('./cityEvents');
+    const store = seller.storeId ? await prisma.store.findUnique({ where: { id: seller.storeId }, select: { name: true, city: true } }) : null;
+    const city = await cityEvents.list(prisma, { fromYmd: from, toYmd: to, region: cityEvents.regionOfStore(store) });
+    for (const e of city) events.push(cityEvents.toCalendarEvent(e));
+  } catch (e) {
+    console.error('[team-calendar] eventos da cidade:', e.message);
+  }
   events.sort((x, y) => x.start - y.start);
   return { from, to, events };
 }
