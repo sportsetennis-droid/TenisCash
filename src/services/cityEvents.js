@@ -74,6 +74,7 @@ function normalize(body) {
       date, endDate: endDate && endDate !== date ? endDate : null, title, category, region,
       city: clean(b.city, 80), place: clean(b.place, 160), startTime,
       distances: clean(b.distances, 80), sourceUrl, note: clean(b.note, 400),
+      instagram: (clean(b.instagram, 40) || '').replace(/^@/, '').replace(/[^A-Za-z0-9._]/g, '') || null,
     },
   };
 }
@@ -102,42 +103,63 @@ function ensureSchema(prisma) {
         "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT NOW()
       )`);
       await prisma.$executeRawUnsafe('CREATE INDEX IF NOT EXISTS "CityEvent_date_idx" ON "CityEvent" ("date")');
+      // Colunas da conferência (aditivas): pendente não aparece no calendário até o organizador confirmar.
+      for (const col of ['"instagram" TEXT', '"pending" BOOLEAN NOT NULL DEFAULT FALSE', '"pendingReason" TEXT',
+        '"seedRev" INTEGER NOT NULL DEFAULT 0', '"adminEdited" BOOLEAN NOT NULL DEFAULT FALSE']) {
+        await prisma.$executeRawUnsafe(`ALTER TABLE "CityEvent" ADD COLUMN IF NOT EXISTS ${col}`);
+      }
     })().catch((e) => { schemaReady = null; throw e; });
   }
   return schemaReady;
 }
 
-// Carga inicial: insere só o que ainda não existe. Evento apagado/editado não volta.
+// Carga da lista conferida. Insere o que não existe e, quando a revisão do arquivo sobe,
+// atualiza o que veio da carga e ninguém editou. Nunca reativa evento tirado do calendário.
 async function seed(prisma, file = require('../data/eventosCidade.json')) {
   await ensureSchema(prisma);
-  let inserted = 0;
+  const rev = Number(file.rev) || 1;
+  let inserted = 0; let updated = 0;
   for (const raw of file.eventos || []) {
     const n = normalize(raw);
     if (n.error || !raw.key) continue;
     const d = n.data;
-    inserted += await prisma.$executeRaw`INSERT INTO "CityEvent"
-      ("id","key","date","endDate","title","category","region","city","place","startTime","distances","sourceUrl","note")
+    const pending = raw.pendente === true;
+    const reason = pending ? clean(raw.pendencia, 300) : null;
+    const ins = await prisma.$executeRaw`INSERT INTO "CityEvent"
+      ("id","key","date","endDate","title","category","region","city","place","startTime","distances","sourceUrl","note",
+       "instagram","pending","pendingReason","seedRev")
       VALUES (${crypto.randomUUID()}, ${String(raw.key)}, ${d.date}, ${d.endDate}, ${d.title}, ${d.category}, ${d.region},
-              ${d.city}, ${d.place}, ${d.startTime}, ${d.distances}, ${d.sourceUrl}, ${d.note})
+              ${d.city}, ${d.place}, ${d.startTime}, ${d.distances}, ${d.sourceUrl}, ${d.note},
+              ${d.instagram}, ${pending}, ${reason}, ${rev})
       ON CONFLICT ("key") DO NOTHING`;
+    inserted += ins;
+    if (ins) continue;
+    updated += await prisma.$executeRaw`UPDATE "CityEvent" SET
+      "date"=${d.date}, "endDate"=${d.endDate}, "title"=${d.title}, "category"=${d.category}, "region"=${d.region},
+      "city"=${d.city}, "place"=${d.place}, "startTime"=${d.startTime}, "distances"=${d.distances},
+      "sourceUrl"=${d.sourceUrl}, "note"=${d.note}, "instagram"=${d.instagram},
+      "pending"=${pending}, "pendingReason"=${reason}, "seedRev"=${rev}, "updatedAt"=NOW()
+      WHERE "key"=${String(raw.key)} AND "seedRev" < ${rev} AND "adminEdited" = FALSE`;
   }
-  return { inserted };
+  return { inserted, updated };
 }
 
-const COLS = ['id', 'date', 'endDate', 'title', 'category', 'region', 'city', 'place', 'startTime', 'distances', 'sourceUrl', 'note'];
+const COLS = ['id', 'date', 'endDate', 'title', 'category', 'region', 'city', 'place', 'startTime', 'distances', 'sourceUrl', 'note', 'instagram'];
 function publicRow(r) {
   const o = {};
   for (const c of COLS) o[c] = r[c] === undefined ? null : r[c];
   o.categoryLabel = CATEGORIES[o.category] || CATEGORIES.outro;
+  if (r.pending) { o.pending = true; o.pendingReason = r.pendingReason || null; }
   return o;
 }
 
 // Eventos ativos que ainda não terminaram (ou do período pedido).
-async function list(prisma, { fromYmd = todayYmd(), toYmd = null, region = null } = {}) {
+async function list(prisma, { fromYmd = todayYmd(), toYmd = null, region = null, withPending = false } = {}) {
   await ensureSchema(prisma);
   const reg = region && REGIONS[region] ? region : null;
   const rows = await prisma.$queryRaw`SELECT * FROM "CityEvent"
     WHERE "active" = TRUE
+      AND (${withPending === true} OR "pending" = FALSE)
       AND COALESCE("endDate","date") >= ${fromYmd}
       AND (${toYmd}::text IS NULL OR "date" <= ${toYmd})
       AND (${reg}::text IS NULL OR "region" = ${reg})
@@ -153,9 +175,9 @@ async function create(prisma, body, actorId) {
   const d = n.data;
   const id = crypto.randomUUID();
   await prisma.$executeRaw`INSERT INTO "CityEvent"
-    ("id","date","endDate","title","category","region","city","place","startTime","distances","sourceUrl","note","createdById")
+    ("id","date","endDate","title","category","region","city","place","startTime","distances","sourceUrl","note","instagram","createdById","adminEdited")
     VALUES (${id}, ${d.date}, ${d.endDate}, ${d.title}, ${d.category}, ${d.region}, ${d.city}, ${d.place}, ${d.startTime},
-            ${d.distances}, ${d.sourceUrl}, ${d.note}, ${actorId || null})`;
+            ${d.distances}, ${d.sourceUrl}, ${d.note}, ${d.instagram}, ${actorId || null}, TRUE)`;
   return { event: publicRow({ id, ...d }) };
 }
 
@@ -167,7 +189,8 @@ async function update(prisma, id, body) {
   const changed = await prisma.$executeRaw`UPDATE "CityEvent" SET
     "date"=${d.date}, "endDate"=${d.endDate}, "title"=${d.title}, "category"=${d.category}, "region"=${d.region},
     "city"=${d.city}, "place"=${d.place}, "startTime"=${d.startTime}, "distances"=${d.distances},
-    "sourceUrl"=${d.sourceUrl}, "note"=${d.note}, "updatedAt"=NOW()
+    "sourceUrl"=${d.sourceUrl}, "note"=${d.note}, "instagram"=${d.instagram},
+    "pending"=FALSE, "pendingReason"=NULL, "adminEdited"=TRUE, "updatedAt"=NOW()
     WHERE "id"=${String(id)} AND "active"=TRUE`;
   if (!changed) return { error: 'Evento não encontrado.', status: 404 };
   return { event: publicRow({ id: String(id), ...d }) };
@@ -194,6 +217,7 @@ function describe(e) {
     e.startTime ? null : 'Horário a confirmar',
     where ? null : 'Local a confirmar',
     e.note,
+    e.instagram ? `Instagram: @${e.instagram}` : null,
     e.sourceUrl ? `Fonte: ${e.sourceUrl}` : null,
   ].filter(Boolean).join('\n');
 }

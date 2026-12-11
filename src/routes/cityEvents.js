@@ -42,6 +42,15 @@ router.get('/calendario.ics', async (req, res) => {
   }
 });
 
+// Admin: lista completa, com o que está pendente de confirmação e o motivo.
+router.get('/pendentes', authMiddleware, adminMiddleware, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const all = await cityEvents.list(prisma, { withPending: true });
+    res.json({ events: all.filter((e) => e.pending) });
+  } catch (e) { console.error('[eventos:pendentes]', e.message); res.status(500).json({ error: 'Não foi possível carregar.' }); }
+});
+
 router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const r = await cityEvents.create(prisma, req.body, req.userId);
