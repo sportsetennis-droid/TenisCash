@@ -196,17 +196,18 @@ async function main() {
 
   // ---------------- conexão + catálogo ----------------
   const { c, tr } = await conectar(URL_MCP, admin);
-  const LEIT = ['estoque_por_codigo', 'estoque_por_produto', 'vendas_do_dia', 'nfe_por_chave', 'produto_nuvemshop_status', 'propostas_pendentes', 'rastro_da_rede', 'painel_da_rede', 'medalhas_do_atleta'];
-  await t('cliente oficial conecta com sessão; lista 12 ferramentas com annotations corretas', async () => {
+  const LEIT = ['estoque_por_codigo', 'estoque_por_produto', 'vendas_do_dia', 'nfe_por_chave', 'produto_nuvemshop_status', 'propostas_pendentes', 'rastro_da_rede', 'painel_da_rede', 'medalhas_do_atleta', 'criacao_listar', 'criacao_ver', 'criacao_documento'];
+  await t('cliente oficial conecta com sessão; lista 16 ferramentas com annotations corretas', async () => {
     assert.ok(tr.sessionId, 'sessão criada'); assert.strictEqual(montado.sessoes.size, 1);
     const { tools } = await c.listTools();
     const nomes = tools.map((x) => x.name).sort();
-    assert.deepStrictEqual(nomes, [...LEIT, 'perguntar_a_rede', 'criar_objetivo_rascunho', 'decidir_proposta'].sort());
+    assert.deepStrictEqual(nomes, [...LEIT, 'criacao_registrar', 'perguntar_a_rede', 'criar_objetivo_rascunho', 'decidir_proposta'].sort());
     const by = Object.fromEntries(tools.map((x) => [x.name, x]));
     for (const n of LEIT) { assert.strictEqual(by[n].annotations.readOnlyHint, true, n); assert.strictEqual(by[n].annotations.destructiveHint, false, n); assert.ok(by[n].description.length > 60, n); }
     assert.strictEqual(by.decidir_proposta.annotations.destructiveHint, true);
     assert.strictEqual(by.decidir_proposta.annotations.readOnlyHint, false);
     assert.strictEqual(by.perguntar_a_rede.annotations.readOnlyHint, false);
+    assert.strictEqual(by.criacao_registrar.annotations.readOnlyHint, false);
     assert.strictEqual(by.perguntar_a_rede.annotations.destructiveHint, false);
     assert.ok(/confirmar=true/.test(by.decidir_proposta.description));
     assert.ok(!nomes.some((n) => /preco|whatsapp|publicar|enviar/.test(n)), 'nenhuma ferramenta de preço/WhatsApp/publicação');

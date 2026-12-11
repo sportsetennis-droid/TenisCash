@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="/manifest.json">
+<title>Criação</title>
+<style>
+:root{--bg:#f5f4f2;--card:#fff;--ink:#1d1a17;--mut:#655f58;--line:#e4e0da;--acc:#C8400F;--fill:#C8400F;--ok:#176437;--okbg:#e4f6ea;--bad:#a62525;--badbg:#fdeaea;--warn:#7a4f00;--warnbg:#fff1d2}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;padding:env(safe-area-inset-top) 0 calc(84px + env(safe-area-inset-bottom))}
+.app{max-width:480px;margin:0 auto;padding:0 14px}
+header{position:sticky;top:0;z-index:5;background:var(--fill);color:#fff;margin:0 -14px 14px;padding:14px 16px;display:flex;align-items:center;gap:10px;min-height:60px}
+header h1{margin:0;font-size:20px;flex:1;min-width:0;overflow-wrap:anywhere}
+header button{background:rgba(255,255,255,.18)}
+button{font:inherit;font-weight:700;min-height:46px;padding:10px 16px;border:0;border-radius:11px;background:var(--fill);color:#fff;cursor:pointer}
+button.sec{background:#ece8e2;color:var(--ink)}button.bad{background:var(--bad)}button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #1d1a17;outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.filtros{display:flex;gap:8px;overflow-x:auto;margin:0 -14px 12px;padding:2px 14px 4px;scrollbar-width:none}.filtros::-webkit-scrollbar{display:none}
+.filtros button{flex:none;min-height:44px;background:#fff;color:var(--ink);border:1px solid var(--line);font-weight:600;padding:8px 14px}.filtros button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.peca{display:flex;gap:12px;width:100%;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px;font-weight:400}
+.mini{flex:none;width:76px;height:95px;border-radius:9px;background:#ece8e2;object-fit:cover}
+.peca b{display:block;line-height:1.3;overflow-wrap:anywhere}.meta{color:var(--mut);font-size:14px}
+.chip{display:inline-block;font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;background:#ece8e2;color:var(--ink);margin-top:6px}
+.chip.ok{background:var(--okbg);color:var(--ok)}.chip.bad{background:var(--badbg);color:var(--bad)}.chip.warn{background:var(--warnbg);color:var(--warn)}
+.imgs{display:flex;gap:10px;overflow-x:auto;margin:0 -14px 12px;padding:0 14px}.imgs img{height:340px;width:auto;max-width:none;border-radius:12px;background:#ece8e2}
+h2{font-size:17px;margin:20px 0 8px}h3{font-size:15px;margin:0 0 4px}
+.txt{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+dl{margin:0}dt{font-size:14px;color:var(--mut);margin-top:10px}dt:first-child{margin-top:0}dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+ol.hist{list-style:none;margin:0;padding:0 0 0 18px;border-left:2px solid var(--line)}ol.hist li{position:relative;padding:0 0 18px}ol.hist li::before{content:"";position:absolute;left:-24px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--mut)}
+ol.hist li.dono::before{background:var(--acc)}ol.hist .fala{background:#fff3ec;border-radius:10px;padding:10px 12px;margin:6px 0 0}
+label{display:block;font-weight:650;font-size:15px;margin:12px 0 5px}
+input,select,textarea{width:100%;font:inherit;min-height:46px;padding:10px 12px;border:1px solid #bdb6ac;border-radius:10px;background:#fff;color:var(--ink)}textarea{min-height:120px;resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.row button{flex:1}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}nav div{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr)}
+nav button{background:none;color:var(--mut);border-radius:0;min-height:62px;font-size:15px;border-top:3px solid transparent}nav button[aria-current=page]{color:var(--acc);border-top-color:var(--acc)}
+.bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9}.sheet{position:fixed;left:0;right:0;bottom:0;z-index:10;max-width:480px;margin:0 auto;background:#fff;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.sheet h2{margin:0 0 6px}.err{color:var(--bad)}.hint{color:var(--mut);font-size:15px}a{color:var(--acc)}
+.doc{font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:inherit}mark{background:#ffe08a}
+[hidden]{display:none!important}
+@media(min-width:900px){body{padding-top:24px}.app{box-shadow:0 10px 40px rgba(0,0,0,.12);border-radius:22px;padding-bottom:20px;min-height:88vh}header{border-radius:22px 22px 0 0}}
+</style>
+<link rel="stylesheet" href="/_mobile.css?v=1"><script src="/_mobile.js?v=1" defer></script>
+</head>
+<body>
+<div class="app">
+  <header><button id="voltar" type="button" hidden aria-label="Voltar">←</button><h1 id="titulo">Criação</h1><button id="novo" type="button" hidden>Escrever</button></header>
+  <form id="login" class="card" hidden>
+    <p>Entre com a sua conta de dono ou administrador.</p>
+    <label for="identity">WhatsApp ou e-mail</label><input id="identity" autocomplete="username" required>
+    <label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" required>
+    <p id="loginErr" class="err" role="alert"></p><button type="submit" style="width:100%">Entrar</button>
+  </form>
+  <main id="main" aria-live="polite"><p class="hint">Abrindo…</p></main>
+</div>
+<nav id="nav" hidden><div><button type="button" data-v="pecas">Peças</button><button type="button" data-v="posts">Publicado</button><button type="button" data-v="regras">Regras</button></div></nav>
+<div id="bg" class="bg" hidden></div><div id="sheet" class="sheet" role="dialog" aria-modal="true" hidden></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let token = localStorage.getItem('tc_admin_token') || '';
+const BASE = '/admin/criacao';
+async function api(path, body, method) {
+  const r = await fetch('/api' + path, { method: method || (body === undefined ? 'GET' : 'POST'), cache: 'no-store', headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error || 'Erro ' + r.status); e.status = r.status; throw e; }
+  return d;
+}
+const dia = (t) => new Date(t).toLocaleDateString('pt-BR', { timeZone: 'America/Fortaleza', day: '2-digit', month: '2-digit', year: 'numeric' });
+const hora = (t) => new Date(t).toLocaleTimeString('pt-BR', { timeZone: 'America/Fortaleza', hour: '2-digit', minute: '2-digit' });
+const ROT = { contexto: ['Esperando ideia', 'warn'], ideia: ['Em criação', ''], texto: ['Texto conferido', ''], entregue: ['Esperando você', 'warn'], aprovada: ['Aprovada', 'ok'], reprovada: ['Reprovada', 'bad'], publicada: ['Publicada', 'ok'] };
+const chip = (s) => `<span class="chip ${ROT[s] ? ROT[s][1] : ''}">${esc(ROT[s] ? ROT[s][0] : s)}</span>`;
+
+// As imagens são privadas: vêm com o login, não por link aberto.
+const FOTOS = new Map();
+async function foto(img) {
+  const id = img.dataset.img + (img.classList.contains('mini') ? '?mini=1' : '');
+  try {
+    if (!FOTOS.has(id)) {
+      const r = await fetch('/api' + BASE + '/imagens/' + id, { headers: { Authorization: 'Bearer ' + token } });
+      if (!r.ok) throw new Error();
+      FOTOS.set(id, URL.createObjectURL(await r.blob()));
+    }
+    img.src = FOTOS.get(id);
+  } catch (_) { img.alt = 'Imagem não abriu'; }
+}
+const ligarFotos = () => document.querySelectorAll('img[data-img]').forEach(foto);
+
+let VISTA = 'pecas', FILTRO = '', MARCAS = [], ATUAL = null, SEQ = 0;
+function tela(html, titulo, opcoes = {}) {
+  $('main').innerHTML = html; $('titulo').textContent = titulo;
+  $('voltar').hidden = !opcoes.voltar; $('novo').hidden = !!opcoes.voltar || VISTA !== 'pecas';
+  $('nav').hidden = false; $('login').hidden = true;
+  document.querySelectorAll('#nav button').forEach((b) => (b.dataset.v === VISTA ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+  ligarFotos();
+}
+function erro(e) {
+  if (e.status === 401 || e.status === 403) return entrar(e.status === 403 ? e.message : '');
+  $('main').innerHTML = `<div class="card"><p class="err">${esc(e.message)}</p><button type="button" id="denovo">Tentar de novo</button></div>`;
+  $('denovo').onclick = rota;
+}
+function entrar(m) { $('main').innerHTML = ''; $('nav').hidden = true; $('novo').hidden = true; $('voltar').hidden = true; $('login').hidden = false; $('loginErr').textContent = m || ''; $('titulo').textContent = 'Criação'; }
+
+const linhaPeca = (p) => `<button type="button" class="peca" data-p="${esc(p.id)}">${p.capa ? `<img class="mini" data-img="${esc(p.capa)}" alt="">` : '<span class="mini"></span>'}
+  <span style="min-width:0"><b>${esc(p.nome)}</b><span class="meta">${esc(p.marca)} · ${dia(p.updatedAt)}</span><br>${chip(p.status)}</span></button>`;
+const ligarPecas = () => document.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { location.hash = b.dataset.p; }; });
+
+async function pecas() {
+  const n = ++SEQ;
+  const d = await api(BASE + '?limite=20' + (FILTRO ? '&status=' + FILTRO : ''));
+  if (n !== SEQ) return;
+  MARCAS = d.marcas;
+  const fs = [['', 'Todas'], ['entregue', 'Esperando você'], ['contexto', 'Esperando ideia'], ['aprovada', 'Aprovadas'], ['publicada', 'Publicadas'], ['reprovada', 'Reprovadas']];
+  const total = Object.values(d.total).reduce((a, b) => a + b, 0);
+  tela(`<div class="filtros">${fs.map(([k, t]) => `<button type="button" data-f="${k}" aria-pressed="${k === FILTRO}">${t} ${k ? d.total[k] || 0 : total}</button>`).join('')}</div>
+    <div id="lista">${d.pecas.map(linhaPeca).join('') || `<div class="card"><p>${FILTRO ? 'Nenhuma peça nessa situação.' : 'Nenhuma peça ainda. Toque em Escrever e mande o que você está pensando.'}</p></div>`}</div>
+    <button type="button" class="sec" id="mais" style="width:100%" ${d.mais ? '' : 'hidden'}>Ver mais</button>`, 'Criação');
+  document.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { FILTRO = b.dataset.f; pecas().catch(erro); }; });
+  ligarPecas();
+  let prox = d.proximo;
+  $('mais').onclick = async () => {
+    $('mais').disabled = true;
+    try {
+      const x = await api(BASE + '?limite=20&antes=' + encodeURIComponent(prox) + (FILTRO ? '&status=' + FILTRO : ''));
+      $('lista').insertAdjacentHTML('beforeend', x.pecas.map(linhaPeca).join('')); ligarPecas(); ligarFotos();
+      prox = x.proximo;
+      $('mais').hidden = !x.mais;
+    } catch (e) { alert(e.message); } finally { $('mais').disabled = false; }
+  };
+}
+
+const IDEIA = [['cena', 'A cena'], ['acredita', 'O que você acredita'], ['muda', 'O que muda para o cliente'], ['sente', 'O que o cliente sente'], ['ninguemDiz', 'O que ninguém diz'], ['verdade', 'Verdade nossa'], ['linguagem', 'Linguagem emprestada'], ['virada', 'Virada'], ['fontes', 'De onde veio']];
+const post = (d) => {
+  const onde = '@' + esc(d.conta) + (d.formato ? ' · ' + esc(d.formato) : '');
+  return (/^https:\/\//.test(d.link || '') ? `<a href="${esc(d.link)}" target="_blank" rel="noopener">${onde}</a>` : onde) + (d.colaboradoras && d.colaboradoras.length ? `<br><span class="meta">com ${d.colaboradoras.map((c) => '@' + esc(c)).join(', ')}</span>` : '') + (d.apagadoEm ? `<br><span class="chip bad">Apagado do Instagram em ${dia(d.apagadoEm)}</span>` : '');
+};
+function passo(r) {
+  const d = r.dados || {};
+  const dono = ['contexto', 'decisao', 'comentario'].includes(r.tipo);
+  const nome = { contexto: 'Você escreveu', ideia: 'Ideia', texto: 'Texto da peça', imagem: 'Imagem guardada', entrega: 'Entregue para você', decisao: d.decisao === 'aprovada' ? 'Você aprovou' : 'Você reprovou', comentario: 'Você comentou', publicacao: 'Publicada' }[r.tipo] || r.tipo;
+  let corpo = '';
+  if (dono) corpo = `<p class="txt fala">${esc(r.texto)}</p>${d.regra ? `<p class="meta">Ficou como regra: ${esc(d.regra)}</p>` : ''}`;
+  else if (r.tipo === 'texto') {
+    const c = d.conferencia || {};
+    corpo = `<p class="txt">${esc([d.titulo, d.arte].filter(Boolean).join('\n'))}</p>${c.ok ? '<span class="chip ok">Passou no conferidor</span>' : `<span class="chip bad">Tinha fala sua</span><p class="meta">${(c.motivos || []).slice(0, 3).map(esc).join('<br>')}</p>`}${(d.liberadas || []).length ? `<p class="meta">Frase sua, usada por ordem sua: ${d.liberadas.map((l) => '“' + esc(l) + '”').join(', ')}</p>` : ''}`;
+  } else if (r.tipo === 'publicacao') corpo = `<p style="margin:0">${post(d)}</p>`;
+  else if (r.texto) corpo = `<p class="txt">${esc(r.texto)}</p>`;
+  return `<li class="${dono ? 'dono' : ''}"><h3>${nome}</h3><span class="meta">${dia(r.quando)}${r.canal === 'importacao' ? ' · lançado depois' : ' às ' + hora(r.quando)}${r.canal === 'mcp' ? ' · anotado pelo Claude' : ''}</span>${corpo}</li>`;
+}
+async function peca(id) {
+  const n = ++SEQ;
+  const p = await api(BASE + '/' + id);
+  if (n !== SEQ) return;
+  ATUAL = p;
+  const t = p.texto || {}; const i = p.ideia || {};
+  tela(`${p.imagens.length ? `<div class="imgs">${p.imagens.map((x) => `<img data-img="${esc(x.id)}" alt="${esc(p.nome)}, ${esc(x.formato)}">`).join('')}</div>` : ''}
+    <div class="card"><h2 style="margin:0">${esc(p.nome)}</h2><span class="meta">${esc(p.marca)} · desde ${dia(p.createdAt)}</span><br>${chip(p.status)}
+      ${p.historico ? '<p class="hint">Feita antes deste registro existir. Não passou pela sequência.</p>' : ''}
+      ${p.imagens.length || p.status === 'contexto' ? '' : '<p class="hint">A imagem desta peça ainda não foi guardada aqui.</p>'}
+      ${p.status === 'entregue' ? '<p>Aprovar não publica. A peça só sai quando você mandar postar.</p><div class="row"><button type="button" id="ap">Aprovar</button><button type="button" class="bad" id="re">Reprovar</button></div>' : p.status === 'aprovada' ? '<div class="row"><button type="button" class="bad" id="re">Reprovar</button></div>' : ''}
+      <div class="row"><button type="button" class="sec" id="co">Comentar</button><button type="button" class="sec" id="im">Guardar imagem</button></div><input id="arqImg" type="file" accept="image/*" multiple hidden><p id="imMsg" class="hint" role="status"></p></div>
+    ${t.legenda ? `<h2>Legenda</h2><div class="card"><p class="txt">${esc(t.legenda)}</p></div>` : ''}
+    ${IDEIA.some(([k]) => i[k]) ? `<h2>A ideia</h2><div class="card"><dl>${IDEIA.filter(([k]) => i[k]).map(([k, r]) => `<dt>${r}</dt><dd>${esc(i[k])}</dd>`).join('')}</dl></div>` : ''}
+    <h2>Histórico</h2><ol class="hist">${p.registros.filter((r) => r.tipo !== 'imagem').map(passo).join('')}</ol>`, 'Peça', { voltar: true });
+  window.scrollTo(0, 0);
+  if ($('ap')) $('ap').onclick = () => fala('Aprovar a peça', 'O que você achou? Pode ser só “aprovado”.', 'Aprovar', (f) => api(BASE + '/' + id + '/decisao', { decisao: 'aprovada', fala: f }));
+  if ($('re')) $('re').onclick = () => fala('Reprovar a peça', 'O que está errado? Isso fica guardado para não repetir.', 'Reprovar', (f) => api(BASE + '/' + id + '/decisao', { decisao: 'reprovada', fala: f }));
+  $('im').onclick = () => $('arqImg').click();
+  $('arqImg').onchange = async () => {
+    $('im').disabled = true; $('imMsg').textContent = 'Guardando…';
+    try { for (const f of $('arqImg').files) await guardarImagem(id, f); await peca(id); }
+    catch (e) { $('imMsg').textContent = e.message; $('im').disabled = false; $('arqImg').value = ''; }
+  };
+  $('co').onclick = () => fala('Comentar a peça', 'Escreva do seu jeito.', 'Guardar', (f) => api(BASE + '/' + id + '/comentario', { fala: f }));
+}
+
+// Qualquer foto vira JPG de até 1920 px; em pé e estreita é story, o resto é feed.
+async function guardarImagem(id, arq) {
+  const url = URL.createObjectURL(arq);
+  try {
+    const im = new Image(); im.src = url;
+    await im.decode().catch(() => { throw new Error('Não consegui abrir essa imagem.'); });
+    const k = Math.min(1, 1920 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+    const jpg = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.88));
+    const r = await fetch(`/api${BASE}/${id}/imagens?formato=${c.width / c.height < 0.65 ? 'story' : 'feed'}`, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'image/jpeg' }, body: jpg });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'A imagem não foi guardada.');
+  } finally { URL.revokeObjectURL(url); }
+}
+
+// O que foi digitado fica guardado no aparelho até ser enviado: fechar a folha sem querer não apaga nada.
+const RASC = 'tc_criacao_rascunho:';
+let rascunho = null;
+const guardarRascunho = (v) => { try { if (v) localStorage.setItem(RASC + rascunho, v); else localStorage.removeItem(RASC + rascunho); } catch (_) { /* sem espaço: segue sem rascunho */ } };
+let voltarFoco = null;
+function abrir(html, chave) { voltarFoco = document.activeElement; $('sheet').innerHTML = html; rascunho = chave; $('sTxt').value = localStorage.getItem(RASC + chave) || ''; $('sTxt').oninput = () => guardarRascunho($('sTxt').value); $('sheet').hidden = false; $('bg').hidden = false; document.body.style.overflow = 'hidden'; const f = $('sheet').querySelector('textarea'); if (f) f.focus(); }
+function fechar() { $('sheet').hidden = true; $('bg').hidden = true; document.body.style.overflow = ''; if (voltarFoco && voltarFoco.isConnected) voltarFoco.focus(); }
+$('bg').onclick = fechar; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('sheet').hidden) fechar(); });
+function enviar(botao, fn) {
+  $(botao).onclick = async () => {
+    $(botao).disabled = true; $('sErr').textContent = '';
+    try { await fn(); } catch (e) { if ($('sErr')) $('sErr').textContent = e.message; if ($(botao)) $(botao).disabled = false; }
+  };
+}
+function fala(titulo, dica, acao, fn) {
+  abrir(`<h2>${titulo}</h2><label for="sTxt">${dica}</label><textarea id="sTxt" maxlength="4000"></textarea><p id="sErr" class="err" role="alert"></p><div class="row"><button type="button" class="sec" id="sNao">Cancelar</button><button type="button" id="sSim">${acao}</button></div>`, ATUAL.id + ':' + acao);
+  $('sNao').onclick = fechar;
+  enviar('sSim', async () => { const id = ATUAL.id; const f = $('sTxt').value.trim(); if (!f) throw new Error('Escreva alguma coisa antes.'); await fn(f); guardarRascunho(''); fechar(); await peca(id); });
+}
+$('novo').onclick = () => {
+  abrir(`<h2>O que você está pensando?</h2><p class="hint">O que você escrever aqui é contexto: serve para entender, não entra na peça.</p>
+    <label for="sTxt">Escreva do seu jeito</label><textarea id="sTxt" maxlength="20000" style="min-height:180px"></textarea>
+    <label for="sMarca">Para qual marca</label><select id="sMarca">${MARCAS.map((m) => `<option>${esc(m)}</option>`).join('')}</select>
+    <p id="sErr" class="err" role="alert"></p><div class="row"><button type="button" class="sec" id="sNao">Cancelar</button><button type="button" id="sSim">Guardar</button></div>`, 'novo');
+  $('sNao').onclick = fechar;
+  enviar('sSim', async () => { if (!$('sTxt').value.trim()) throw new Error('Escreva alguma coisa antes.'); const p = await api(BASE, { contexto: $('sTxt').value, marca: $('sMarca').value }); guardarRascunho(''); fechar(); location.hash = p.id; });
+};
+
+async function posts() {
+  const n = ++SEQ;
+  const d = await api(BASE + '/publicacoes?limite=40');
+  if (n !== SEQ) return;
+  const linha = (r) => `<div class="card"><span class="meta">${dia(r.quando)}${r.canal === 'importacao' ? '' : ' às ' + hora(r.quando)}</span><p style="margin:4px 0 0">${post(r.dados || {})}</p>${r.peca ? `<div class="row"><button type="button" class="sec" data-p="${esc(r.peca.id)}">${esc(r.peca.nome)}</button></div>` : `<p class="meta">Sem peça registrada${r.texto ? ': ' + esc(r.texto.slice(0, 120)) : ''}</p>`}</div>`;
+  tela(`<div id="lista">${d.publicacoes.map(linha).join('') || '<div class="card"><p>Nenhum post registrado ainda.</p></div>'}</div><button type="button" class="sec" id="mais" style="width:100%" ${d.mais ? '' : 'hidden'}>Ver mais</button>`, 'Publicado');
+  ligarPecas();
+  let prox = d.proximo;
+  $('mais').onclick = async () => {
+    $('mais').disabled = true;
+    try {
+      const x = await api(BASE + '/publicacoes?limite=40&antes=' + encodeURIComponent(prox));
+      $('lista').insertAdjacentHTML('beforeend', x.publicacoes.map(linha).join('')); ligarPecas(); prox = x.proximo; $('mais').hidden = !x.mais;
+    } catch (e) { alert(e.message); } finally { $('mais').disabled = false; }
+  };
+}
+
+async function regras() {
+  const n = ++SEQ;
+  const d = await api(BASE + '/documentos');
+  if (n !== SEQ) return;
+  tela(`${d.documentos.map((x) => `<button type="button" class="peca" data-d="${esc(x.chave)}"><span><b>${esc(x.titulo)}</b><span class="meta">versão ${x.versao} · ${dia(x.createdAt)}</span></span></button>`).join('') || '<div class="card"><p>Nenhum documento guardado ainda.</p></div>'}
+    <div class="card"><label for="arq" style="margin-top:0">Atualizar documento (.md)</label><input id="arq" type="file" accept=".md,text/markdown" multiple><p class="hint">O nome do arquivo é o nome do documento. A versão antiga continua guardada.</p><p id="arqMsg" role="status"></p></div>`, 'Regras');
+  document.querySelectorAll('[data-d]').forEach((b) => { b.onclick = () => { location.hash = 'doc:' + b.dataset.d; }; });
+  $('arq').onchange = async () => {
+    const feito = [];
+    for (const f of $('arq').files) {
+      const chave = f.name.replace(/\.md$/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      try { const r = await api(BASE + '/documentos/' + chave, { conteudo: await f.text() }, 'PUT'); feito.push(`${f.name}: ${r.mudou ? 'versão ' + r.versao + ' guardada' : 'sem mudança'}`); }
+      catch (e) { feito.push(`${f.name}: ${e.message}`); }
+      $('arqMsg').textContent = feito.join(' · ');
+    }
+    $('arq').value = '';
+  };
+}
+async function doc(chave) {
+  const n = ++SEQ;
+  const d = await api(BASE + '/documentos/' + encodeURIComponent(chave));
+  if (n !== SEQ) return;
+  tela(`<label for="q" style="margin-top:0">Procurar neste documento</label><input id="q" type="search"><p class="meta" id="qn">versão ${d.versao} · ${dia(d.createdAt)}</p><div class="card"><div class="doc" id="dc"></div></div>`, d.titulo, { voltar: true });
+  const mostrar = () => {
+    const q = $('q').value.trim().toLowerCase();
+    if (q.length < 2) { $('dc').textContent = d.conteudo; $('qn').textContent = `versão ${d.versao} · ${dia(d.createdAt)}`; return; }
+    const ls = d.conteudo.split('\n').filter((l) => l.toLowerCase().includes(q));
+    $('qn').textContent = ls.length + (ls.length === 1 ? ' linha encontrada' : ' linhas encontradas');
+    $('dc').textContent = ls.slice(0, 200).join('\n\n');
+  };
+  $('q').oninput = mostrar; mostrar(); window.scrollTo(0, 0);
+}
+
+async function rota() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  try {
+    if (/^[a-f0-9]{24}$/.test(h)) { if (VISTA === 'regras') VISTA = 'pecas'; await peca(h); }
+    else if (h.startsWith('doc:')) { VISTA = 'regras'; await doc(h.slice(4)); }
+    else { if (['pecas', 'posts', 'regras'].includes(h)) VISTA = h; await ({ pecas, posts, regras })[VISTA](); }
+  } catch (e) { erro(e); }
+}
+document.querySelectorAll('#nav button').forEach((b) => { b.onclick = () => { VISTA = b.dataset.v; if (location.hash === '#' + VISTA) rota(); else location.hash = VISTA; }; });
+$('voltar').onclick = () => { location.hash = VISTA; };
+window.addEventListener('hashchange', () => { if (!$('sheet').hidden) fechar(); rota(); });
+$('login').onsubmit = async (ev) => {
+  ev.preventDefault(); const id = $('identity').value.trim(); $('loginErr').textContent = '';
+  try { token = ''; const d = await api('/auth/login', { password: $('password').value, ...(id.includes('@') ? { email: id } : { phone: id.replace(/\D/g, '') }) }); token = d.token; localStorage.setItem('tc_admin_token', token); await rota(); }
+  catch (e) { $('loginErr').textContent = e.message; } finally { $('password').value = ''; }
+};
+if (token) rota(); else entrar('');
+</script>
+</body>
+</html>

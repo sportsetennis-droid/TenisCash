@@ -38,6 +38,7 @@ const { isAdminRole } = require('../../../services/designAccess');
 const { assessProductForNuvemshop, nuvemshopStoreStocksQuery } = require('../../../services/nuvemshopEligibility');
 const { soLeitura } = require('../ferramentas');
 const { mascararPII } = require('../seguranca');
+const criacao = require('../../../services/criacao');
 
 const VERSAO = '1.0.0';
 const MAX_SESSOES = Number(process.env.MCP_MAX_SESSOES || 50);
@@ -455,6 +456,112 @@ function registrarFerramentas(server, ctx) {
     };
   });
 
+  // ---------------- CRIAÇÃO (registro das peças de comunicação, tela /criacao.html) ----------------
+  const quemCria = { id: usuario.id, canal: 'mcp' };
+  const regCriacao = (nome, def, fn) => reg(nome, def, async (args) => {
+    // Papel lido na hora: a sessão pode ter sido aberta antes de a pessoa deixar de ser administradora.
+    const agora = await db.user.findUnique({ where: { id: usuario.id }, select: { role: true } });
+    if (!agora || !['admin', 'superadmin'].includes(agora.role)) throw erro('Acesso só para o dono.', 'Entre com a conta do dono ou de administrador.');
+    try { return await fn(args); } catch (e) {
+      if (e.status && e.status < 500) throw erro(e.message, 'Corrija e chame de novo. Nada foi gravado.');
+      throw e;
+    }
+  });
+
+  regCriacao('criacao_listar', {
+    title: 'Peças de comunicação',
+    description: 'Lista as peças de comunicação registradas (mais recentes primeiro) e a situação: contexto, ideia, texto, entregue, aprovada, reprovada, publicada. Use antes de criar, para não repetir ideia, e para achar o pecaId.',
+    inputSchema: {
+      status: z.enum(criacao.STATUS).optional(), marca: z.enum(criacao.MARCAS).optional(),
+      busca: z.string().max(80).optional().describe('Trecho do nome ou do contexto'), limite: z.number().int().min(1).max(50).optional(),
+    },
+    annotations: Object.assign({ title: 'Peças de comunicação' }, LEITURA),
+  }, (a) => criacao.listar(ler, a));
+
+  regCriacao('criacao_ver', {
+    title: 'Histórico de uma peça',
+    description: 'Uma peça. Sem "parte": situação, ideia, texto, último resultado do conferidor, o que o dono disse e os posts. parte="contexto" traz as mensagens do dono, literais; parte="historico" traz cada etapa. Texto longo vem em partes: continue com inicio=proximoInicio.',
+    inputSchema: { pecaId: z.string().length(24), parte: z.enum(['resumo', 'contexto', 'historico']).optional(), inicio: z.number().int().min(0).optional() },
+    annotations: Object.assign({ title: 'Histórico da peça' }, LEITURA),
+  }, async ({ pecaId, parte = 'resumo', inicio = 0 }) => {
+    const p = await criacao.ver(ler, pecaId);
+    const cab = { pecaId: p.id, nome: p.nome, marca: p.marca, status: p.status, conferido: p.conferido, historico: p.historico };
+    if (parte === 'contexto') {
+      const texto = p.contexto.slice(inicio, inicio + 9000); const fim = inicio + texto.length;
+      return { ...cab, contexto: texto, proximoInicio: fim < p.contexto.length ? fim : null };
+    }
+    if (parte === 'historico') {
+      const etapas = []; let n = inicio; let tam = 0;
+      for (; n < p.registros.length; n += 1) {
+        const r = p.registros[n]; const e = { tipo: r.tipo, quando: r.quando, canal: r.canal, autor: r.autor, texto: trunc(r.texto, 1500), dados: r.dados };
+        const t = JSON.stringify(e).length;
+        if (etapas.length && tam + t > 11000) break;
+        etapas.push(e); tam += t;
+      }
+      return { ...cab, etapas, proximoInicio: n < p.registros.length ? n : null };
+    }
+    const de = (...tipos) => p.registros.filter((r) => tipos.includes(r.tipo));
+    const conf = de('texto').at(-1); const posts = de('publicacao');
+    return {
+      ...cab, disse: de('decisao', 'comentario').slice(-6).map((r) => ({ quando: r.quando, decisao: r.dados && r.dados.decisao, fala: trunc(r.texto, 400), regra: trunc(r.dados && r.dados.regra, 300) })),
+      texto: p.texto && { ...p.texto, legenda: trunc(p.texto.legenda, 1200) }, conferencia: conf && conf.dados.conferencia,
+      ideia: p.ideia && Object.fromEntries(Object.entries(p.ideia).map(([k, v]) => [k, trunc(v, 350)])),
+      imagens: p.imagens.length, posts: posts.length, ultimosPosts: posts.slice(-8).map((r) => ({ conta: r.dados.conta, formato: r.dados.formato, link: r.dados.link, mediaId: r.dados.mediaId })),
+      contexto: trunc(p.contexto, 1500), contextoLetras: p.contexto.length,
+    };
+  });
+
+  regCriacao('criacao_documento', {
+    title: 'Skill e regras de criação',
+    description: 'Lê a skill criar-do-contexto e os documentos de regra (reprovados, padrão de criatividade, fundação, registro de publicações), na última versão. Sem "documento", lista os nomes. Com "busca", devolve só as linhas com aquele trecho. Documento longo vem em partes: continue com inicio=proximoInicio.',
+    inputSchema: { documento: z.string().max(61).optional(), busca: z.string().min(2).max(80).optional(), inicio: z.number().int().min(0).optional() },
+    annotations: Object.assign({ title: 'Regras de criação' }, LEITURA),
+  }, async ({ documento, busca, inicio = 0 }) => {
+    if (!documento) return { documentos: (await criacao.documentos(ler)).documentos.map((d) => ({ documento: d.chave, titulo: d.titulo, versao: d.versao, em: d.createdAt })) };
+    const d = await criacao.documento(ler, documento);
+    const cab = { documento: d.chave, titulo: d.titulo, versao: d.versao, em: d.createdAt };
+    if (busca) {
+      const alvo = busca.toLowerCase();
+      const achados = d.conteudo.split('\n').map((texto, i) => ({ linha: i + 1, texto })).filter((l) => l.texto.toLowerCase().includes(alvo));
+      return { ...cab, total: achados.length, linhas: achados.slice(0, 20).map((l) => ({ linha: l.linha, texto: trunc(l.texto, 600) })) };
+    }
+    const parte = d.conteudo.slice(inicio, inicio + 9000);
+    const fim = inicio + parte.length;
+    return { ...cab, texto: parte, proximoInicio: fim < d.conteudo.length ? fim : null };
+  });
+
+  regCriacao('criacao_registrar', {
+    title: 'Registrar etapa de uma peça',
+    description: 'Grava uma etapa no histórico da peça (só acrescenta; nada é apagado e nada é publicado). Ordem: nova → ideia → texto → entrega → decisao → publicacao. O texto passa pelo conferidor: se tiver fala do dono, volta reprovado com os motivos e a peça não pode ser entregue. "decisao" só com o que o dono disse de verdade, nas palavras dele; nunca deduza aprovação.',
+    inputSchema: {
+      etapa: z.enum(['nova', 'contexto', 'ideia', 'texto', 'entrega', 'decisao', 'comentario', 'publicacao']),
+      pecaId: z.string().length(24).optional().describe('Obrigatório em todas as etapas, menos "nova"'),
+      marca: z.enum(criacao.MARCAS).optional().describe('nova'), nome: z.string().max(160).optional().describe('nova: nome curto da peça'),
+      pasta: z.string().max(120).optional().describe('nova: pasta em docs/marketing'),
+      contexto: z.string().max(20000).optional().describe('nova/contexto: mensagens do dono, literais'),
+      ideia: z.object(Object.assign(Object.fromEntries(Object.entries(criacao.CAMPOS_IDEIA).map(([k, d]) => [k, z.string().max(2000).describe(d)])), { fontes: z.string().max(2000).optional().describe('de onde vem cada afirmação') })).optional(),
+      texto: z.object({ titulo: z.string().max(300).optional(), arte: z.string().max(2000).optional(), legenda: z.string().max(2200).optional(), liberadas: z.array(z.string().max(300)).max(10).optional().describe('só frase que o dono escreveu e mandou usar') }).optional(),
+      decisao: z.enum(['aprovada', 'reprovada']).optional(),
+      fala: z.string().max(4000).optional().describe('decisao/comentario: o que o dono disse, literal'),
+      confirmar: z.boolean().optional().describe('decisao="aprovada": true SOMENTE se o dono aprovou esta peça com as palavras que estão em "fala"'),
+      regra: z.string().max(2000).optional().describe('decisao/comentario: o que fazer no lugar, ou o que aprendi'),
+      publicacao: z.object({ conta: z.string().max(60), formato: z.string().max(20).optional(), link: z.string().max(300).optional(), mediaId: z.string().max(40).optional(), legenda: z.string().max(2200).optional(), colaboradoras: z.array(z.string().max(60)).max(10).optional() }).optional(),
+    },
+    annotations: { title: 'Registrar etapa', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (a) => {
+    if (a.etapa !== 'nova' && !a.pecaId) throw erro('Faltou o pecaId.', 'Ache a peça com criacao_listar ou comece com etapa="nova".');
+    if (a.etapa === 'decisao' && a.decisao === 'aprovada' && a.confirmar !== true) throw erro('Aprovação libera a publicação e precisa de confirmar=true.', 'Só confirme se o dono aprovou esta peça; mande em "fala" o que ele disse, literal.');
+    if (a.etapa === 'publicacao') return criacao.publicar(db, a.pecaId, a.publicacao || {}, quemCria);
+    const fazer = {
+      nova: () => criacao.criar(db, a, quemCria), contexto: () => criacao.contexto(db, a.pecaId, a, quemCria),
+      ideia: () => criacao.ideia(db, a.pecaId, a.ideia || {}, quemCria), texto: () => criacao.texto(db, a.pecaId, a.texto || {}, quemCria),
+      entrega: () => criacao.entregar(db, a.pecaId, {}, quemCria), decisao: () => criacao.decidir(db, a.pecaId, a, quemCria), comentario: () => criacao.comentar(db, a.pecaId, a, quemCria),
+    };
+    const p = await fazer[a.etapa]();
+    const ultimo = p.registros[p.registros.length - 1];
+    return { pecaId: p.id, nome: p.nome, status: p.status, conferido: p.conferido, conferencia: a.etapa === 'texto' ? ultimo.dados.conferencia : undefined, aviso: ['entrega', 'decisao'].includes(a.etapa) && !p.imagens.length ? 'A peça está sem imagem no registro. Suba a arte pela tela.' : undefined, tela: '/criacao.html#' + p.id };
+  });
+
   // ---------------- PROPOR (não executa) ----------------
   reg('perguntar_a_rede', {
     title: 'Perguntar à rede',
@@ -559,7 +666,7 @@ function registrarFerramentas(server, ctx) {
 function criarServidor(ctx) {
   const server = new McpServer(
     { name: 'teniscash', title: 'TenisCash — Sports & Tennis', version: VERSAO },
-    { instructions: 'Servidor do TenisCash (varejo Sports & Tennis + Club). Ferramentas por tarefa: estoque, vendas, NF-e, Nuvemshop, rede de agentes, medalhas. Regras: nunca inventar dado (tamanho, cor, preço); comprado (NF-e) e localizado (bipe) são medidas diferentes; transferência não é compra; nada muda preço, envia mensagem ou publica; decidir_proposta só com o "sim" explícito do dono.' },
+    { instructions: 'Servidor do TenisCash (varejo Sports & Tennis + Club). Ferramentas por tarefa: estoque, vendas, NF-e, Nuvemshop, rede de agentes, medalhas, criação (registro das peças de comunicação). Toda peça de comunicação começa em criacao_documento (skill criar-do-contexto) e tem cada etapa gravada com criacao_registrar. Regras: nunca inventar dado (tamanho, cor, preço); comprado (NF-e) e localizado (bipe) são medidas diferentes; transferência não é compra; nada muda preço, envia mensagem ou publica; decidir_proposta só com o "sim" explícito do dono.' },
   );
   registrarFerramentas(server, ctx);
   return server;

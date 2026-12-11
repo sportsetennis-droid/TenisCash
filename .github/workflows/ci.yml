@@ -45,6 +45,8 @@ jobs:
         run: MEDAL_TEST_DATABASE_URL="$DATABASE_URL" npm run test:medals
       - name: Pedido de compra pelo catálogo — acesso, custo da nota, total e versão (Postgres)
         run: npm run test:pedido-compra
+      - name: Criação — contexto do dono, conferidor, aprovação, post registrado e MCP (Postgres)
+        run: npm run test:criacao
       - name: Contracheque — ponta a ponta com Postgres (acesso, isolamento, fechar/reabrir, PDF, auditoria)
         run: npm run test:payroll-http
   rede-neural:

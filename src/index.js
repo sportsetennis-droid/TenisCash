@@ -535,6 +535,7 @@ app.use('/api/ai', aiRoutes);
 app.use('/api/admin/catalog', adminCatalogRoutes);
 app.use('/api/admin/whatsapp', adminWhatsappRoutes);
 app.use('/api/admin/comms', require('./routes/adminComms')); // central de comunicação (3 empresas)
+app.use('/api/admin/criacao', require('./routes/criacao')); // registro das peças: contexto do dono → ideia → texto → decisão → post
 app.use('/api/admin/schedule', adminScheduleRoutes);
 app.use('/api/admin/pvm', pvmRoutes);
 app.use('/api/admin/leads', leadsRoutes);
