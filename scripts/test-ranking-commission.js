@@ -71,3 +71,16 @@ console.log('PASS: 1%, 2%, 4%, exact thresholds, no double counting, monthly goa
   assert.equal(calc([{ ...sockSale, status: 'canceled' }, sale(100, 0)]).socksQuantity, 0);
   assert.equal(calc([sockSale], { start: new Date('2026-09-12T03:00:00Z') }).socksQuantity, 0); }
 console.log('PASS campanha de meias');
+
+// Contagem das roupas Sports & Tennis: mesma leitura das meias (peças e valor com desconto rateado).
+{ const s = { sellerId: 'seller', storeId: 'a', createdAt: '2026-09-11T15:00:00Z', totalAmount: 90, items: [
+  { productName: 'Camiseta S&T', quantity: 2, totalPrice: 40, brand: 'Sports & Tennis', category: 'Roupas' },
+  { productName: 'Short S&T', quantity: 1, totalPrice: 20, brand: 'Sports & Tennis', category: 'Vestuário' },
+  { productName: 'Camiseta Nike', quantity: 1, totalPrice: 40, brand: 'Nike', category: 'Roupas' }] };
+  const r = calc([s]);
+  assert.equal(r.clothingQuantity, 3);
+  assert.equal(r.clothingSalesAmount, 54);
+  const outra = { ...s, id: 'n', items: [{ productName: 'Tênis', quantity: 1, totalPrice: 90, brand: 'Nike', category: 'Tênis' }] };
+  assert.equal(calc([{ ...s, status: 'canceled' }, outra]).clothingQuantity, 0);
+  assert.equal(calc([s], { start: new Date('2026-09-12T03:00:00Z') }).clothingQuantity, 0); }
+console.log('PASS contagem de roupas Sports & Tennis');

@@ -1769,7 +1769,7 @@ router.get('/rankings', sellerOnly, async (req, res) => {
         ? selectedStore || stores[0] || (s.sellerId === owner?.id ? u?.store : null)
         : (s.sellerId === owner?.id && selectedStore) || u?.store;
       const commission = commissionBySeller.get(s.sellerId) || { baseAmount: 0, at50kAmount: 0,
-        clothingSalesAmount: 0, clothingBaseAmount: 0, at20kClothingAmount: 0, totalAt1Percent: 0,
+        clothingSalesAmount: 0, clothingQuantity: 0, clothingBaseAmount: 0, at20kClothingAmount: 0, totalAt1Percent: 0,
         totalAt2And4Percent: 0, earnedAmount: 0, clothingItems: [], months: [],
         socksQuantity: 0, socksAmount: 0, socksItems: [] };
       return {
