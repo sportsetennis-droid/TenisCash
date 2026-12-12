@@ -72,7 +72,7 @@ function calculateRankingCommissions(sales, { start, end, storeId = null }) {
         const nextAllocated = grossClothing ? Math.round(clothing * cumulative / grossClothing) : 0;
         clothingItems.get(sale.sellerId).push({ saleId: sale.id, itemId: item.id,
           date: sale.createdAt, productName: item.productName || item.product?.name || 'Vestuário Sports & Tennis',
-          quantity: item.quantity || 1, amount: (nextAllocated - allocated) / 100 });
+          quantity: Math.max(0, Number(item.quantity) || 0) || 1, amount: (nextAllocated - allocated) / 100 });
         allocated = nextAllocated;
       }
       const sockItems = (sale.items || []).filter(isSock);
@@ -113,7 +113,8 @@ function calculateRankingCommissions(sales, { start, end, storeId = null }) {
         remainingClothing: Math.max(0, 2000000 - row.clothing) / 100 });
     }
     result.set(sellerId, { baseAmount: money(total / 100 * 0.01), at50kAmount: money(total / 100 * 0.02),
-      clothingSalesAmount: clothing / 100, clothingBaseAmount: money(clothing / 100 * 0.01), at20kClothingAmount: money(clothing / 100 * 0.04),
+      clothingSalesAmount: clothing / 100,
+      clothingQuantity: (clothingItems.get(sellerId) || []).reduce((sum, item) => sum + item.quantity, 0), clothingBaseAmount: money(clothing / 100 * 0.01), at20kClothingAmount: money(clothing / 100 * 0.04),
       totalAt1Percent: money(total / 100 * 0.01),
       totalAt2And4Percent: Math.round((total - clothing) * 0.02 + clothing * 0.04) / 100,
       earnedAmount: earned / 100, clothingItems: (clothingItems.get(sellerId) || []).sort((a, b) => new Date(b.date) - new Date(a.date)),
