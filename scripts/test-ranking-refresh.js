@@ -199,7 +199,7 @@ function assertRows(f, label, count = 8) {
   assert.match(tbody, /Conferir 2 peça/);
   assert.match(tbody, /Camiseta S&amp;T teste/);
   assert.match(markup, /Comissão geral<br>1%/);
-  assert.match(markup, /Batendo 50k/);
+  assert.match(markup, /Batendo 20k/);
   assert.match(markup, /Batendo 20k · 4%/);
   assert.match(markup, /Valor total<br>2% \+ 4%/);
 }

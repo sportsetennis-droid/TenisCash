@@ -111,7 +111,7 @@ function calculateRankingCommissions(sales, { start, end, storeId = null, recomp
     let total = 0, clothing = 0, earned = 0;
     const targets = [];
     for (const row of months.values()) {
-      const generalReached = row.total >= 5000000;
+      const generalReached = row.total >= 2000000;
       const clothingReached = row.clothing >= 2000000;
       const rate = generalReached ? 0.02 : 0.01;
       total += row.selected;
@@ -123,7 +123,7 @@ function calculateRankingCommissions(sales, { start, end, storeId = null, recomp
         + row.recompraClothing * Math.max(0, recompraRate - (clothingReached ? 0.04 : rate)));
       targets.push({ month: row.month, salesAmount: row.total / 100, clothingAmount: row.clothing / 100,
         generalReached, clothingReached, generalRate: generalReached ? 2 : 1,
-        remainingGeneral: Math.max(0, 5000000 - row.total) / 100,
+        remainingGeneral: Math.max(0, 2000000 - row.total) / 100,
         remainingClothing: Math.max(0, 2000000 - row.clothing) / 100 });
     }
     const rec = recompra.get(sellerId) || { count: 0, cents: 0, clothingCents: 0 };

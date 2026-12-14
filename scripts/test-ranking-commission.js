@@ -21,11 +21,14 @@ assert.equal(calc([sale(10000, 0)]).totalAt2And4Percent, 200);
 assert.equal(calc([sale(10000, 10000)]).totalAt2And4Percent, 400);
 assert.equal(row.months[0].generalReached, true);
 assert.equal(row.months[0].clothingReached, true);
-assert.equal(calc([sale(49999, 19999)]).earnedAmount, 499.99);
+assert.equal(calc([sale(19999, 5000)]).earnedAmount, 199.99);
+assert.equal(calc([sale(20000, 5000)]).earnedAmount, 400);
+assert.equal(calc([sale(49999, 19999)]).earnedAmount, 999.98);
 assert.equal(calc([sale(50000, 19999)]).earnedAmount, 1000);
-assert.equal(calc([sale(30000, 20000)]).earnedAmount, 900);
+assert.equal(calc([sale(30000, 20000)]).earnedAmount, 1000);
 assert.equal(calc([sale(0, 0)]).earnedAmount, 0);
-assert.equal(calc([sale(30000, 10000), sale(30000, 10000, {status:'canceled'})]).earnedAmount, 300);
+assert.equal(calc([sale(30000, 10000), sale(30000, 10000, {status:'canceled'})]).earnedAmount, 600);
+assert.equal(calc([sale(15000, 10000), sale(15000, 10000, {status:'canceled'})]).earnedAmount, 150);
 assert.equal(calc([sale(50000, 20000), sale(90000, 50000, {sellerId:'other'})]).earnedAmount, 1400);
 
 // A meta é mensal e acompanha o vendedor entre lojas; o recorte diário só muda a base exibida.
@@ -35,9 +38,9 @@ assert.equal(row.earnedAmount, 300);
 assert.equal(row.baseAmount, 100);
 assert.equal(row.months[0].salesAmount, 50000);
 // Dois meses abaixo da meta não atingem a faixa somando seus valores.
-row = calc([sale(30000, 10000), sale(30000, 10000, {createdAt:'2026-08-15T15:00:00Z'})],
+row = calc([sale(15000, 5000), sale(15000, 5000, {createdAt:'2026-08-15T15:00:00Z'})],
   {start:new Date('2026-08-01T03:00:00Z')});
-assert.equal(row.earnedAmount, 600);
+assert.equal(row.earnedAmount, 300);
 assert.equal(row.months.every(m => !m.generalReached && !m.clothingReached), true);
 const discounted = sale(1000, 400); discounted.totalAmount = 800;
 assert.equal(clothingCents(discounted), 32000);
