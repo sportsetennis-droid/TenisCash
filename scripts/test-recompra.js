@@ -45,7 +45,7 @@ console.log('PASS ciclo de recompra');
   assert.equal(r.totalAt2And4Percent, 35);   // 1000 × 2% + 500 × 3%
   assert.equal(r.earnedAmount, 25);
   const big = calc([sale('x', 30000, 25000), sale('y', 1000, 400)], new Set(['y']));
-  assert.equal(big.earnedAmount, 1084);      // roupa 25.400 × 4% + geral 5.000 × 1% + recompra geral 600 × 3%
+  assert.equal(big.earnedAmount, 1134);      // roupa 25.400 × 4% + geral 5.000 × 2% (passou de 20 mil) + recompra geral 600 × 3%
   assert.equal(big.totalAt2And4Percent, 1134); // 25.400 × 4% + 5.000 × 2% + 600 × 3%
 }
 console.log('PASS recompra no ranking');
