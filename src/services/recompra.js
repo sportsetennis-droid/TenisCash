@@ -19,9 +19,9 @@ function config() {
     days: days > 0 ? Math.round(days) : 60,
     // Dia em que a regra passou a valer: só venda desse dia em diante paga recompra.
     startDay: /^\d{4}-\d{2}-\d{2}$/.test(process.env.RECOMPRA_INICIO || '') ? process.env.RECOMPRA_INICIO : '2026-12-14',
-    // Compra anterior ao início também abre prazo (a última antes do início), para o
-    // vendedor já ter a lista de quem procurar. RECOMPRA_CONTA_ANTES=0 desliga.
-    countBefore: process.env.RECOMPRA_CONTA_ANTES !== '0',
+    // Dono 14/12/2026: "As vendas para trás não valem." Só compra do dia de início em diante abre
+    // prazo. RECOMPRA_CONTA_ANTES=1 faria a última compra anterior também abrir (não usar sem ordem).
+    countBefore: process.env.RECOMPRA_CONTA_ANTES === '1',
   };
 }
 
