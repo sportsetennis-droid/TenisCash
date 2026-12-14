@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#E5571E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Escala 5x2">
+<link rel="manifest" href="/manifest.json">
+<title>Agenda Escala 5x2 · TenisCash</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--brand:#E5571E;--brand-soft:#fff1e8;--ink:#1d1d1f;--muted:#6e6e73;--line:#e8e8ed;--bg:#fff;--fill:#f6f6f8;--ok:#0a843d;--bad:#b42318;--blue:#1565C0;
+  --safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:'Barlow',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.4;padding-top:var(--safe-t)}
+button{font:inherit;color:inherit}
+#app{max-width:480px;margin:0 auto;padding:16px 16px calc(32px + var(--safe-b))}
+h1{font-size:22px;font-weight:800}
+.sub{color:var(--muted);font-size:14px;margin-top:2px}
+.card{background:var(--fill);border-radius:16px;padding:14px;margin-top:14px}
+.card h2{font-size:16px;font-weight:800}
+.regras summary{font-weight:800;font-size:15px;min-height:44px;display:flex;align-items:center;cursor:pointer;list-style:none}
+.regras summary::after{content:'ver';margin-left:auto;color:var(--brand);font-size:13px;font-weight:700}
+.regras[open] summary::after{content:'fechar'}
+.regras ol{margin:4px 0 4px 20px;font-size:14px}
+.regras li{margin-top:6px}
+.turnos{display:flex;gap:8px;margin-top:10px}
+.turnos div{flex:1;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;color:var(--muted)}
+.turnos b{display:block;font-size:15px;color:var(--ink)}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.chip{font-size:11px;font-weight:800;border-radius:999px;padding:3px 9px;white-space:nowrap;text-transform:uppercase;letter-spacing:.04em}
+.chip.aberta{background:#fff;border:1px solid var(--line);color:var(--muted)}
+.chip.pedido{background:#fff4d6;color:#8a5a00}
+.chip.confirmado{background:#dff5e7;color:var(--ok)}
+.meta{font-size:13px;color:var(--muted);margin-top:2px}
+.dias{display:grid;gap:6px;margin-top:10px}
+.dia{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;border:1px solid var(--line);background:#fff;border-radius:12px;padding:6px 12px;text-align:left}
+.dia .d{width:62px;font-weight:800;font-size:15px}
+.dia .d small{display:block;font-size:11px;font-weight:600;color:var(--muted)}
+.dia .t{flex:1;font-size:14px;color:var(--muted)}
+.dia .t b{color:inherit;font-weight:800}
+.dia .t small{display:block;font-size:11px}
+.dia.t1{background:var(--brand);border-color:var(--brand);color:#fff}
+.dia.t2{background:var(--blue);border-color:var(--blue);color:#fff}
+.dia.tD{background:var(--ink);border-color:var(--ink);color:#fff}
+.dia.t1 .t,.dia.t2 .t,.dia.tD .t,.dia.t1 small,.dia.t2 small,.dia.tD small{color:#fff}
+.dia:disabled{opacity:.55}
+.dia.fechado{border-style:dashed;background:transparent}
+.conta{font-size:13px;font-weight:700;margin-top:10px}
+.conta.ok{color:var(--ok)}.conta.bad{color:var(--bad)}
+.env{width:100%;min-height:50px;border:0;border-radius:14px;background:var(--brand);color:#fff;font-weight:800;font-size:16px;margin-top:10px}
+.env:disabled{opacity:.45}
+.msg{font-size:13px;margin-top:8px;font-weight:700}
+.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
+.gate{text-align:center;padding:60px 10px}
+.gate a{display:inline-block;margin-top:16px;background:var(--brand);color:#fff;padding:14px 22px;border-radius:12px;font-weight:800;text-decoration:none}
+.leg{font-size:12px;color:var(--muted);margin-top:8px}
+@media (min-width:900px){body{background:#f2f2f4}#app{background:#fff;border-radius:24px;box-shadow:0 10px 40px rgba(0,0,0,.08);margin-top:24px}}
+</style>
+</head>
+<body>
+<div id="app"><div class="sub">Carregando…</div></div>
+<script>
+(function () {
+  const qs = new URLSearchParams(location.search);
+  const K = qs.get('k') || '';
+  const TOKEN = (() => { try { return localStorage.getItem('tc_token') || ''; } catch (_) { return ''; } })();
+  const WD = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+  const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dm = (ymd) => ymd.slice(8) + '/' + ymd.slice(5, 7);
+  const S = { data: null, pick: {}, msg: {} }; // pick[inicio] = { ymd: turno }
+
+  async function api(method, path, body) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (TOKEN && !K) headers.Authorization = 'Bearer ' + TOKEN;
+    const r = await fetch('/api/escala-5x2' + path + (K ? '?k=' + encodeURIComponent(K) : ''), { method, headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error || 'Erro'); e.status = r.status; throw e; }
+    return j;
+  }
+  function gate(t) { $('#app').innerHTML = '<div class="gate"><h1>Agenda Escala 5x2</h1><p class="sub" style="margin-top:10px">' + esc(t) + '</p><a href="/">Abrir o app TenisCash</a></div>'; }
+
+  async function load() {
+    try {
+      S.data = await api('GET', '');
+      S.pick = {};
+      S.data.semanas.forEach((w) => { const p = {}; w.dias.forEach((d) => { if (d.turno) p[d.date] = d.turno; }); S.pick[w.inicio] = p; });
+      render();
+    } catch (e) {
+      if (e.status === 401) gate(K ? 'Este link venceu. Entre pelo app TenisCash.' : 'Para escolher sua escala, entre no app TenisCash e volte aqui.');
+      else if (e.status === 403) gate(e.message);
+      else gate('Não foi possível carregar. Verifique a internet e tente de novo.');
+    }
+  }
+
+  function horario(turno, d) {
+    const T = S.data.turnos;
+    if (turno === 'D') return { nome: 'Domingo', hora: 'horário da loja no domingo', intervalo: '' };
+    const t = (turno === '2' && T.t2) ? T.t2 : T.t1;
+    let fim = t[1], intervalo = 'intervalo ' + t[2] + ' – ' + t[3];
+    if (d.fechaCedo && fim > d.fechaCedo) { fim = d.fechaCedo; if (t[3] > '18:30' || t[0] >= '13:00') intervalo = 'intervalo de 15 min'; }
+    return { nome: T.t2 ? (turno === '2' ? 'Fechamento' : 'Abertura') : 'Trabalho', hora: t[0] + ' – ' + fim, intervalo };
+  }
+
+  function semanaHtml(w) {
+    const p = S.pick[w.inicio], travada = w.status === 'confirmado' || w.passou;
+    const n = Object.keys(p).length, certo = n === w.trabalhar;
+    const dias = w.dias.map((d) => {
+      const t = p[d.date], dom = d.wd === 6;
+      const rot = '<span class="d">' + WD[d.wd] + '<small>' + dm(d.date) + '</small></span>';
+      if (d.fechado) return '<button class="dia fechado" disabled>' + rot + '<span class="t"><b>Loja fechada</b><small>já conta como folga</small></span></button>';
+      if (dom && d.domingoDe && !t) return '<button class="dia" disabled>' + rot + '<span class="t"><b>Domingo de ' + esc(d.domingoDe) + '</b><small>você folga</small></span></button>';
+      if (!t) return '<button class="dia" data-w="' + w.inicio + '" data-d="' + d.date + '"' + (travada || d.passado ? ' disabled' : '') + '>' + rot + '<span class="t">' + (dom ? 'Domingo livre · toque para ficar com ele' : 'Folga · toque para trabalhar') + (d.fechaCedo ? '<small>loja fecha ' + d.fechaCedo + '</small>' : '') + '</span></button>';
+      const h = horario(t, d);
+      return '<button class="dia t' + t + '" data-w="' + w.inicio + '" data-d="' + d.date + '"' + (travada || d.passado ? ' disabled' : '') + '>' + rot + '<span class="t"><b>' + h.nome + ' · ' + h.hora + '</b><small>' + h.intervalo + (d.fechaCedo ? (h.intervalo ? ' · ' : '') + 'loja fecha ' + d.fechaCedo : '') + '</small></span></button>';
+    }).join('');
+    const chip = w.status === 'confirmado' ? '<span class="chip confirmado">Confirmada</span>' : w.status === 'pedido' ? '<span class="chip pedido">Aguardando a empresa</span>' : '<span class="chip aberta">Para escolher</span>';
+    const m = S.msg[w.inicio];
+    return '<div class="card"><div class="top"><div><h2>' + dm(w.dias[0].date) + ' a ' + dm(w.dias[w.dias.length - 1].date) + '</h2>' +
+      '<div class="meta">' + w.trabalhar + ' dias de trabalho · ' + w.folgas + ' folga' + (w.folgas === 1 ? '' : 's') + ' para escolher</div></div>' + chip + '</div>' +
+      '<div class="dias">' + dias + '</div>' +
+      (travada ? (w.status === 'confirmado' ? '<div class="conta ok">Escala confirmada pela empresa. Para mudar, fale com a empresa.</div>' : '') :
+        '<div class="conta ' + (certo ? 'ok' : 'bad') + '">' + n + ' de ' + w.trabalhar + ' dias marcados' + (certo ? ' · pode enviar' : '') + '</div>' +
+        '<button class="env" data-env="' + w.inicio + '"' + (certo ? '' : ' disabled') + '>' + (w.status === 'pedido' ? 'Enviar de novo esta semana' : 'Enviar esta semana') + '</button>') +
+      (m ? '<div class="msg ' + m.cls + '">' + esc(m.t) + '</div>' : '') + '</div>';
+  }
+
+  function render() {
+    const D = S.data, T = D.turnos;
+    $('#app').innerHTML =
+      '<h1>Agenda Escala 5x2</h1><div class="sub">' + esc(D.vendedor.nome) + ' · ' + esc(D.vendedor.loja) + '</div>' +
+      '<details class="card regras" open><summary>Regras da escala</summary><ol>' + D.regras.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ol></details>' +
+      '<div class="card"><h2>Horários da sua loja</h2><div class="turnos">' +
+        (T.t2 ? '<div>Abertura<b>' + T.t1[0] + ' – ' + T.t1[1] + '</b>intervalo ' + T.t1[2] + ' – ' + T.t1[3] + '</div><div>Fechamento<b>' + T.t2[0] + ' – ' + T.t2[1] + '</b>intervalo ' + T.t2[2] + ' – ' + T.t2[3] + '</div>'
+              : '<div>Horário<b>' + T.t1[0] + ' – ' + T.t1[1] + '</b>intervalo ' + T.t1[2] + ' – ' + T.t1[3] + '</div>') + '</div>' +
+        '<div class="leg">Toque no dia para marcar' + (T.t2 ? ': 1 toque = abertura, 2 toques = fechamento, 3 toques = folga.' : '. Toque de novo para voltar a folga.') + '</div></div>' +
+      D.semanas.filter((w) => !w.passou || w.status !== 'aberta').map(semanaHtml).join('');
+    document.querySelectorAll('.dia[data-d]').forEach((b) => { b.onclick = () => tap(b.dataset.w, b.dataset.d); });
+    document.querySelectorAll('[data-env]').forEach((b) => { b.onclick = () => enviar(b.dataset.env); });
+  }
+
+  function tap(inicio, ymd) {
+    const w = S.data.semanas.find((x) => x.inicio === inicio), d = w.dias.find((x) => x.date === ymd), p = S.pick[inicio];
+    const atual = p[ymd];
+    let prox;
+    if (d.wd === 6) prox = atual ? null : 'D';
+    else if (!S.data.turnos.t2) prox = atual ? null : '1';
+    else prox = !atual ? '1' : atual === '1' ? '2' : null;
+    if (prox) p[ymd] = prox; else delete p[ymd];
+    delete S.msg[inicio];
+    const y = window.scrollY; render(); window.scrollTo(0, y);
+  }
+
+  async function enviar(inicio) {
+    const p = S.pick[inicio];
+    const dias = Object.keys(p).sort().map((d) => ({ date: d, turno: p[d] }));
+    try {
+      await api('PUT', '/semana', { inicio, dias });
+      const y = window.scrollY;
+      await load();
+      S.msg[inicio] = { cls: 'ok', t: 'Enviado. Agora é aguardar a confirmação da empresa. 🧡' };
+      render(); window.scrollTo(0, y);
+    } catch (e) {
+      S.msg[inicio] = { cls: 'bad', t: e.message || 'Não foi possível enviar.' };
+      const y = window.scrollY; render(); window.scrollTo(0, y);
+    }
+  }
+
+  if (!K && !TOKEN) { gate('Para escolher sua escala, entre no app TenisCash e volte aqui.'); return; }
+  load();
+})();
+</script>
+</body>
+</html>

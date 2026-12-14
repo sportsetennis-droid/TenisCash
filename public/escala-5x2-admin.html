@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#E5571E">
+<title>Agenda Escala 5x2 · Empresa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--brand:#E5571E;--ink:#1d1d1f;--muted:#6e6e73;--line:#e8e8ed;--fill:#f6f6f8;--ok:#0a843d;--bad:#b42318;--blue:#1565C0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Barlow',-apple-system,'Segoe UI',Roboto,sans-serif;background:#f2f2f4;color:var(--ink);font-size:15px;line-height:1.4}
+button{font:inherit;color:inherit;cursor:pointer}
+#app{max-width:1100px;margin:0 auto;padding:20px 14px 60px}
+h1{font-size:24px;font-weight:800}
+.sub{color:var(--muted);font-size:14px}
+.sem{display:flex;gap:8px;overflow-x:auto;margin-top:14px;padding-bottom:4px}
+.sem button{min-height:44px;white-space:nowrap;border:1px solid var(--line);background:#fff;border-radius:12px;padding:0 14px;font-weight:700}
+.sem button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.loja{background:#fff;border-radius:16px;padding:16px;margin-top:14px}
+.loja header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.loja h2{font-size:19px;font-weight:800}
+.chip{font-size:11px;font-weight:800;border-radius:999px;padding:3px 9px;text-transform:uppercase;letter-spacing:.04em}
+.chip.aberta{background:#fff4d6;color:#8a5a00}.chip.confirmada{background:#dff5e7;color:var(--ok)}
+.tb{overflow-x:auto;margin-top:10px}
+table{border-collapse:separate;border-spacing:4px;width:100%;min-width:640px}
+th{font-size:12px;color:var(--muted);font-weight:700;text-align:center;padding:2px}
+th.n,td.n{text-align:left;font-size:14px;color:var(--ink);font-weight:800;white-space:nowrap;padding-right:8px}
+td.n small{display:block;font-size:11px;font-weight:600;color:var(--muted)}
+td.c button{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--fill);font-size:12px;font-weight:800;color:var(--muted)}
+td.c button.t1{background:var(--brand);border-color:var(--brand);color:#fff}
+td.c button.t2{background:var(--blue);border-color:var(--blue);color:#fff}
+td.c button.tD{background:var(--ink);border-color:var(--ink);color:#fff}
+td.c button:disabled{background:transparent;border-style:dashed;cursor:default}
+tr.tot td{font-size:12px;font-weight:800;text-align:center;color:var(--muted)}
+tr.tot td.bad{color:var(--bad)}
+.av{margin-top:10px;font-size:13px;color:var(--bad);font-weight:600}
+.av div{margin-top:2px}
+.ok{margin-top:10px;font-size:13px;color:var(--ok);font-weight:700}
+.act{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.act button{min-height:44px;border-radius:12px;padding:0 16px;font-weight:800;border:1px solid var(--line);background:#fff}
+.act .p{background:var(--brand);border-color:var(--brand);color:#fff}
+.leg{font-size:12px;color:var(--muted);margin-top:8px}
+.msg{font-size:13px;font-weight:700;margin-top:8px;color:var(--bad)}
+</style>
+</head>
+<body>
+<div id="app"><div class="sub">Carregando…</div></div>
+<script>
+(function () {
+  const TOKEN = (() => { try { return localStorage.getItem('tc_admin_token') || localStorage.getItem('tc_token') || ''; } catch (_) { return ''; } })();
+  const WD = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dm = (ymd) => ymd.slice(8) + '/' + ymd.slice(5, 7);
+  let D = null, MSG = {};
+
+  async function api(method, path, body) {
+    const r = await fetch('/api/escala-5x2/admin' + path, { method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + TOKEN }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error || 'Erro'); e.status = r.status; throw e; }
+    return j;
+  }
+  async function load(inicio) {
+    try { D = await api('GET', inicio ? '/?inicio=' + inicio : '/'); render(); }
+    catch (e) { $('#app').innerHTML = '<h1>Agenda Escala 5x2</h1><p class="sub" style="margin-top:10px">' + esc(e.status === 401 || e.status === 403 ? 'Entre no painel da empresa (admin) e volte aqui.' : 'Não foi possível carregar.') + '</p>'; }
+  }
+  const sigla = (t, loja) => t === 'D' ? 'DOM' : loja.turnos.t2 ? (t === '2' ? 'FECHA' : 'ABRE') : 'TRAB';
+
+  function lojaHtml(l) {
+    const S = D.semana;
+    const head = '<tr><th class="n"></th>' + S.dias.map((d) => '<th>' + WD[d.wd] + '<br>' + dm(d.date) + (d.fechaCedo ? '<br>até ' + d.fechaCedo : '') + '</th>').join('') + '<th>Dias</th></tr>';
+    const rows = l.pessoas.map((p) => '<tr><td class="n">' + esc(p.nome) + '<small>' + esc(p.status) + '</small></td>' + S.dias.map((d) => {
+      if (d.fechado) return '<td class="c"><button disabled>fechada</button></td>';
+      const t = p.dias[d.date];
+      return '<td class="c"><button class="' + (t ? 't' + t : '') + '" data-s="' + p.id + '" data-d="' + d.date + '" data-t="' + (t || '') + '" data-l="' + l.storeId + '">' + (t ? sigla(t, l) : 'folga') + '</button></td>';
+    }).join('') + '<td class="n" style="text-align:center">' + p.total + '/' + S.trabalhar + '</td></tr>').join('');
+    const tot = '<tr class="tot"><td class="n">Na loja</td>' + S.dias.map((d) => {
+      if (d.fechado) return '<td>–</td>';
+      const n = l.pessoas.filter((p) => p.dias[d.date]).length, ruim = d.wd === 6 ? n !== 1 : n < 2;
+      return '<td class="' + (ruim ? 'bad' : '') + '">' + n + '</td>';
+    }).join('') + '<td></td></tr>';
+    return '<section class="loja"><header><h2>' + esc(l.loja) + '</h2><span class="chip ' + l.status + '">' + (l.status === 'confirmada' ? 'Confirmada' : 'Aguardando confirmação') + '</span></header>' +
+      (l.pessoas.length ? '<div class="tb"><table>' + head + rows + tot + '</table></div>' : '<p class="sub" style="margin-top:8px">Nenhum vendedor ativo cadastrado nesta loja.</p>') +
+      (l.avisos.length ? '<div class="av">' + l.avisos.map((a) => '<div>• ' + esc(a) + '</div>').join('') + '</div>' : (l.pessoas.length ? '<div class="ok">Tudo certo: 2 ou mais por dia, 1 no domingo, todos com os dias da semana.</div>' : '')) +
+      (MSG[l.storeId] ? '<div class="msg">' + esc(MSG[l.storeId]) + '</div>' : '') +
+      (l.pessoas.length ? '<div class="act"><button class="p" data-conf="' + l.storeId + '">' + (l.status === 'confirmada' ? 'Confirmar de novo' : 'Confirmar a semana desta loja') + '</button>' + (l.status === 'confirmada' ? '<button data-reab="' + l.storeId + '">Reabrir</button>' : '') + '</div>' : '') + '</section>';
+  }
+
+  function render() {
+    const S = D.semana;
+    $('#app').innerHTML = '<h1>Agenda Escala 5x2</h1><div class="sub">A equipe escolhe os dias; aqui a empresa confere, ajusta e confirma. Só a semana confirmada vira escala.</div>' +
+      '<div class="sem">' + D.semanas.map((w) => '<button data-w="' + w.inicio + '" class="' + (w.inicio === S.inicio ? 'on' : '') + '">' + dm(w.inicio < '2026-12-16' ? '2026-12-16' : w.inicio) + ' a ' + dm(w.fim) + '</button>').join('') + '</div>' +
+      '<p class="leg">Semana de ' + S.trabalhar + ' dias de trabalho e ' + S.folgas + ' folga' + (S.folgas === 1 ? '' : 's') + ' para escolher. Clique numa casa para mudar: folga → abre → fecha → folga. No domingo: folga → domingo.</p>' +
+      D.lojas.map(lojaHtml).join('');
+    document.querySelectorAll('[data-w]').forEach((b) => { b.onclick = () => { MSG = {}; load(b.dataset.w); }; });
+    document.querySelectorAll('button[data-s]').forEach((b) => { b.onclick = () => cell(b); });
+    document.querySelectorAll('[data-conf]').forEach((b) => { b.onclick = () => confirmar(b.dataset.conf, false); });
+    document.querySelectorAll('[data-reab]').forEach((b) => { b.onclick = () => confirmar(b.dataset.reab, true); });
+  }
+
+  async function cell(b) {
+    const l = D.lojas.find((x) => x.storeId === b.dataset.l), d = D.semana.dias.find((x) => x.date === b.dataset.d), t = b.dataset.t;
+    const prox = d.wd === 6 ? (t ? null : 'D') : !l.turnos.t2 ? (t ? null : '1') : (!t ? '1' : t === '1' ? '2' : null);
+    try { await api('PUT', '/dia', { sellerId: b.dataset.s, date: b.dataset.d, turno: prox }); delete MSG[l.storeId]; }
+    catch (e) { MSG[l.storeId] = e.message; }
+    const y = window.scrollY; await load(D.semana.inicio); window.scrollTo(0, y);
+  }
+  async function confirmar(storeId, reabrir) {
+    const l = D.lojas.find((x) => x.storeId === storeId);
+    if (!reabrir && l.avisos.length && !confirm('Esta loja tem avisos:\n\n' + l.avisos.join('\n') + '\n\nConfirmar mesmo assim?')) return;
+    try { await api('POST', '/confirmar', { storeId, inicio: D.semana.inicio, reabrir }); delete MSG[storeId]; }
+    catch (e) { MSG[storeId] = e.message; }
+    const y = window.scrollY; await load(D.semana.inicio); window.scrollTo(0, y);
+  }
+  load(new URLSearchParams(location.search).get('inicio'));
+})();
+</script>
+</body>
+</html>

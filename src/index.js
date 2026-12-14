@@ -555,6 +555,8 @@ app.use('/api/seller/schedule', sellerScheduleRoutes);
 app.use('/api/print-jobs', require('./routes/printJobs'));
 // Escala informada pelo vendedor (link pessoal do WhatsApp ou login do app) — dono 18/11/2026.
 app.use('/api/minha-escala', require('./routes/selfSchedule'));
+// Agenda Escala 5x2 (dono 14/12/2026): vendedor escolhe os dias da semana, a empresa confirma.
+app.use('/api/escala-5x2', require('./routes/escala5x2'));
 // RH completo (dono 18/11/2026): recrutamento + vagas públicas, férias CLT, documentos, admissão/desligamento, avaliação.
 app.use('/api/rh', require('./routes/rh'));
 try { require('node-cron').schedule('40 3 * * *', () => require('./services/rh').purgeOldCandidates(require('./middleware').prisma).catch(() => {}), { timezone: 'America/Fortaleza' }); } catch (_) {}
