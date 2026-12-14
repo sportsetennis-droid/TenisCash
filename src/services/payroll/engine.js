@@ -176,6 +176,10 @@ function computePayslip(input) {
     for (const sp of commission.confirmed.specials.filter((x) => x.reached)) {
       add('PROVENTO', 'COMISSAO_ESPECIAL', `Comissão ${sp.pct}% — ${sp.name}`, sp.commissionCents, `${brl(sp.totalCents)} × ${sp.pct}% (passou de ${brl(sp.aboveCents)})`);
     }
+    if (commission.confirmed.recompra && commission.confirmed.recompra.commissionCents > 0) {
+      const rc = commission.confirmed.recompra;
+      add('PROVENTO', 'COMISSAO_RECOMPRA', `Comissão ${rc.pct}% — Recompra`, rc.commissionCents, `${brl(rc.baseCents)} × ${rc.pct}% (${rc.count} venda(s) de recompra)`);
+    }
     if (commission.pending.count) pend(pendencies, 'VENDAS_PENDENTES', `${commission.pending.count} venda(s) pendente(s) de pagamento (${brl(commission.pending.salesCents)}): fora da comissão até confirmar.`, provisional ? 'ALERTA' : 'BLOQUEIA');
   }
   // DSR sobre comissão e horas extras (Súmula 27 e 172 do TST).

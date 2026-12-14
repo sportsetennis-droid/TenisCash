@@ -276,7 +276,9 @@ async function buildPreShift(prisma, sellerId, { nowMs = Date.now(), hint = null
   }
   const missing = goal != null ? Math.max(0, goal - p.month.total) : null;
   const yesterdayHit = p.yesterdayResult.revenue >= DAILY_GOAL;
-  return { ...p, shiftToday: today, workDaysLeft, goal, goalSource, monthWorkDays, goalMissing: missing, dayGoal: DAILY_GOAL, yesterdayHit };
+  // Recompra: quantos clientes da carteira estão no prazo de 60 dias.
+  const recompra = await require('./recompra').wallet(prisma, sellerId, { now: new Date(nowMs) }).then((w) => ({ ...w.summary, pct: w.rule.pct })).catch(() => null);
+  return { ...p, recompra, shiftToday: today, workDaysLeft, goal, goalSource, monthWorkDays, goalMissing: missing, dayGoal: DAILY_GOAL, yesterdayHit };
 }
 
 function formatPreShift(p, { nowMs = Date.now() } = {}) {
@@ -301,6 +303,9 @@ function formatPreShift(p, { nowMs = Date.now() } = {}) {
   }
   if (p.month.tierMissing > 0) L.push(`Faltam ${brl0(p.month.tierMissing)} para ${brl0(p.month.tierValue)}, quando a comissão do mês inteiro sobe de 1% para 2%.`);
   else L.push(`🔥 Você já passou de ${brl0(p.month.tierValue)}: comissão do mês inteiro em 2%.`);
+  if (p.recompra && p.recompra.aptos > 0) {
+    L.push(`🔁 *Recompra:* ${p.recompra.aptos} ${p.recompra.aptos === 1 ? 'cliente seu está' : 'clientes seus estão'} no prazo${p.recompra.ending7 ? ` (${p.recompra.ending7} ${p.recompra.ending7 === 1 ? 'vence' : 'vencem'} em até 7 dias)` : ''}. Quem comprar de novo paga ${p.recompra.pct}% para você. Lista: teniscash.com.br/recompra.html`);
+  }
   L.push('');
   L.push('🙏 ' + pick(GRATITUDE, p.today, p.sellerId, 1));
   L.push('💪 ' + pick(ESTEEM, p.today, p.sellerId, 2));

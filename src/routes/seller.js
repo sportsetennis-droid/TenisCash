@@ -15,6 +15,7 @@ const relationshipCommission = require('../services/relationshipCommission');
 const commissionEvidenceStore = require('../services/commissionEvidenceStore');
 const storeRadio = require('../services/storeRadio');
 const { commissionWindow, calculateRankingCommissions } = require('../services/rankingCommission');
+const recompra = require('../services/recompra');
 
 const { salesVisibility } = require('../services/salesVisibility');
 const { getRankingOwner } = require('../services/rankingOwner');
@@ -1613,6 +1614,32 @@ router.post('/sale/:id/seller-correction', sellerOnly, async (req, res) => {
 //   from    — YYYY-MM-DD (se period=custom)
 //   to      — YYYY-MM-DD (se period=custom)
 // =====================================================================
+// Recompra (dono 14/12/2026): carteira do vendedor com quem está no prazo de 60 dias.
+// Vendedor só vê a própria. Loja/gerente/admin escolhem o vendedor ou veem o resumo da equipe.
+router.get('/recompra', sellerOnly, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const asked = String(req.query.sellerId || '').trim();
+    // Conta de loja só enxerga quem trabalha na própria loja.
+    const lockedStore = req.scope?.isStoreLocked ? req.scope.storeId : (req.userRole === 'store' ? (await salesVisibility(prisma, req.userId))?.storeIds?.[0] || '-' : null);
+    const inStore = (u) => !lockedStore || u.storeId === lockedStore || (u.storeIds || []).includes(lockedStore);
+    if (req.userRole === 'seller' || asked) {
+      const sellerId = req.userRole === 'seller' ? req.userId : asked;
+      const seller = await prisma.user.findUnique({ where: { id: sellerId }, select: { id: true, name: true, role: true, storeId: true, storeIds: true } });
+      if (!seller || !['seller', 'manager', 'admin', 'superadmin'].includes(seller.role)) return res.status(404).json({ error: 'Vendedor não encontrado.' });
+      if (req.userRole !== 'seller' && !inStore(seller)) return res.status(403).json({ error: 'Vendedor de outra loja.' });
+      return res.json({ seller: { id: seller.id, name: seller.name }, ...(await recompra.wallet(prisma, sellerId)) });
+    }
+    const cfg = recompra.config();
+    const sellers = (await prisma.user.findMany({ where: { role: 'seller', active: true }, select: { id: true, name: true, storeId: true, storeIds: true }, orderBy: { name: 'asc' } })).filter(inStore);
+    const preloaded = sellers.length ? await recompra.loadSales(prisma, { sellerIds: sellers.map((u) => u.id) }, cfg) : [];
+    const team = [];
+    for (const u of sellers) team.push({ id: u.id, name: u.name, summary: (await recompra.wallet(prisma, u.id, { cfg, preloaded, withClients: false })).summary });
+    team.sort((a, b) => b.summary.aptos - a.summary.aptos || a.name.localeCompare(b.name, 'pt-BR'));
+    res.json({ rule: { pct: cfg.pct, days: cfg.days, startDay: cfg.startDay }, team });
+  } catch (err) { console.error('[seller/recompra]', err); res.status(500).json({ error: 'Erro ao carregar a recompra.' }); }
+});
+
 router.get('/rankings', sellerOnly, async (req, res) => {
   try {
     const visibility = await salesVisibility(prisma, req.userId);
@@ -1750,7 +1777,9 @@ router.get('/rankings', sellerOnly, async (req, res) => {
         for (const store of stores) dailyStoresById.set(store.id, store);
       }
     }
-    const commissionBySeller = calculateRankingCommissions(commissionSales, { start: startUtc, end: endUtc, storeId });
+    const recompraRule = recompra.config();
+    const recompraIds = await recompra.recompraSaleIds(prisma, sellerIds, recompraRule).catch((e) => { console.error('[ranking/recompra]', e.message); return new Set(); });
+    const commissionBySeller = calculateRankingCommissions(commissionSales, { start: startUtc, end: endUtc, storeId, recompraSaleIds: recompraIds, recompraPct: recompraRule.pct });
     const sellers = await prisma.user.findMany({
       where: { id: { in: sellerIds } },
       select: { id: true, name: true, employeeCode: true, store: { select: { id: true, name: true, code: true } } },
@@ -1771,7 +1800,8 @@ router.get('/rankings', sellerOnly, async (req, res) => {
       const commission = commissionBySeller.get(s.sellerId) || { baseAmount: 0, at50kAmount: 0,
         clothingSalesAmount: 0, clothingQuantity: 0, clothingBaseAmount: 0, at20kClothingAmount: 0, totalAt1Percent: 0,
         totalAt2And4Percent: 0, earnedAmount: 0, clothingItems: [], months: [],
-        socksQuantity: 0, socksAmount: 0, socksItems: [] };
+        socksQuantity: 0, socksAmount: 0, socksItems: [],
+        recompraCount: 0, recompraSalesAmount: 0, recompraAmount: 0, recompraPct: recompraRule.pct };
       return {
         position: i + 1,
         sellerId: s.sellerId,

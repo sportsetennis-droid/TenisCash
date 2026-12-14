@@ -505,6 +505,7 @@
     <button class="nav-item" data-page="requests" onclick="goPage('requests')">Reportar problema</button>
     <button class="nav-item" data-page="clockin" onclick="goPage('clockin')">Ponto</button>
     <button class="nav-item" data-page="ranking" onclick="goPage('ranking')">Ranking</button>
+    <button class="nav-item" onclick="location.href='/recompra.html'">🔁 Recompra</button>
     <button class="nav-item" data-page="messages" onclick="goPage('messages')">Mensagens</button>
   </nav>
 
@@ -4616,7 +4617,7 @@ async function loadRanking({ silent = false } = {}) {
       <h3 class="section-title"><span class="section-title-icon">📊</span>Classificação completa · ${rest.length} vendedores</h3>
       <div class="ranking-scroll">
       <table class="modern">
-        <colgroup><col style="width:4%"><col style="width:15%"><col style="width:5%"><col style="width:9%"><col style="width:8%"><col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:8%"><col style="width:9%"><col style="width:8%"><col style="width:9%"></colgroup>
+        <colgroup><col style="width:4%"><col style="width:14%"><col style="width:5%"><col style="width:8%"><col style="width:7%"><col style="width:8%"><col style="width:9%"><col style="width:7%"><col style="width:7%"><col style="width:8%"><col style="width:8%"><col style="width:7%"><col style="width:8%"></colgroup>
         <thead><tr>
           <th style="text-align:center;">Pos.</th>
           <th>Vendedor</th>
@@ -4624,6 +4625,7 @@ async function loadRanking({ silent = false } = {}) {
           <th style="text-align:right;">Valor total</th>
           <th style="text-align:right;">🧦 Meias<br>qtd · valor</th>
           <th style="text-align:right;">👕 Roupas S&amp;T<br>qtd · valor</th>
+          <th style="text-align:right;">🔁 Recompra<br>qtd · valor</th>
           <th style="text-align:right;">Comissão geral<br>1%</th>
           <th style="text-align:right;">Batendo 50k<br>Geral 2%</th>
           <th style="text-align:right;">Vestuário Sports &amp; Tennis<br>1%</th>
@@ -4649,6 +4651,7 @@ async function loadRanking({ silent = false } = {}) {
               <td style="text-align:right;font-weight:700;">${fmt(r.salesAmount)}</td>
               <td style="text-align:right;font-weight:700;">${r.commission.socksQuantity || 0} un<br><span style="font-size:11px;font-weight:400;color:var(--text-muted);">${fmt(r.commission.socksAmount || 0)}</span></td>
               <td style="text-align:right;font-weight:700;">${r.commission.clothingQuantity || 0} un<br><span style="font-size:11px;font-weight:400;color:var(--text-muted);">${fmt(r.commission.clothingSalesAmount || 0)}</span></td>
+              <td style="text-align:right;font-weight:700;">${r.commission.recompraCount || 0} un<br><span style="font-size:11px;font-weight:400;color:var(--text-muted);">${fmt(r.commission.recompraSalesAmount || 0)}</span><br><span style="font-size:11px;font-weight:700;color:var(--primary);">${r.commission.recompraPct || 3}%: ${fmt(r.commission.recompraAmount || 0)}</span></td>
               <td style="text-align:right;font-weight:700;">${fmt(r.commission.baseAmount)}</td>
               <td style="text-align:right;color:var(--primary);font-weight:700;">${fmt(r.commission.at50kAmount)}</td>
               <td style="text-align:right;font-weight:700;">${fmt(r.commission.clothingBaseAmount)}${clothingDetails(r.commission)}</td>
@@ -4679,6 +4682,8 @@ async function loadRanking({ silent = false } = {}) {
             <div class="rank-card-rows">
               <div class="rank-card-row"><span>🧦 Meias</span><span>${r.commission.socksQuantity || 0} un · ${fmt(r.commission.socksAmount || 0)}</span></div>
               <div class="rank-card-row"><span>👕 Roupas S&amp;T</span><span>${r.commission.clothingQuantity || 0} un · ${fmt(r.commission.clothingSalesAmount || 0)}</span></div>
+              <div class="rank-card-row"><span>🔁 Recompra</span><span>${r.commission.recompraCount || 0} un · ${fmt(r.commission.recompraSalesAmount || 0)}</span></div>
+              <div class="rank-card-row hl"><span>Recompra · ${r.commission.recompraPct || 3}%</span><span>${fmt(r.commission.recompraAmount || 0)}</span></div>
               <div class="rank-card-row"><span>Comissão geral 1%</span><span>${fmt(r.commission.baseAmount)}</span></div>
               <div class="rank-card-row hl"><span>Batendo 50k · geral 2%</span><span>${fmt(r.commission.at50kAmount)}</span></div>
               <div class="rank-card-row"><span>Vestuário S&amp;T 1%</span><span>${fmt(r.commission.clothingBaseAmount)}</span></div>
