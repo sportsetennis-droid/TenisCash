@@ -10,6 +10,8 @@ const TZ_OFFSET_MS = 3 * 3600 * 1000; // America/Fortaleza (UTC-3, sem horário 
 const TIER_CENTS = Number(process.env.PULSE_TIER_CENTS || 2000000); // R$ 20 mil: comissão 1% → 2% (dono 16/11)
 // Meta diária de cada vendedor (dono 17/11/2026: "Meta diária é mil reais").
 const DAILY_GOAL = Number(process.env.PULSE_DAILY_GOAL || 1000);
+// Meta do mês de cada vendedor (dono 14/12/2026: "Meta do mês 30.000,00"). A cadastrada no admin vence.
+const MONTH_GOAL = Number(process.env.PULSE_MONTH_GOAL || 30000);
 const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -266,14 +268,10 @@ async function buildPreShift(prisma, sellerId, { nowMs = Date.now(), hint = null
   const shifts = await shiftsBetween(prisma, sellerId, p.today, lastDay);
   const today = (shifts[0] && shifts[0].start) ? shifts[0] : (hint || shifts[0] || {});
   const workDaysLeft = shifts.filter((s) => s.start).length;
-  // Meta do mês: a cadastrada no admin; senão R$ 1.000 × dias de escala do vendedor no mês.
+  // Meta do mês: a cadastrada no admin; senão a meta padrão do mês (R$ 30 mil).
   const [goalRow] = (await getGoals(prisma, p.today.slice(0, 7))).filter((g) => g.sellerId === sellerId);
   let goal = goalRow ? Number(goalRow.goalCents) / 100 : null, goalSource = goalRow ? 'cadastrada' : null, monthWorkDays = null;
-  if (goal == null) {
-    const monthShifts = await shiftsBetween(prisma, sellerId, p.today.slice(0, 7) + '-01', lastDay);
-    monthWorkDays = monthShifts.filter((x) => x.start).length;
-    if (monthWorkDays) { goal = DAILY_GOAL * monthWorkDays; goalSource = 'diaria'; }
-  }
+  if (goal == null) { goal = MONTH_GOAL; goalSource = 'padrao'; }
   const missing = goal != null ? Math.max(0, goal - p.month.total) : null;
   const yesterdayHit = p.yesterdayResult.revenue >= DAILY_GOAL;
   // Recompra: quantos clientes da carteira estão no prazo de 60 dias.
@@ -417,4 +415,4 @@ async function notifyClock(prisma, { userId, storeName, type, at }, { send = def
   return send(u.phone, msg).catch((e) => ({ ok: false, error: e.message }));
 }
 
-module.exports = { typicalStart, validPhone, buildPulse, formatPulse, CLOSINGS, localYmd, ensurePulseSchema, getGoals, setGoal, shiftsBetween, buildPreShift, formatPreShift, runPreShift, notifyClock };
+module.exports = { MONTH_GOAL, typicalStart, validPhone, buildPulse, formatPulse, CLOSINGS, localYmd, ensurePulseSchema, getGoals, setGoal, shiftsBetween, buildPreShift, formatPreShift, runPreShift, notifyClock };
