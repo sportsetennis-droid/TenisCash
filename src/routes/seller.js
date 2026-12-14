@@ -1620,18 +1620,22 @@ router.get('/recompra', sellerOnly, async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
     const asked = String(req.query.sellerId || '').trim();
+    // Conta de loja só enxerga quem trabalha na própria loja.
+    const lockedStore = req.scope?.isStoreLocked ? req.scope.storeId : (req.userRole === 'store' ? (await salesVisibility(prisma, req.userId))?.storeIds?.[0] || '-' : null);
+    const inStore = (u) => !lockedStore || u.storeId === lockedStore || (u.storeIds || []).includes(lockedStore);
     if (req.userRole === 'seller' || asked) {
       const sellerId = req.userRole === 'seller' ? req.userId : asked;
-      const seller = await prisma.user.findUnique({ where: { id: sellerId }, select: { id: true, name: true, role: true, storeId: true } });
-      if (!seller || seller.role !== 'seller') return res.status(404).json({ error: 'Vendedor não encontrado.' });
+      const seller = await prisma.user.findUnique({ where: { id: sellerId }, select: { id: true, name: true, role: true, storeId: true, storeIds: true } });
+      if (!seller || !['seller', 'manager', 'admin', 'superadmin'].includes(seller.role)) return res.status(404).json({ error: 'Vendedor não encontrado.' });
+      if (req.userRole !== 'seller' && !inStore(seller)) return res.status(403).json({ error: 'Vendedor de outra loja.' });
       return res.json({ seller: { id: seller.id, name: seller.name }, ...(await recompra.wallet(prisma, sellerId)) });
     }
-    const where = { role: 'seller', active: true };
-    const sellers = await prisma.user.findMany({ where, select: { id: true, name: true }, orderBy: { name: 'asc' } });
-    const team = [];
-    for (const u of sellers) team.push({ id: u.id, name: u.name, summary: (await recompra.wallet(prisma, u.id)).summary });
-    team.sort((a, b) => b.summary.aptos - a.summary.aptos || a.name.localeCompare(b.name, 'pt-BR'));
     const cfg = recompra.config();
+    const sellers = (await prisma.user.findMany({ where: { role: 'seller', active: true }, select: { id: true, name: true, storeId: true, storeIds: true }, orderBy: { name: 'asc' } })).filter(inStore);
+    const preloaded = sellers.length ? await recompra.loadSales(prisma, { sellerIds: sellers.map((u) => u.id) }, cfg) : [];
+    const team = [];
+    for (const u of sellers) team.push({ id: u.id, name: u.name, summary: (await recompra.wallet(prisma, u.id, { cfg, preloaded, withClients: false })).summary });
+    team.sort((a, b) => b.summary.aptos - a.summary.aptos || a.name.localeCompare(b.name, 'pt-BR'));
     res.json({ rule: { pct: cfg.pct, days: cfg.days, startDay: cfg.startDay }, team });
   } catch (err) { console.error('[seller/recompra]', err); res.status(500).json({ error: 'Erro ao carregar a recompra.' }); }
 });

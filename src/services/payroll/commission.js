@@ -68,7 +68,7 @@ function computeOn(sales, config) {
   const { current, next } = rateFor(totalCents, config);
   // Recompra (services/recompra.js): venda marcada sai da base geral e recebe o percentual da
   // recompra. Item em regra especial atingida continua na especial. config.recompra=false desliga.
-  const recPct = config.recompra === false ? 0 : Number((config.recompra && config.recompra.pct) || 3);
+  const recPct = config.recompra === false ? 0 : Number((config.recompra && config.recompra.pct) || require('../recompra').config().pct);
   const recLines = recPct > current.pct ? lines.filter((l) => l.sale.recompra && !specialLines.has(l)) : [];
   const recSet = new Set(recLines);
   const recBase = recLines.reduce((s, l) => s + l.netCents, 0);

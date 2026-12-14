@@ -90,3 +90,8 @@ console.log('PASS recompra no contracheque');
   assert.equal(later.clients.find((c) => c.customerUserId === 'caio').status, 'VENCIDO');
   console.log('PASS carteira de recompra');
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// PIX gerado e não pago não abre prazo nem fecha ciclo (auditoria 14/12).
+assert.deepEqual(kinds([S('a', '2026-12-14'), S('b', '2026-12-20', { status: 'pending_payment' }), S('c', '2026-12-20', { createdAt: at('2026-12-20', 16) })]), ['COMPRA', null, 'RECOMPRA']);
+assert.deepEqual(kinds([S('a', '2026-12-14', { status: 'pending_payment' }), S('b', '2026-12-20')]), [null, 'COMPRA']);
+console.log('PASS só venda paga entra no ciclo');

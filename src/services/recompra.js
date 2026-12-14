@@ -40,7 +40,9 @@ function classify(sales, cfg = config()) {
   const groups = new Map();
   for (const sale of sales || []) {
     if (!sale || !sale.customerUserId || !sale.sellerId) continue;
-    if (['canceled', 'cancelled'].includes(String(sale.status || '').toLowerCase())) continue;
+    // Só venda paga entra no ciclo (o mesmo status que o contracheque confirma): PIX gerado e
+    // não pago não abre prazo nem fecha ciclo.
+    if (String(sale.status || 'completed').toLowerCase() !== 'completed') continue;
     if (!groups.has(keyOf(sale))) groups.set(keyOf(sale), []);
     groups.get(keyOf(sale)).push(sale);
   }
@@ -80,32 +82,39 @@ function classify(sales, cfg = config()) {
 // Busca só o que o cálculo precisa. Antes do início basta olhar o prazo para trás.
 async function loadSales(prisma, { sellerIds, customerUserIds } = {}, cfg = config()) {
   const since = new Date((cfg.countBefore ? addDays(cfg.startDay, -cfg.days - 1) : cfg.startDay) + 'T03:00:00Z');
-  const where = { customerUserId: { not: null }, status: { notIn: ['canceled', 'cancelled'] }, createdAt: { gte: since } };
+  const where = { customerUserId: { not: null }, status: 'completed', createdAt: { gte: since } };
   if (sellerIds) where.sellerId = { in: [...new Set(sellerIds)] };
   if (customerUserIds) where.customerUserId = { in: [...new Set(customerUserIds)] };
   return prisma.sale.findMany({ where, orderBy: { createdAt: 'asc' },
     select: { id: true, sellerId: true, customerUserId: true, createdAt: true, status: true, totalAmount: true, storeId: true } });
 }
 
+// Uma leitura só para a rede inteira, guardada por 1 minuto: o ranking recarrega a toda hora.
+let cache = { at: 0, key: '', ids: null };
 async function recompraSaleIds(prisma, sellerIds, cfg = config()) {
-  if (!sellerIds || !sellerIds.length) return new Set();
-  const { bySale } = classify(await loadSales(prisma, { sellerIds }, cfg), cfg);
-  return new Set([...bySale].filter(([, kind]) => kind === 'RECOMPRA').map(([id]) => id));
+  if (sellerIds && !sellerIds.length) return new Set();
+  const key = JSON.stringify(cfg);
+  if (!cache.ids || cache.key !== key || Date.now() - cache.at > 60000) {
+    const { bySale } = classify(await loadSales(prisma, {}, cfg), cfg);
+    cache = { at: Date.now(), key, ids: new Set([...bySale].filter(([, kind]) => kind === 'RECOMPRA').map(([id]) => id)) };
+  }
+  return cache.ids;
 }
 
 // Carteira do vendedor: quem está no prazo (apto à recompra), quem venceu e o que já virou recompra.
-async function wallet(prisma, sellerId, { now = new Date(), cfg = config() } = {}) {
-  const sales = await loadSales(prisma, { sellerIds: [sellerId] }, cfg);
+async function wallet(prisma, sellerId, { now = new Date(), cfg = config(), preloaded = null, withClients = true } = {}) {
+  const sales = preloaded ? preloaded.filter((s) => s.sellerId === sellerId) : await loadSales(prisma, { sellerIds: [sellerId] }, cfg);
   const { bySale, cycles } = classify(sales, cfg);
   const today = dayKey(now);
   const month = today.slice(0, 7);
   const customerIds = [...new Set([...cycles.values()].map((c) => c.customerUserId))];
-  const users = customerIds.length ? await prisma.user.findMany({ where: { id: { in: customerIds } }, select: { id: true, name: true, phone: true } }) : [];
+  const users = withClients && customerIds.length ? await prisma.user.findMany({ where: { id: { in: customerIds } }, select: { id: true, name: true, phone: true } }) : [];
   const userById = new Map(users.map((u) => [u.id, u]));
   const clients = [];
   for (const c of cycles.values()) {
     const u = userById.get(c.customerUserId);
     const open = c.open;
+    if (!open && !c.recompras) continue; // sem prazo aberto e sem recompra: nada a mostrar
     // "Apto" começa no dia seguinte à compra e vai até o último dia do prazo.
     const status = !open ? 'RECOMPROU' : today > open.deadline ? 'VENCIDO' : 'APTO';
     clients.push({
@@ -130,7 +139,7 @@ async function wallet(prisma, sellerId, { now = new Date(), cfg = config() } = {
       monthRecompras: monthRecompras.length, monthAmount: Math.round(amount * 100) / 100,
       monthCommission: Math.round(amount * cfg.pct) / 100,
     },
-    clients,
+    clients: withClients ? clients : undefined,
   };
 }
 
