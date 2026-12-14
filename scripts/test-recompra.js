@@ -95,3 +95,10 @@ console.log('PASS recompra no contracheque');
 assert.deepEqual(kinds([S('a', '2026-12-14'), S('b', '2026-12-20', { status: 'pending_payment' }), S('c', '2026-12-20', { createdAt: at('2026-12-20', 16) })]), ['COMPRA', null, 'RECOMPRA']);
 assert.deepEqual(kinds([S('a', '2026-12-14', { status: 'pending_payment' }), S('b', '2026-12-20')]), [null, 'COMPRA']);
 console.log('PASS só venda paga entra no ciclo');
+
+// Padrão do dono (14/12): compra anterior ao início não abre prazo.
+{ const { config } = require('../src/services/recompra');
+  assert.equal(config().countBefore, false);
+  assert.deepEqual(kinds([S('a', '2026-12-10'), S('b', '2026-12-14'), S('c', '2026-12-16')], config()), ['COMPRA', 'COMPRA', 'RECOMPRA']);
+  assert.deepEqual(kinds([S('a', '2026-12-10'), S('b', '2026-12-14')], config()), ['COMPRA', 'COMPRA']); }
+console.log('PASS vendas para trás não valem');
