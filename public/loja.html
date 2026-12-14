@@ -317,6 +317,12 @@
     .rank-card-meta { font-size: 12px; color: #595959; margin-top: 2px; }
     .rank-card-total { text-align: right; font-size: 17px; font-weight: 800; white-space: nowrap; }
     .rank-card-total small { display: block; font-size: 10px; font-weight: 600; color: #595959; text-transform: uppercase; }
+    .rank-goal { margin: 10px 0 2px; padding: 10px 12px; background: #fff7f2; border: 1px solid #f6d5c4; border-radius: 12px; }
+    .rank-goal-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; font-weight: 600; }
+    .rank-goal-top strong { font-size: 18px; font-weight: 800; color: var(--primary); }
+    .rank-goal-bar { height: 8px; margin-top: 6px; background: #f1ddd2; border-radius: 6px; overflow: hidden; }
+    .rank-goal-bar i { display: block; height: 100%; background: var(--primary); border-radius: 6px; }
+    .rank-goal-sub { margin-top: 6px; font-size: 12px; color: var(--text-muted); }
     .rank-card-rows { margin-top: 10px; border-top: 1px solid var(--border-soft); }
     .rank-card-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border-soft); font-size: 13px; }
     .rank-card-row span:first-child { color: #595959; }
@@ -4613,6 +4619,13 @@ async function loadRanking({ silent = false } = {}) {
       </div>
     ` : '';
 
+    // Meta do mês (dono 14/12/2026): quanto já cumpriu, sobre a venda do mês inteiro.
+    const goalBlock = g => !g ? '' : `
+      <div class="rank-goal">
+        <div class="rank-goal-top"><span>🎯 Meta do mês · ${fmt(g.amount)}</span><strong>${g.pct}%</strong></div>
+        <div class="rank-goal-bar"><i style="width:${Math.min(100, Math.max(0, g.pct))}%"></i></div>
+        <div class="rank-goal-sub">${g.pct >= 100 ? 'Meta batida! Vendido no mês: ' + fmt(g.salesAmount) : 'Vendido no mês: ' + fmt(g.salesAmount) + ' · faltam ' + fmt(g.missing)}</div>
+      </div>`;
     const restHtml = rest.length ? `
       <h3 class="section-title"><span class="section-title-icon">📊</span>Classificação completa · ${rest.length} vendedores</h3>
       <div class="ranking-scroll">
@@ -4644,6 +4657,7 @@ async function loadRanking({ silent = false } = {}) {
                     <div style="font-weight:600;">${r.name}</div>
                     <div style="font-size:11px;color:var(--text-muted);">${escPreco(storesLabel(r)) || '—'}</div>
                     <span class="rank-commission-note">Comissão calculada: <strong>${fmt(r.commissionAmount)}</strong></span>
+                    ${r.goal ? `<span class="rank-commission-note">🎯 Meta do mês ${fmt(r.goal.amount)} · <strong>${r.goal.pct}%</strong></span>` : ''}
                   </div>
                 </div>
               </td>
@@ -4679,6 +4693,7 @@ async function loadRanking({ silent = false } = {}) {
               </div>
               <div class="rank-card-total"><small>Vendido</small>${fmt(r.salesAmount)}</div>
             </div>
+            ${goalBlock(r.goal)}
             <div class="rank-card-rows">
               <div class="rank-card-row"><span>🧦 Meias</span><span>${r.commission.socksQuantity || 0} un · ${fmt(r.commission.socksAmount || 0)}</span></div>
               <div class="rank-card-row"><span>👕 Roupas S&amp;T</span><span>${r.commission.clothingQuantity || 0} un · ${fmt(r.commission.clothingSalesAmount || 0)}</span></div>

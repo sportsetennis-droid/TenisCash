@@ -1780,6 +1780,12 @@ router.get('/rankings', sellerOnly, async (req, res) => {
     const recompraRule = recompra.config();
     const recompraIds = await recompra.recompraSaleIds(prisma, sellerIds, recompraRule).catch((e) => { console.error('[ranking/recompra]', e.message); return new Set(); });
     const commissionBySeller = calculateRankingCommissions(commissionSales, { start: startUtc, end: endUtc, storeId, recompraSaleIds: recompraIds, recompraPct: recompraRule.pct });
+    // Meta do mês (dono 14/12/2026): a cadastrada para o vendedor; senão a padrão de R$ 30 mil.
+    // Vale sobre a venda do mês inteiro, em todas as lojas, seja qual for o período na tela.
+    const pulse = require('../services/sellerPulse');
+    const goalMonth = new Date(new Date(Math.min(endUtc.getTime() - 1, now.getTime())).getTime() - 3 * 3600000).toISOString().slice(0, 7);
+    const goalRows = await pulse.getGoals(prisma, goalMonth).catch((e) => { console.error('[ranking/meta]', e.message); return []; });
+    const goalBySeller = new Map(goalRows.map((g) => [g.sellerId, Number(g.goalCents) / 100]));
     const sellers = await prisma.user.findMany({
       where: { id: { in: sellerIds } },
       select: { id: true, name: true, employeeCode: true, store: { select: { id: true, name: true, code: true } } },
@@ -1814,6 +1820,12 @@ router.get('/rankings', sellerOnly, async (req, res) => {
         cashbackGiven: Math.round((s._sum.tcEarned || 0) * 100) / 100,
         commissionAmount: commission.earnedAmount,
         commission,
+        goal: (() => {
+          const amount = goalBySeller.get(s.sellerId) || pulse.MONTH_GOAL;
+          const sold = (commission.months || []).find((m) => m.month === goalMonth)?.salesAmount || 0;
+          return { month: goalMonth, amount, salesAmount: sold, pct: amount > 0 ? Math.floor(sold / amount * 100) : 0,
+            missing: Math.round(Math.max(0, amount - sold) * 100) / 100 };
+        })(),
       };
     });
 
