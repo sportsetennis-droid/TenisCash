@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#E5571E">
+<link rel="manifest" href="/manifest.json">
+<title>Recompra · Sports &amp; Tennis</title>
+<style>
+  :root { --o:#E5571E; --o2:#c94712; --ink:#1d1d1f; --mut:#6e6e73; --line:#e5e5ea; --bg:#f5f5f7; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink);
+    padding-top:env(safe-area-inset-top); padding-bottom:calc(24px + env(safe-area-inset-bottom)); }
+  .wrap { max-width:480px; margin:0 auto; min-height:100vh; background:var(--bg); }
+  header { background:var(--o); color:#fff; padding:14px 16px 18px; }
+  header .top { display:flex; align-items:center; gap:10px; }
+  header a.back { color:#fff; text-decoration:none; font-size:22px; min-width:44px; min-height:44px; display:flex; align-items:center; }
+  header h1 { margin:0; font-size:20px; font-weight:800; }
+  header p { margin:6px 0 0; font-size:13px; line-height:1.4; opacity:.95; }
+  .cards { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:14px 16px 4px; }
+  .card { background:#fff; border-radius:14px; padding:12px 14px; border:1px solid var(--line); }
+  .card small { display:block; font-size:12px; color:var(--mut); }
+  .card strong { display:block; font-size:24px; font-weight:800; margin-top:2px; }
+  .card.hl strong { color:var(--o); }
+  .tools { padding:10px 16px 0; }
+  .tools input, .tools select { width:100%; min-height:46px; padding:0 14px; border:1px solid var(--line); border-radius:12px; font-size:16px; background:#fff; color:var(--ink); }
+  .tools select { margin-bottom:10px; }
+  .chips { display:flex; gap:8px; overflow-x:auto; padding:10px 16px 4px; -webkit-overflow-scrolling:touch; }
+  .chip { flex:0 0 auto; min-height:44px; padding:0 14px; border-radius:22px; border:1px solid var(--line); background:#fff; font-size:14px; font-weight:600; color:var(--ink); }
+  .chip.on { background:var(--o); border-color:var(--o); color:#fff; }
+  .list { padding:8px 16px; display:flex; flex-direction:column; gap:10px; }
+  .cli { background:#fff; border-radius:14px; border:1px solid var(--line); padding:12px 14px; }
+  .cli .row1 { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
+  .cli .name { font-weight:700; font-size:16px; }
+  .cli .meta { font-size:13px; color:var(--mut); margin-top:3px; line-height:1.4; }
+  .tag { flex:0 0 auto; font-size:12px; font-weight:800; padding:5px 9px; border-radius:10px; white-space:nowrap; }
+  .tag.apto { background:#fdeee6; color:var(--o2); }
+  .tag.urg { background:var(--o); color:#fff; }
+  .tag.venc { background:#eeeef0; color:var(--mut); }
+  .tag.ok { background:#e8f6ec; color:#146c36; }
+  .wa { display:flex; align-items:center; justify-content:center; min-height:44px; margin-top:10px; border-radius:12px; background:#25D366; color:#fff; font-weight:800; text-decoration:none; font-size:15px; }
+  .empty, .msg { padding:28px 20px; text-align:center; color:var(--mut); font-size:15px; line-height:1.5; }
+  .team { padding:8px 16px; display:flex; flex-direction:column; gap:10px; }
+  .team button { text-align:left; background:#fff; border:1px solid var(--line); border-radius:14px; padding:12px 14px; min-height:60px; font-size:15px; color:var(--ink); }
+  .team button b { display:block; font-size:16px; }
+  .team button span { color:var(--mut); font-size:13px; }
+  @media (min-width:900px) { body { background:#e9e9ee; } .wrap { box-shadow:0 10px 40px rgba(0,0,0,.15); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="top"><a class="back" href="javascript:history.length>1?history.back():location.href='/loja'" aria-label="Voltar">‹</a><h1>Recompra</h1></div>
+    <p id="rule">Cliente que comprou tem 60 dias, a partir do dia seguinte, para comprar de novo com você. A recompra paga 3%.</p>
+  </header>
+
+  <div id="teamBox" hidden>
+    <div class="tools"><p style="margin:8px 0;color:var(--mut);font-size:14px;">Escolha o vendedor para ver a carteira.</p></div>
+    <div class="team" id="team"></div>
+  </div>
+
+  <div id="walletBox" hidden>
+    <div class="tools" id="sellerPick" hidden><select id="sellerSel" onchange="pickSeller(this.value)"></select></div>
+    <div class="cards">
+      <div class="card hl"><small>No prazo para recompra</small><strong id="sAptos">0</strong></div>
+      <div class="card"><small>Vencem em até 7 dias</small><strong id="sEnd">0</strong></div>
+      <div class="card"><small>Recompras no mês</small><strong id="sMonth">0</strong></div>
+      <div class="card"><small id="sComLabel">Comissão da recompra</small><strong id="sCom">R$ 0,00</strong></div>
+    </div>
+    <div class="tools"><input id="q" type="search" inputmode="search" placeholder="Buscar cliente por nome ou WhatsApp" oninput="render()" autocomplete="off"></div>
+    <div class="chips" id="chips"></div>
+    <div class="list" id="list"></div>
+  </div>
+
+  <div class="msg" id="msg">Carregando…</div>
+</div>
+<script>
+const token = localStorage.getItem('loja_token') || localStorage.getItem('tc_token') || localStorage.getItem('tc_admin_token');
+let DATA = null, TEAM = null, FILTER = 'APTO';
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (v) => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const br = (ymd) => ymd ? ymd.split('-').reverse().join('/') : '';
+const digits = (s) => String(s || '').replace(/\D/g, '');
+const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const FILTERS = [['APTO', 'No prazo'], ['URG', 'Vencem em 7 dias'], ['VENCIDO', 'Prazo vencido'], ['RECOMPROU', 'Já recompraram'], ['TODOS', 'Todos']];
+
+async function api(path) {
+  const r = await fetch(path, { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Erro ' + r.status), { status: r.status });
+  return j;
+}
+function say(text) { const m = document.getElementById('msg'); m.hidden = !text; m.textContent = text || ''; }
+function ruleText(rule) {
+  if (!rule) return;
+  document.getElementById('rule').textContent = `Cliente que comprou tem ${rule.days} dias, a partir do dia seguinte, para comprar de novo com você. A recompra paga ${rule.pct}%.`;
+  document.getElementById('sComLabel').textContent = `Comissão da recompra (${rule.pct}%)`;
+}
+function waLink(c) {
+  const d = digits(c.phone);
+  if (d.length < 10) return '';
+  return 'https://wa.me/' + (d.startsWith('55') ? d : '55' + d);
+}
+function count(key) {
+  const list = DATA.clients;
+  if (key === 'TODOS') return list.length;
+  if (key === 'URG') return list.filter((c) => c.status === 'APTO' && c.daysLeft <= 7).length;
+  return list.filter((c) => c.status === key).length;
+}
+function render() {
+  if (!DATA) return;
+  const s = DATA.summary;
+  document.getElementById('sAptos').textContent = s.aptos;
+  document.getElementById('sEnd').textContent = s.ending7;
+  document.getElementById('sMonth').textContent = s.monthRecompras;
+  document.getElementById('sCom').textContent = money(s.monthCommission);
+  document.getElementById('chips').innerHTML = FILTERS.map(([k, label]) =>
+    `<button type="button" class="chip${FILTER === k ? ' on' : ''}" onclick="FILTER='${k}';render()">${label} (${count(k)})</button>`).join('');
+  const q = fold(document.getElementById('q').value.trim()), qd = digits(q);
+  const rows = DATA.clients.filter((c) => {
+    if (FILTER === 'URG' ? !(c.status === 'APTO' && c.daysLeft <= 7) : (FILTER !== 'TODOS' && c.status !== FILTER)) return false;
+    if (!q) return true;
+    return fold(c.name).includes(q) || (qd.length >= 3 && digits(c.phone).includes(qd));
+  });
+  const list = document.getElementById('list');
+  if (!rows.length) {
+    list.innerHTML = `<div class="empty">${DATA.clients.length ? 'Nenhum cliente nesse filtro.' : 'Ainda não há compra vinculada a cadastro na sua carteira. Vincule o cliente na hora da venda para o prazo começar a contar.'}</div>`;
+    return;
+  }
+  list.innerHTML = rows.map((c) => {
+    let tag, meta;
+    if (c.status === 'APTO') {
+      const left = c.daysLeft === 0 ? 'Último dia' : c.daysLeft === 1 ? 'Falta 1 dia' : `Faltam ${c.daysLeft} dias`;
+      tag = `<span class="tag ${c.daysLeft <= 7 ? 'urg' : 'apto'}">${left}</span>`;
+      meta = `Comprou em ${br(c.purchaseDay)}${c.lastAmount ? ' · ' + money(c.lastAmount) : ''}<br>Prazo até ${br(c.deadline)}`;
+    } else if (c.status === 'VENCIDO') {
+      tag = '<span class="tag venc">Prazo vencido</span>';
+      meta = `Comprou em ${br(c.purchaseDay)} · prazo foi até ${br(c.deadline)}<br>A próxima compra abre um prazo novo.`;
+    } else {
+      tag = '<span class="tag ok">Recomprou</span>';
+      meta = `Recompra em ${br(c.lastRecompraDay)}<br>A próxima compra abre um prazo novo.`;
+    }
+    const wa = waLink(c);
+    return `<div class="cli"><div class="row1"><div><div class="name">${esc(c.name)}</div><div class="meta">${meta}</div></div>${tag}</div>
+      ${wa ? `<a class="wa" href="${wa}" target="_blank" rel="noopener">Chamar no WhatsApp</a>` : '<div class="meta" style="margin-top:8px;">Sem WhatsApp no cadastro.</div>'}</div>`;
+  }).join('');
+}
+async function pickSeller(id) {
+  say('Carregando…');
+  try {
+    DATA = await api('/api/seller/recompra?sellerId=' + encodeURIComponent(id));
+    ruleText(DATA.rule);
+    document.getElementById('teamBox').hidden = true;
+    document.getElementById('walletBox').hidden = false;
+    if (TEAM) {
+      const sel = document.getElementById('sellerSel');
+      sel.innerHTML = TEAM.map((t) => `<option value="${esc(t.id)}"${t.id === id ? ' selected' : ''}>${esc(t.name)} · ${t.summary.aptos} no prazo</option>`).join('');
+      document.getElementById('sellerPick').hidden = false;
+    }
+    say(''); render();
+  } catch (e) { say(e.message); }
+}
+async function start() {
+  if (!token) { say('Entre no sistema das lojas para ver a recompra.'); setTimeout(() => { location.href = '/loja'; }, 1500); return; }
+  try {
+    const j = await api('/api/seller/recompra');
+    ruleText(j.rule);
+    if (j.team) {
+      TEAM = j.team;
+      document.getElementById('team').innerHTML = TEAM.length ? TEAM.map((t) =>
+        `<button type="button" onclick="pickSeller('${esc(t.id)}')"><b>${esc(t.name)}</b><span>${t.summary.aptos} no prazo · ${t.summary.ending7} vencem em 7 dias · ${t.summary.monthRecompras} recompras no mês</span></button>`).join('')
+        : '<div class="empty">Nenhum vendedor ativo.</div>';
+      document.getElementById('teamBox').hidden = false;
+      say('');
+    } else {
+      DATA = j;
+      document.getElementById('walletBox').hidden = false;
+      say(''); render();
+    }
+  } catch (e) {
+    say(e.status === 401 ? 'Sua entrada venceu. Entre de novo no sistema das lojas.' : e.message);
+  }
+}
+start();
+</script>
+</body>
+</html>

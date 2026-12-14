@@ -45,7 +45,11 @@ function commissionWindow(start, end) {
   return { start: new Date(`${first}-01T00:00:00-03:00`), end: new Date(Date.UTC(year, month, 1, 3)) };
 }
 
-function calculateRankingCommissions(sales, { start, end, storeId = null }) {
+// recompraSaleIds/recompraPct: vendas de recompra (services/recompra.js) pagam o percentual próprio,
+// salvo a parte de roupa S&T que já estiver a 4%.
+function calculateRankingCommissions(sales, { start, end, storeId = null, recompraSaleIds = null, recompraPct = 3 }) {
+  const recompraRate = Number(recompraPct) / 100;
+  const recompra = new Map();
   const sellers = new Map();
   const clothingItems = new Map();
   const socks = new Map();
@@ -54,7 +58,7 @@ function calculateRankingCommissions(sales, { start, end, storeId = null }) {
     const key = monthKey(sale.createdAt);
     if (!sellers.has(sale.sellerId)) sellers.set(sale.sellerId, new Map());
     const months = sellers.get(sale.sellerId);
-    if (!months.has(key)) months.set(key, { month: key, total: 0, clothing: 0, selected: 0, selectedClothing: 0 });
+    if (!months.has(key)) months.set(key, { month: key, total: 0, clothing: 0, selected: 0, selectedClothing: 0, recompra: 0, recompraClothing: 0 });
     const row = months.get(key);
     const total = Math.max(0, cents(sale.totalAmount));
     const clothing = clothingCents(sale);
@@ -63,6 +67,13 @@ function calculateRankingCommissions(sales, { start, end, storeId = null }) {
     if (new Date(sale.createdAt) >= start && new Date(sale.createdAt) < end && (!storeId || sale.storeId === storeId)) {
       row.selected += total;
       row.selectedClothing += clothing;
+      if (recompraSaleIds && recompraSaleIds.has(sale.id)) {
+        row.recompra += total;
+        row.recompraClothing += clothing;
+        if (!recompra.has(sale.sellerId)) recompra.set(sale.sellerId, { count: 0, cents: 0, clothingCents: 0 });
+        const acc = recompra.get(sale.sellerId);
+        acc.count += 1; acc.cents += total; acc.clothingCents += clothing;
+      }
       const selectedItems = (sale.items || []).filter(isSportsClothing);
       const grossClothing = selectedItems.reduce((sum, item) => sum + Math.max(0, cents(item.totalPrice)), 0);
       let cumulative = 0, allocated = 0;
@@ -107,16 +118,24 @@ function calculateRankingCommissions(sales, { start, end, storeId = null }) {
       clothing += row.selectedClothing;
       earned += Math.round((row.selected - row.selectedClothing) * rate
         + row.selectedClothing * (clothingReached ? 0.04 : rate));
+      // Recompra: sobe a venda até o percentual da recompra; o que já paga mais não muda.
+      earned += Math.round((row.recompra - row.recompraClothing) * Math.max(0, recompraRate - rate)
+        + row.recompraClothing * Math.max(0, recompraRate - (clothingReached ? 0.04 : rate)));
       targets.push({ month: row.month, salesAmount: row.total / 100, clothingAmount: row.clothing / 100,
         generalReached, clothingReached, generalRate: generalReached ? 2 : 1,
         remainingGeneral: Math.max(0, 5000000 - row.total) / 100,
         remainingClothing: Math.max(0, 2000000 - row.clothing) / 100 });
     }
-    result.set(sellerId, { baseAmount: money(total / 100 * 0.01), at50kAmount: money(total / 100 * 0.02),
+    const rec = recompra.get(sellerId) || { count: 0, cents: 0, clothingCents: 0 };
+    const recGeneral = rec.cents - rec.clothingCents;
+    result.set(sellerId, { recompraCount: rec.count, recompraSalesAmount: rec.cents / 100, recompraPct: Number(recompraPct),
+      recompraAmount: money(rec.cents / 100 * recompraRate),
+      baseAmount: money(total / 100 * 0.01), at50kAmount: money(total / 100 * 0.02),
       clothingSalesAmount: clothing / 100,
       clothingQuantity: (clothingItems.get(sellerId) || []).reduce((sum, item) => sum + item.quantity, 0), clothingBaseAmount: money(clothing / 100 * 0.01), at20kClothingAmount: money(clothing / 100 * 0.04),
-      totalAt1Percent: money(total / 100 * 0.01),
-      totalAt2And4Percent: Math.round((total - clothing) * 0.02 + clothing * 0.04) / 100,
+      totalAt1Percent: money((total + rec.cents * Math.max(0, recompraRate * 100 - 1)) / 100 * 0.01),
+      totalAt2And4Percent: Math.round((total - clothing) * 0.02 + clothing * 0.04
+        + recGeneral * Math.max(0, recompraRate - 0.02) + rec.clothingCents * Math.max(0, recompraRate - 0.04)) / 100,
       earnedAmount: earned / 100, clothingItems: (clothingItems.get(sellerId) || []).sort((a, b) => new Date(b.date) - new Date(a.date)),
       months: targets.sort((a, b) => a.month.localeCompare(b.month)),
       socksQuantity: socks.get(sellerId)?.quantity || 0, socksAmount: (socks.get(sellerId)?.cents || 0) / 100,

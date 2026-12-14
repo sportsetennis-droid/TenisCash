@@ -72,7 +72,7 @@ async function loadInput(prisma, userId, competence, { asOfDay = null, nowMs = D
     prisma.agendaActivity.findMany({ where: { type: { in: ['folga', 'ferias', 'feriado'] }, date: { lt: end },
       OR: [{ endDate: null, date: { gte: start } }, { endDate: { gte: start } }] } }).catch(() => []),
     prisma.sale.findMany({ where: { sellerId: userId, createdAt: { gte: start, lt: end } }, orderBy: { createdAt: 'asc' },
-      select: { id: true, status: true, totalAmount: true, discount: true, storeId: true, createdAt: true, paymentMethod: true,
+      select: { id: true, status: true, totalAmount: true, discount: true, storeId: true, createdAt: true, paymentMethod: true, customerUserId: true,
         items: { select: { productName: true, brand: true, category: true, quantity: true, totalPrice: true } } } }),
     prisma.sellerMonthlySchedule.findUnique({ where: { month: competence }, select: { id: true, status: true } }).catch(() => null),
   ]);
@@ -92,6 +92,8 @@ async function loadInput(prisma, userId, competence, { asOfDay = null, nowMs = D
     const rows = await prisma.sellerMonthlyShift.findMany({ where: { scheduleId: monthly.id, sellerId: userId }, select: { workDate: true, startTime: true, endTime: true } });
     shifts = rows.map((r) => [cal.dayKeyOf(r.workDate), { start: r.startTime, end: r.endTime }]);
   }
+  // Recompra: marca as vendas do mês que fecharam um ciclo de recompra (services/recompra.js).
+  const recompraIds = await require('../recompra').recompraSaleIds(prisma, [userId]).catch((e) => { console.error('[payroll/recompra]', e.message); return new Set(); });
   const today = cal.dayKeyOf(nowMs);
   return {
     user, store, profile,
@@ -99,7 +101,7 @@ async function loadInput(prisma, userId, competence, { asOfDay = null, nowMs = D
       competence, profile: plain(profile), nowMs, asOfDay: asOfDay || (today < last ? today : last),
       params: plain(params), holidays: plain([...holidays, ...agendaHolidays]), commissionRules: plain(rules),
       entries: plain(entries), marks: plain([...marks, ...agendaMarks]), corrections: plain(corrections.map(({ attachment, ...c }) => c)),
-      punches: plain(punches), sales: plain(sales), shifts,
+      punches: plain(punches), sales: plain(sales).map((s) => ({ ...s, recompra: recompraIds.has(s.id) })), shifts,
     },
   };
 }

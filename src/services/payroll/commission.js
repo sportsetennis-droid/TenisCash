@@ -66,7 +66,14 @@ function computeOn(sales, config) {
   // Itens da regra especial atingida saem da base geral e recebem o percentual próprio.
   const specialLines = new Set(specials.filter((s) => s.reached).flatMap((s) => s.lines));
   const { current, next } = rateFor(totalCents, config);
-  const generalBase = lines.filter((l) => !specialLines.has(l)).reduce((s, l) => s + l.netCents, 0);
+  // Recompra (services/recompra.js): venda marcada sai da base geral e recebe o percentual da
+  // recompra. Item em regra especial atingida continua na especial. config.recompra=false desliga.
+  const recPct = config.recompra === false ? 0 : Number((config.recompra && config.recompra.pct) || 3);
+  const recLines = recPct > current.pct ? lines.filter((l) => l.sale.recompra && !specialLines.has(l)) : [];
+  const recSet = new Set(recLines);
+  const recBase = recLines.reduce((s, l) => s + l.netCents, 0);
+  const recCommission = Math.round(recBase * recPct / 100);
+  const generalBase = lines.filter((l) => !specialLines.has(l) && !recSet.has(l)).reduce((s, l) => s + l.netCents, 0);
   const generalCommission = (config.tierMode || 'ALL') === 'MARGINAL'
     ? Math.round(commissionOn(totalCents, config) * (totalCents ? generalBase / totalCents : 0))
     : Math.round(generalBase * current.pct / 100);
@@ -79,7 +86,8 @@ function computeOn(sales, config) {
       commissionCents: s.reached ? Math.round(s.totalCents * s.rule.pct / 100) : 0,
       missingCents: s.reached ? 0 : Math.max(0, s.rule.aboveCents - s.totalCents + 1),
     })),
-    commissionCents: generalCommission + specialCommission,
+    recompra: { pct: recPct, baseCents: recBase, count: new Set(recLines.map((l) => l.sale)).size, commissionCents: recCommission },
+    commissionCents: generalCommission + specialCommission + recCommission,
   };
 }
 
