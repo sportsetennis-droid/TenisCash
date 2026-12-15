@@ -19,7 +19,7 @@ function cents(v) {
   const c = Math.round(Number(n) * 100);
   return c > 100000000 ? NaN : c; // teto de R$ 1 milhão: acima disso é erro de digitação
 }
-const SAFE = /^(Valor|Parcelas|Data|Cada|Informe|Cart|Compra|O primeiro|Pessoa|Essa|Limite|Situa)/;
+const SAFE = /^(Valor|Parcela|Data|Cada|Informe|Cart|Compra|O primeiro|Pessoa|Essa|Limite|Situa)/;
 function fail(res, err) {
   const msg = String((err && err.message) || '');
   if (SAFE.test(msg)) return res.status(400).json({ error: msg });
