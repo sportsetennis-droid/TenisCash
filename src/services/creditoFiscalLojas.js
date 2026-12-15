@@ -113,8 +113,11 @@ async function ownTransfers(prisma, knownKeys) {
     FROM "FiscalDocument" f JOIN "FiscalIssuer" fi ON fi.id = f."issuerId"
     WHERE f.status = 'authorized' AND f."docType" <> 'NFCE' AND f."xmlContent" ~ '<CFOP>[56]152</CFOP>'`);
   const tag = (x, t) => { const m = new RegExp('<' + t + '>([^<]*)</' + t + '>').exec(x); return m ? m[1] : ''; };
-  const out = [];
+  const out = []; const procSent = {}; // por destino e código de barras: peças já transferidas por nota de regularização
   for (const d of docs) {
+    const isProc = d.xml.includes('<CST>90</CST>');
+    if (isProc) { const to = (/<dest>[\s\S]*?<CNPJ>(\d+)<\/CNPJ>/.exec(d.xml) || [])[1] || '';
+      for (const det of d.xml.match(/<det[\s>][\s\S]*?<\/det>/g) || []) { const k = to + '|' + tag(det, 'cEAN'); procSent[k] = (procSent[k] || 0) + (Number(tag(det, 'qCom')) || 0); } }
     if (d.chave && knownKeys.has(d.chave)) continue;
     const dest = (/<dest>[\s\S]*?<CNPJ>(\d+)<\/CNPJ>/.exec(d.xml) || [])[1] || '';
     for (const det of d.xml.match(/<det[\s>][\s\S]*?<\/det>/g) || []) {
@@ -122,6 +125,7 @@ async function ownTransfers(prisma, knownKeys) {
       out.push({ from: d.cnpj, to: dest, ean: tag(det, 'cEAN'), code: tag(det, 'cProd'), q, icms: Number(tag(det, 'vICMS')) || 0, proc: d.xml.includes('<CST>90</CST>') });
     }
   }
+  out.procSent = procSent;
   return out;
 }
 // "Bipado" = bipe aplicado das contagens de substituição não canceladas (a contagem nova de cada loja).
@@ -192,7 +196,7 @@ async function coverageData(prisma, base) {
       if (o.to.startsWith(GROUP_ROOT)) moves.inRows.push({ cnpj: o.to, tipo: 'transferencia', pid, via, q: o.q, icms: o.icms, proc: o.proc });
     }
   }
-  return { moves, stock, sold, grupo, ownTransferItems: own.length };
+  return { moves, stock, sold, grupo, ownTransferItems: own.length, procSent: own.procSent || {} };
 }
 
 function emptyCoverage() {
@@ -501,7 +505,7 @@ async function pendingTransfers(prisma) {
   for (const row of coverageRows(data, stores, cnpjByStore).rows) {
     const p = splitCoverage(row);
     if (p.semNotaNestaLoja <= 0 || !row.comprador || row.comprador === row.cnpj) continue;
-    need.push({ store: row.store, pid: row.pid, falta: p.semNotaNestaLoja, de: row.comprador,
+    need.push({ store: row.store, cnpj: row.cnpj, pid: row.pid, falta: p.semNotaNestaLoja, de: row.comprador,
       ncm: row.grupoNcm || null, custo: num(row.grupoQ) > 0 ? num(row.grupoValor) / num(row.grupoQ) : 0, icms: p.unit.icms });
   }
   const sizes = need.length ? await prisma.$queryRawUnsafe(`
@@ -521,7 +525,10 @@ async function pendingTransfers(prisma) {
     let left = n.falta;
     for (const z of bySP.get(n.store + '|' + n.pid) || []) {
       if (left <= 0) break;
-      const q = Math.min(left, num(z.qty)); if (q <= 0) continue; left -= q;
+      // Tamanho que já foi em nota de regularização não entra de novo.
+      const jaFoi = num(data.procSent[n.cnpj + '|' + z.barcode]); const usado = Math.min(jaFoi, num(z.qty));
+      if (usado > 0) data.procSent[n.cnpj + '|' + z.barcode] = jaFoi - usado;
+      const q = Math.min(left, num(z.qty) - usado); if (q <= 0) continue; left -= q;
       g.itens.push({ pid: n.pid, ncm: p.ncm || n.ncm || null, origem: p.origem != null ? p.origem : 0, produto: p.name || null, marca: p.brand || null, ref: p.sku || null, tamanho: z.size, codigo: z.barcode, qtd: q, custoUnit: r2(n.custo), icmsUnit: r2(n.icms), valor: r2(q * n.custo), icms: r2(q * n.icms) });
       g.pecas += q; g.valor += q * n.custo; g.icms += q * n.icms; if (!(n.custo > 0)) g.semCusto += q;
     }
