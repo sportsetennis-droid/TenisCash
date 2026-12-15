@@ -24,6 +24,28 @@ assert.equal(periodBounds('2026-Q4').from.toISOString(), '2026-10-01T03:00:00.00
 assert.equal(periodBounds('2026-Q4').to.toISOString(), '2027-01-01T03:00:00.000Z');
 assert.equal(periodBounds('x'), null);
 assert.equal(currentQuarter(new Date('2026-12-15T12:00:00Z')), '2026-Q4');
+// Por produto: duas lojas no mesmo CNPJ dividem o saldo; transferência sem código de barras liga pelo produto.
+{ const { coverageRows } = require('../src/services/creditoFiscalLojas');
+  const stores = [{ id: 'A' }, { id: 'B' }, { id: 'C' }];
+  const cn = new Map([['A', '1'], ['B', '1'], ['C', '2']]);
+  const data = { moves: { inRows: [
+      { cnpj: '1', tipo: 'entrada', pid: 'p', via: 'codigo de barras', q: 10, icms: 100 },
+      { cnpj: '2', tipo: 'transferencia', pid: 'p', via: 'vinculo da importacao', q: 4, icms: 0 },
+      { cnpj: '2', tipo: 'transferencia', pid: null, via: 'sem ligacao', q: 3, icms: 0 }],
+    outRows: [{ cnpj: '1', tipo: 'transferencia', pid: 'p', via: 'vinculo da importacao', q: 4, icms: 0 }] },
+    stock: [{ store: 'B', pid: 'p', qty: 3, venda: 300 }, { store: 'A', pid: 'p', qty: 4, venda: 400 }, { store: 'C', pid: 'p', qty: 5, venda: 500 }, { store: 'C', pid: 'x', qty: 1, venda: 50 }],
+    sold: [{ store: 'A', pid: 'p', q: 1 }],
+    grupo: [{ pid: 'p', q: 10, icms: 100, pis: 10, cofins: 50, comprador: '1' }] };
+  const cv = coverageRows(data, stores, cn);
+  const of = (st, pid) => splitCoverage(cv.rows.find((r) => r.store === st && r.pid === pid));
+  // CNPJ 1: comprou 10, mandou 4, vendeu 1 => saldo 5. Loja A usa 4, sobra 1 para a B.
+  assert.deepEqual([of('A', 'p').comNota, of('B', 'p').comNota, of('B', 'p').semNotaNestaLoja], [4, 1, 2]);
+  // CNPJ 2: recebeu 4 por transferência, tem 5 => 1 sem nota aqui. Produto x nunca teve compra.
+  assert.deepEqual([of('C', 'p').comNota, of('C', 'p').semNotaNestaLoja, of('C', 'x').semNotaDeCompra], [4, 1, 1]);
+  assert.deepEqual(cv.semLigacao['2'], { compra: 0, recebida: 3, enviada: 0 });
+  // As 4 peças transferidas carregavam R$ 40 de ICMS da compra e a transferência destacou zero.
+  assert.deepEqual([cv.naoTransferido['2'].pecas, cv.naoTransferido['2'].icmsDaCompra, cv.naoTransferido['2'].icmsDestacado], [4, 40, 0]);
+  assert.equal(cv.naoTransferido['1'], undefined); }
 console.log('PASS crédito fiscal por loja');
 
 // Regravação de impostos: casa item do banco com item do XML sem trocar linhas iguais.

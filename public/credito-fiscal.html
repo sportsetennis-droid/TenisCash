@@ -86,6 +86,27 @@
     ${box('Transferências emitidas', int(p.transferEmitidas.notas), brl(p.transferEmitidas.valor) + ' · ICMS ' + brl(p.transferEmitidas.icms))}
     ${box('Cupons emitidos', int(p.emitidas.cupons.notas), brl(p.emitidas.cupons.valor) + ' · ICMS ' + brl(p.emitidas.cupons.icms))}
     ${box('Devoluções de venda', int(p.emitidas.devolucoes.notas), brl(p.emitidas.devolucoes.valor))}</div>`;
+  const sg = (v) => (v == null ? '—' : '<span class="' + (v < 0 ? 'neg' : 'pos') + '">' + brl(v) + '</span>');
+  const sell = (e) => {
+    const v = e.seVender; if (!v) return '';
+    const pc = (x) => (x == null ? '—' : (x * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%');
+    const row = (name, k) => `<tr><td>${name} (${pc(v.aliquota[k])})</td><td>${v.debito[k] == null ? '—' : brl(v.debito[k])}</td><td>${brl(e.creditoEmEstoque[k])}</td><td>${sg(v.saldoComCreditoDaLoja[k])}</td><td>${sg(v.saldoSeOCreditoViesse[k])}</td></tr>`;
+    return `<h3>Se a loja vender o estoque de hoje</h3><div class="sub">Estoque a preço de etiqueta: ${brl(v.venda)}. Alíquota: o que os cupons ${v.aliquotaDe === 'loja' ? 'desta loja' : 'do grupo (esta loja ainda não tem cupom)'} destacaram até hoje.</div>
+      <div class="scroll"><table><tr><th>Imposto</th><th>Débito da venda</th><th>Crédito que a loja tem</th><th>Sobra ou falta</th><th>Se o crédito do outro CNPJ viesse</th></tr>${row('ICMS', 'icms')}${row('PIS', 'pis')}${row('COFINS', 'cofins')}</table></div>`;
+  };
+  const transf = (e) => {
+    const t = e.transferencias; if (!t) return '';
+    const m = t.semLigacao || {};
+    return `<h3>Transferências recebidas</h3><div class="grid">
+      ${box('Peças recebidas por transferência', int(t.pecasRecebidas), 'já descontado o que a loja mandou adiante')}
+      ${box('ICMS da compra dessas peças', brl(t.icmsDaCompra), 'destacado nas transferências: ' + brl(t.icmsDestacado))}
+      ${box('ICMS que não veio junto', brl(t.icmsQueNaoVeio), 'ficou no CNPJ que comprou', t.icmsQueNaoVeio > 0 ? 'bad' : 'ok')}
+      ${(m.recebida || m.enviada || m.compra) ? box('Peças de nota que não liguei a produto', int((m.recebida || 0) + (m.enviada || 0) + (m.compra || 0)), 'recebidas ' + int(m.recebida) + ' · enviadas ' + int(m.enviada) + ' · compra ' + int(m.compra), 'warn') : ''}</div>`;
+  };
+  const zero = (p) => (p.paraZerarIcms && p.paraZerarIcms.falta > 0 ? `<p class="sub">Para zerar o ICMS deste trimestre faltam <b>${brl(p.paraZerarIcms.falta)}</b> de crédito${p.paraZerarIcms.compraEstimada ? ', o que equivale a cerca de <b>' + brl(p.paraZerarIcms.compraEstimada) + '</b> em compras com o crédito médio das nossas notas (' + (p.paraZerarIcms.creditoPorRealComprado * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '% do valor)' : ''}. O mesmo crédito pode vir por transferência com destaque: quem define é a contabilidade.</p>` : '');
+  const noXml = (x) => (!x || !x.notas ? '' : `<div class="card"><h2>Notas sem o XML guardado: ${int(x.notas)}</h2><div class="sub">Somam ${brl(x.valor)}. Os impostos de ${int(x.itensSemImposto)} itens delas não entram na conta. Com o arquivo XML de cada uma eu completo.</div>
+    <details><summary>Ver a lista</summary><div class="scroll"><table class="items"><tr><th>Data</th><th>Emitente</th><th>Nº</th><th>Tipo</th><th>Valor</th><th>Chave</th></tr>
+    ${x.lista.map((n) => `<tr><td>${n.data ? String(n.data).slice(0, 10).split('-').reverse().join('/') : ''}</td><td>${esc(n.emitente || '')}</td><td>${esc(n.numero || '')}</td><td>${esc(n.tipo)}</td><td class="n">${brl(n.valor)}</td><td><small>${esc(n.chave || '')}</small></td></tr>`).join('')}</table></div></details></div>`);
   const stock = (e, id) => {
     const from = Object.entries(e.notaEmOutroCnpj || {}).map(([k, v]) => `${esc(k)}: ${int(v)}`).join(' · ');
     const c = e.creditoEmOutroCnpj;
@@ -94,9 +115,8 @@
       ${box('Com nota no CNPJ da loja', int(e.comNota), '', 'ok')}
       ${box('Nota em outro CNPJ', int(e.semNotaNestaLoja), from, e.semNotaNestaLoja ? 'bad' : '')}
       ${box('Sem nota de compra', int(e.semNotaDeCompra), 'nenhum CNPJ tem a entrada', e.semNotaDeCompra ? 'warn' : '')}
-      ${box('Sem código de barras', int(e.semCodigo), 'não dá para conferir')}
       ${box('Crédito que está em outro CNPJ', brl(c.icms + c.pis + c.cofins), 'ICMS ' + brl(c.icms) + ' · PIS ' + brl(c.pis) + ' · COFINS ' + brl(c.cofins), 'warn')}
-    </div>${id && (e.semNotaNestaLoja + e.semNotaDeCompra) ? `<p><button class="sec" data-items="${id}">Ver produtos sem nota nesta loja</button></p><div id="items-${id}"></div>` : ''}`;
+    </div>${sell(e)}${transf(e)}${id && (e.semNotaNestaLoja + e.semNotaDeCompra) ? `<p><button class="sec" data-items="${id}">Ver produtos sem nota nesta loja</button></p><div id="items-${id}"></div>` : ''}`;
   };
   async function load(fresh) {
     $('msg').style.display = 'block'; $('msg').textContent = 'Carregando…'; $('out').innerHTML = '';
@@ -113,10 +133,10 @@
       const lojas = d.lojas.map((l) => l.semCnpj
         ? `<div class="card"><h2>${esc(l.code)} · ${esc(l.name)}</h2><div class="sub">Sem CNPJ vinculado: não há como apurar.</div><h3>Estoque de hoje</h3>${stock(l.estoque)}</div>`
         : `<div class="card"><h2>${esc(l.code)} · ${esc(l.name)}</h2><div class="sub">CNPJ ${cnpj(l.cnpj)}</div>
-            <h3>Trimestre ${esc(d.quarter)}</h3>${taxTable(l.trimestre)}${notes(l.trimestre)}
+            <h3>Trimestre ${esc(d.quarter)}</h3>${taxTable(l.trimestre)}${zero(l.trimestre)}${notes(l.trimestre)}
             <h3>Acumulado (tudo que está no sistema)</h3>${taxTable(l.acumulado)}${notes(l.acumulado)}
             <h3>Estoque de hoje</h3>${stock(l.estoque, l.storeId)}</div>`).join('');
-      $('out').innerHTML = geral + lojas; $('msg').style.display = 'none';
+      $('out').innerHTML = geral + lojas + noXml(d.semXml); $('msg').style.display = 'none';
     } catch (e) { $('msg').textContent = e.message; }
   }
   document.addEventListener('click', async (ev) => {
@@ -124,9 +144,9 @@
     const id = b.getAttribute('data-items'), slot = $('items-' + id); b.disabled = true; slot.textContent = 'Carregando…';
     try {
       const d = await api('/credito-fiscal/' + encodeURIComponent(id) + '/itens');
-      slot.innerHTML = `<p class="sub">${int(d.total)} códigos${d.total > d.items.length ? ' (mostrando os ' + int(d.items.length) + ' maiores)' : ''}</p><div class="scroll"><table class="items">
-        <tr><th>Produto</th><th>Tam.</th><th>Código</th><th>Na loja</th><th>Sem nota</th><th>Motivo</th></tr>
-        ${d.items.map((i) => `<tr><td>${esc(i.produto || '(sem cadastro)')}<br><small>${esc(i.marca || '')} ${esc(i.ref || '')}</small></td><td>${esc(i.tamanho || '')}</td><td>${esc(i.ean)}</td><td class="n">${int(i.estoque)}</td><td class="n">${int(i.semNota)}</td><td>${esc(i.motivo)}</td></tr>`).join('')}</table></div>`;
+      slot.innerHTML = `<p class="sub">${int(d.total)} produtos${d.total > d.items.length ? ' (mostrando os ' + int(d.items.length) + ' maiores)' : ''}</p><div class="scroll"><table class="items">
+        <tr><th>Produto</th><th>Na loja</th><th>Com nota</th><th>Sem nota</th><th>Motivo</th></tr>
+        ${d.items.map((i) => `<tr><td>${esc(i.produto || '(sem cadastro)')}<br><small>${esc(i.marca || '')} ${esc(i.ref || '')}</small></td><td class="n">${int(i.estoque)}</td><td class="n">${int(i.comNota)}</td><td class="n">${int(i.semNota)}</td><td>${esc(i.motivo)}</td></tr>`).join('')}</table></div>`;
     } catch (e) { slot.textContent = e.message; b.disabled = false; }
   });
   $('q').addEventListener('change', () => load(false));
