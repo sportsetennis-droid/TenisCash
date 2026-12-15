@@ -80,7 +80,9 @@ const BC = `bc AS (SELECT ps.barcode, (array_agg(ps."productId" ORDER BY p.activ
   des AS (SELECT upper(trim(e.description)) AS k, min(coalesce(eb.pid, e."productId")) AS pid
     FROM "XmlFiscalItem" e JOIN "XmlFiscalDocument" ed ON ed.id = e."fiscalDocumentId" LEFT JOIN bc eb ON eb.barcode = e.ean
     WHERE coalesce(ed."docType", 'entrada') = 'entrada' AND length(trim(e.description)) >= 8
-    GROUP BY 1 HAVING count(DISTINCT coalesce(eb.pid, e."productId")) = 1 AND count(*) FILTER (WHERE coalesce(eb.pid, e."productId") IS NULL) = 0)`;
+    GROUP BY 1 HAVING count(DISTINCT coalesce(eb.pid, e."productId")) = 1 AND count(*) FILTER (WHERE coalesce(eb.pid, e."productId") IS NULL) = 0),
+  -- Notas de transferência com crédito de ICMS emitidas pelo TenisCash para regularizar peça que já está na loja.
+  procdocs AS (SELECT "accessKey" FROM "FiscalDocument" WHERE status = 'authorized' AND "docType" <> 'NFCE' AND "xmlContent" LIKE '%<CST>90</CST>%' AND "xmlContent" ~ '<CFOP>[56]152</CFOP>')`;
 const PID_JOINS = `
   LEFT JOIN bc b1 ON b1.barcode = i.ean
   LEFT JOIN bc b2 ON b2.barcode = i."supplierCode"
@@ -95,10 +97,11 @@ async function noteMoves(prisma) {
   const side = (col, tipos) => prisma.$queryRawUnsafe(`
     WITH ${BC}
     SELECT ${DIG(col)} AS cnpj, coalesce(d."docType", 'entrada') AS tipo, ${PID} AS pid, ${VIA} AS via,
-      sum(i.quantity)::float AS q, sum(coalesce(i."icmsValue", 0))::float AS icms, array_agg(DISTINCT d."accessKey") FILTER (WHERE d."docType" = 'transferencia') AS chaves
+      sum(i.quantity)::float AS q, sum(coalesce(i."icmsValue", 0))::float AS icms, array_agg(DISTINCT d."accessKey") FILTER (WHERE d."docType" = 'transferencia') AS chaves,
+      (d."accessKey" IN (SELECT "accessKey" FROM procdocs)) AS proc
     FROM "XmlFiscalItem" i JOIN "XmlFiscalDocument" d ON d.id = i."fiscalDocumentId" ${PID_JOINS}
     WHERE ${DIG(col)} LIKE $1 AND coalesce(d."docType", 'entrada') IN (${tipos}) AND i.quantity > 0
-    GROUP BY 1, 2, 3, 4`, GROUP_ROOT + '%');
+    GROUP BY 1, 2, 3, 4, d."accessKey" IN (SELECT "accessKey" FROM procdocs)`, GROUP_ROOT + '%');
   const [inRows, outRows] = await Promise.all([side('d."recipientCnpj"', `'entrada', 'transferencia'`), side('d."issuerCnpj"', `'transferencia'`)]);
   return { inRows, outRows };
 }
@@ -115,7 +118,7 @@ async function ownTransfers(prisma, knownKeys) {
     const dest = (/<dest>[\s\S]*?<CNPJ>(\d+)<\/CNPJ>/.exec(d.xml) || [])[1] || '';
     for (const det of d.xml.match(/<det[\s>][\s\S]*?<\/det>/g) || []) {
       const q = Number(tag(det, 'qCom')) || 0; if (q <= 0) continue;
-      out.push({ from: d.cnpj, to: dest, ean: tag(det, 'cEAN'), code: tag(det, 'cProd'), q, icms: Number(tag(det, 'vICMS')) || 0 });
+      out.push({ from: d.cnpj, to: dest, ean: tag(det, 'cEAN'), code: tag(det, 'cProd'), q, icms: Number(tag(det, 'vICMS')) || 0, proc: d.xml.includes('<CST>90</CST>') });
     }
   }
   return out;
@@ -174,8 +177,8 @@ async function coverageData(prisma, base) {
     for (const o of own) {
       const pid = byCode.get(o.ean) || byCode.get(o.code) || byCode.get(String(o.code || '').replace(/^0+/, '')) || byCode.get(tail(o.code)) || null;
       const via = pid ? (byCode.get(o.ean) ? 'codigo de barras' : 'codigo do fornecedor') : 'sem ligacao';
-      moves.outRows.push({ cnpj: o.from, tipo: 'transferencia', pid, via, q: o.q, icms: o.icms });
-      if (o.to.startsWith(GROUP_ROOT)) moves.inRows.push({ cnpj: o.to, tipo: 'transferencia', pid, via, q: o.q, icms: o.icms });
+      moves.outRows.push({ cnpj: o.from, tipo: 'transferencia', pid, via, q: o.q, icms: o.icms, proc: o.proc });
+      if (o.to.startsWith(GROUP_ROOT)) moves.inRows.push({ cnpj: o.to, tipo: 'transferencia', pid, via, q: o.q, icms: o.icms, proc: o.proc });
     }
   }
   return { moves, stock, sold, grupo, ownTransferItems: own.length };
@@ -215,7 +218,7 @@ function splitCoverage(row) {
 function coverageRows(data, stores, cnpjByStore) {
   const K = (c, p) => c + '|' + p;
   const bal = new Map();
-  const at = (c, p) => { const k = K(c, p); if (!bal.has(k)) bal.set(k, { compra: 0, recebida: 0, enviada: 0, vendida: 0, icmsRecebido: 0 }); return bal.get(k); };
+  const at = (c, p) => { const k = K(c, p); if (!bal.has(k)) bal.set(k, { compra: 0, recebida: 0, recebidaProc: 0, enviada: 0, vendida: 0, icmsRecebido: 0 }); return bal.get(k); };
   const semLigacao = {}; // por CNPJ: peças de nota que não ligaram a produto nenhum
   const via = {};
   const miss = (c) => (semLigacao[c] = semLigacao[c] || { compra: 0, recebida: 0, enviada: 0 });
@@ -223,7 +226,7 @@ function coverageRows(data, stores, cnpjByStore) {
     const campo = r.tipo === 'transferencia' ? 'recebida' : 'compra';
     via[r.via] = (via[r.via] || 0) + num(r.q);
     if (!r.pid) { miss(r.cnpj)[campo] += num(r.q); continue; }
-    const b = at(r.cnpj, r.pid); b[campo] += num(r.q); if (campo === 'recebida') b.icmsRecebido += num(r.icms);
+    const b = at(r.cnpj, r.pid); b[campo] += num(r.q); if (campo === 'recebida') { b.icmsRecebido += num(r.icms); if (r.proc) b.recebidaProc += num(r.q); }
   }
   for (const r of data.moves.outRows) { if (!r.pid) { miss(r.cnpj).enviada += num(r.q); continue; } at(r.cnpj, r.pid).enviada += num(r.q); }
   for (const r of data.sold) { const c = cnpjByStore.get(r.store); if (c) at(c, r.pid).vendida += num(r.q); }
@@ -235,7 +238,8 @@ function coverageRows(data, stores, cnpjByStore) {
     const cnpj = cnpjByStore.get(st.store) || null;
     const b = cnpj ? at(cnpj, st.pid) : { compra: 0, recebida: 0, enviada: 0, vendida: 0, icmsRecebido: 0 };
     const k = K(cnpj, st.pid);
-    if (cnpj && !left.has(k)) left.set(k, Math.max(0, b.compra + b.recebida - b.enviada - b.vendida));
+    // Nota emitida para regularizar peça que já está na loja cobre essa peça: venda antiga sem nota não a consome.
+    if (cnpj && !left.has(k)) left.set(k, Math.max(0, b.compra + b.recebida - num(b.recebidaProc) - b.enviada - b.vendida) + num(b.recebidaProc));
     const g = grupo.get(st.pid) || {};
     const row = { store: st.store, cnpj, pid: st.pid, qty: num(st.qty), venda: num(st.venda), saldo: cnpj ? left.get(k) : 0, ...b,
       grupoQ: g.q, grupoIcms: g.icms, grupoPis: g.pis, grupoCofins: g.cofins, grupoValor: g.valor, grupoNcm: g.ncm, comprador: g.comprador };
