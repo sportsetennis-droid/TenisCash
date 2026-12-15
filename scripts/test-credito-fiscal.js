@@ -1,0 +1,27 @@
+const assert = require('assert');
+const { splitCoverage, periodBounds, currentQuarter } = require('../src/services/creditoFiscalLojas');
+const base = { cnpj: '44052617000207', grupoQ: 10, grupoIcms: 100, grupoPis: 10, grupoCofins: 50 };
+// Tudo coberto: entrou 5 por compra, tem 3 na loja.
+let p = splitCoverage({ ...base, qty: 3, compra: 5, recebida: 0, enviada: 0, vendida: 0 });
+assert.deepEqual([p.comNota, p.semNotaNestaLoja, p.semNotaDeCompra], [3, 0, 0]);
+assert.equal(p.unit.icms, 10);
+// Saldo de notas menor que o estoque: comprou 5, transferiu 2, vendeu 2, tem 4 na loja.
+p = splitCoverage({ ...base, qty: 4, compra: 5, recebida: 0, enviada: 2, vendida: 2 });
+assert.deepEqual([p.comNota, p.semNotaNestaLoja], [1, 3]);
+// Nunca entrou por nota nesta loja, mas outro CNPJ comprou.
+p = splitCoverage({ ...base, qty: 2, compra: 0, recebida: 0, enviada: 0, vendida: 0 });
+assert.deepEqual([p.comNota, p.semNotaNestaLoja, p.semNotaDeCompra], [0, 2, 0]);
+// Sem nota de compra em nenhum CNPJ: não inventa crédito.
+p = splitCoverage({ cnpj: '44052617000207', qty: 2, compra: 0, recebida: 0, enviada: 0, vendida: 0, grupoQ: null });
+assert.deepEqual([p.semNotaNestaLoja, p.semNotaDeCompra, p.unit.icms], [0, 2, 0]);
+// Transferência recebida cobre.
+p = splitCoverage({ ...base, qty: 2, compra: 0, recebida: 2, enviada: 0, vendida: 0 });
+assert.equal(p.comNota, 2);
+// Loja sem CNPJ vinculado: nada é dado como coberto.
+p = splitCoverage({ ...base, cnpj: null, qty: 2, compra: 5 });
+assert.equal(p.comNota, 0);
+assert.equal(periodBounds('2026-Q4').from.toISOString(), '2026-10-01T03:00:00.000Z');
+assert.equal(periodBounds('2026-Q4').to.toISOString(), '2027-01-01T03:00:00.000Z');
+assert.equal(periodBounds('x'), null);
+assert.equal(currentQuarter(new Date('2026-12-15T12:00:00Z')), '2026-Q4');
+console.log('PASS crédito fiscal por loja');
