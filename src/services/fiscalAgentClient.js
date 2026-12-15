@@ -82,6 +82,8 @@ async function agentVersion(url) {
 function minVersionFor(path, body) {
   // >=2.5 — distribuição de NF-e (notas emitidas contra a loja) e Ciência da Operação.
   if (path === '/distdfe' || path === '/ciencia') return 2.5;
+  // >=2.6 — transferência com crédito de ICMS (CST 90 com valor informado por item).
+  if (body && Array.isArray(body.items) && body.items.some((i) => String(i.cstIcms) === '90')) return 2.6;
   if (path === '/emit-nfce' && body) {
     const d = String((body.customer && (body.customer.cpfCnpj || body.customer.cpf)) || '').replace(/\D/g, '');
     if (d.length === 11 || d.length === 14) return 2.2;

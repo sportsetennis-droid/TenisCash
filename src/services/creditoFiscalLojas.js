@@ -157,7 +157,7 @@ async function coverageData(prisma, base) {
     prisma.$queryRawUnsafe(`
       WITH ${BC}
       SELECT ${PID} AS pid, sum(i.quantity)::float AS q, sum(coalesce(i."icmsValue", 0))::float AS icms, sum(coalesce(i."pisValue", 0))::float AS pis,
-        sum(coalesce(i."cofinsValue", 0))::float AS cofins, sum(i."totalValue")::float AS valor,
+        sum(coalesce(i."cofinsValue", 0))::float AS cofins, sum(i."totalValue")::float AS valor, mode() WITHIN GROUP (ORDER BY i.ncm) AS ncm,
         (array_agg(${DIG('d."recipientCnpj"')} ORDER BY i.quantity DESC))[1] AS comprador
       FROM "XmlFiscalItem" i JOIN "XmlFiscalDocument" d ON d.id = i."fiscalDocumentId" ${PID_JOINS}
       WHERE coalesce(d."docType", 'entrada') = 'entrada' AND i.quantity > 0 AND ${PID} IS NOT NULL
@@ -238,7 +238,7 @@ function coverageRows(data, stores, cnpjByStore) {
     if (cnpj && !left.has(k)) left.set(k, Math.max(0, b.compra + b.recebida - b.enviada - b.vendida));
     const g = grupo.get(st.pid) || {};
     const row = { store: st.store, cnpj, pid: st.pid, qty: num(st.qty), venda: num(st.venda), saldo: cnpj ? left.get(k) : 0, ...b,
-      grupoQ: g.q, grupoIcms: g.icms, grupoPis: g.pis, grupoCofins: g.cofins, grupoValor: g.valor, comprador: g.comprador };
+      grupoQ: g.q, grupoIcms: g.icms, grupoPis: g.pis, grupoCofins: g.cofins, grupoValor: g.valor, grupoNcm: g.ncm, comprador: g.comprador };
     if (cnpj) left.set(k, Math.max(0, left.get(k) - Math.min(row.qty, row.saldo)));
     rows.push(row);
   }
@@ -487,7 +487,7 @@ async function pendingTransfers(prisma) {
     const p = splitCoverage(row);
     if (p.semNotaNestaLoja <= 0 || !row.comprador || row.comprador === row.cnpj) continue;
     need.push({ store: row.store, pid: row.pid, falta: p.semNotaNestaLoja, de: row.comprador,
-      custo: num(row.grupoQ) > 0 ? num(row.grupoValor) / num(row.grupoQ) : 0, icms: p.unit.icms });
+      ncm: row.grupoNcm || null, custo: num(row.grupoQ) > 0 ? num(row.grupoValor) / num(row.grupoQ) : 0, icms: p.unit.icms });
   }
   const sizes = need.length ? await prisma.$queryRawUnsafe(`
     SELECT x."storeId" AS store, ps."productId" AS pid, ps.id AS "sizeId", ps.size, ps.barcode, least(x.cnt, ss.stock)::float AS qty
@@ -495,7 +495,7 @@ async function pendingTransfers(prisma) {
     JOIN "ProductSize" ps ON ps.id = x."productSizeId" WHERE ss.stock > 0 ORDER BY ps.size`) : [];
   const bySP = new Map();
   for (const z of sizes) { const k = z.store + '|' + z.pid; if (!bySP.has(k)) bySP.set(k, []); bySP.get(k).push(z); }
-  const prods = need.length ? await prisma.product.findMany({ where: { id: { in: [...new Set(need.map((n) => n.pid))] } }, select: { id: true, name: true, brand: true, sku: true } }) : [];
+  const prods = need.length ? await prisma.product.findMany({ where: { id: { in: [...new Set(need.map((n) => n.pid))] } }, select: { id: true, name: true, brand: true, sku: true, ncm: true, origem: true } }) : [];
   const prod = new Map(prods.map((p) => [p.id, p]));
   const out = new Map();
   for (const n of need) {
@@ -507,12 +507,41 @@ async function pendingTransfers(prisma) {
     for (const z of bySP.get(n.store + '|' + n.pid) || []) {
       if (left <= 0) break;
       const q = Math.min(left, num(z.qty)); if (q <= 0) continue; left -= q;
-      g.itens.push({ produto: p.name || null, marca: p.brand || null, ref: p.sku || null, tamanho: z.size, codigo: z.barcode, qtd: q, custoUnit: r2(n.custo), icmsUnit: r2(n.icms), valor: r2(q * n.custo), icms: r2(q * n.icms) });
+      g.itens.push({ pid: n.pid, ncm: p.ncm || n.ncm || null, origem: p.origem != null ? p.origem : 0, produto: p.name || null, marca: p.brand || null, ref: p.sku || null, tamanho: z.size, codigo: z.barcode, qtd: q, custoUnit: r2(n.custo), icmsUnit: r2(n.icms), valor: r2(q * n.custo), icms: r2(q * n.icms) });
       g.pecas += q; g.valor += q * n.custo; g.icms += q * n.icms; if (!(n.custo > 0)) g.semCusto += q;
     }
   }
   const grupos = [...out.values()].map((g) => ({ ...g, valor: r2(g.valor), icms: r2(g.icms) })).sort((a, b) => (a.de + a.para).localeCompare(b.de + b.para));
   return { generatedAt: new Date().toISOString(), pecas: grupos.reduce((t, g) => t + g.pecas, 0), valor: r2(grupos.reduce((t, g) => t + g.valor, 0)), icms: r2(grupos.reduce((t, g) => t + g.icms, 0)), grupos };
+}
+
+// Corpo pronto para a emissão (POST /api/fiscal/emit-nfe55) de uma nota de transferência com o crédito de ICMS.
+// Formato do Ajuste SINIEF 33/24: CST 90, base e alíquota zeradas, vICMS = crédito da compra das peças.
+// Só entra peça com código de barras, NCM e custo; o resto volta em "fora" com o motivo. Não emite nada.
+async function transferPayload(prisma, { de, para, max } = {}) {
+  const d = await pendingTransfers(prisma);
+  const g = d.grupos.find((x) => x.de === de && x.para === para);
+  if (!g) return { error: 'Não há transferência pendente de ' + de + ' para ' + para + '.' };
+  const stores = await prisma.store.findMany({ where: { code: { in: [de, para] } }, select: { code: true, fiscalIssuerId: true } });
+  const iss = async (code) => { const st = stores.find((x) => x.code === code); return st && st.fiscalIssuerId ? prisma.fiscalIssuer.findUnique({ where: { id: st.fiscalIssuerId } }) : null; };
+  const [from, to] = [await iss(de), await iss(para)];
+  if (!from || !to) return { error: 'Loja sem CNPJ emissor vinculado.' };
+  if (!to.ie) return { error: 'Destinatário sem inscrição estadual no cadastro.' };
+  const fora = [], items = [];
+  const lim = Math.min(Number(max) > 0 ? Number(max) : 900, 900);
+  for (const it of g.itens) {
+    const motivo = !/^[0-9]{8,14}$/.test(String(it.codigo || '')) ? 'sem código de barras' : !/^[0-9]{8}$/.test(String(it.ncm || '').replace(/D/g, '')) ? 'sem NCM' : !(it.custoUnit > 0) ? 'sem custo' : !it.produto ? 'sem nome' : null;
+    if (motivo) { fora.push({ produto: it.produto, tamanho: it.tamanho, codigo: it.codigo, qtd: it.qtd, motivo }); continue; }
+    if (items.length >= lim) continue;
+    items.push({ sku: String(it.codigo), ean: String(it.codigo), name: String(it.produto + ' ' + (it.tamanho || '')).trim(), ncm: String(it.ncm).replace(/D/g, ''), origem: it.origem || 0,
+      cfop: '5152', qty: it.qtd, unitPrice: it.custoUnit, cstIcms: '90', vIcmsCredito: r2(it.qtd * it.icmsUnit), cstPisCofins: '49' });
+  }
+  const body = { issuerId: from.id, natOp: 'Transferencia de Mercadoria - Estabelecimentos mesmo titular', items,
+    customer: { cpfCnpj: to.cnpj, name: to.companyName, ie: to.ie, indIEDest: '1', indFinal: 0, indPres: 0,
+      addr: { xLgr: to.street, nro: to.number || 'S/N', xCpl: to.complement, xBairro: to.neighborhood, cMun: to.cityCode, xMun: to.city, UF: to.state || 'PB', CEP: to.zip, fone: to.phone } },
+    payment: { tPag: '90', valor: 0, modFrete: 9, infAdFisco: 'Transferencia de mercadoria entre estabelecimentos do mesmo titular com transferencia de credito de ICMS das operacoes anteriores, nos termos do Convenio ICMS 109/24. Mercadoria ja se encontra no estabelecimento destinatario.' } };
+  return { de, para, linhas: items.length, pecas: items.reduce((t, i) => t + i.qty, 0), valor: r2(items.reduce((t, i) => t + i.qty * i.unitPrice, 0)), icms: r2(items.reduce((t, i) => t + i.vIcmsCredito, 0)),
+    restam: g.itens.length - fora.length - items.length, fora, body };
 }
 
 let cache = { at: 0, key: '', value: null };
@@ -524,4 +553,4 @@ async function report(prisma, opts = {}) {
   return value;
 }
 
-module.exports = { report, storeItems, pendingTransfers, unlinkedTransfers, splitCoverage, coverageRows, periodBounds, currentQuarter };
+module.exports = { report, storeItems, pendingTransfers, transferPayload, unlinkedTransfers, splitCoverage, coverageRows, periodBounds, currentQuarter };

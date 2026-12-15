@@ -524,7 +524,7 @@ export async function emitNFe55({ issuer, pfxPath, pfxSenha, items, payment, cus
     // indFinal 0 = normal (transferência entre estabelecimentos NÃO é consumidor final);
     // 1 = consumidor final (venda). Default 1 mantém o comportamento legado de venda.
     finNFe: finNFe || 1, indFinal: customer.indFinal != null ? customer.indFinal : 1,
-    indPres: customer.indPres || 2, // 2=operação não-presencial pela internet (Nuvemshop)
+    indPres: customer.indPres != null ? customer.indPres : 2, // 2=operação não-presencial pela internet (Nuvemshop)
     indIntermed: 0, // 0 = operação sem intermediador/marketplace (obrigatório NFe 4.00)
     procEmi: 0, verProc: 'TenisCash/1.0',
   });
@@ -612,6 +612,7 @@ export async function emitNFe55({ issuer, pfxPath, pfxSenha, items, payment, cus
   //   Sem esses campos o comportamento é o de VENDA (legado) — retrocompatível.
   //   NUNCA emitir transferência com CST 00: geraria débito de ICMS indevido.
   const isSimples = String(issuer.crt) === '1';
+  let totalBC = 0; // base do ICMS: só os itens tributados a 20%
   items.forEach((it, idx) => {
     const qty = Number(it.qty) || 1;
     const vTot = +(qty * (Number(it.unitPrice) || 0)).toFixed(2);
@@ -624,9 +625,15 @@ export async function emitNFe55({ issuer, pfxPath, pfxSenha, items, payment, cus
       const semIcms = ['40', '41', '50', '51'].includes(cstIcms); // grupo ICMS40: só orig+CST
       if (semIcms) {
         nfe.tagProdICMS(idx, { orig: it.origem != null ? it.origem : 0, CST: cstIcms });
+      } else if (cstIcms === '90') {
+        // Transferência entre estabelecimentos do mesmo titular COM transferência de crédito
+        // (formato do Ajuste SINIEF 33/24): base e alíquota zeradas, vICMS = crédito informado por item.
+        const vCred = +(Number(it.vIcmsCredito) || 0).toFixed(2);
+        totalICMS += vCred;
+        nfe.tagProdICMS(idx, { orig: it.origem != null ? it.origem : 0, CST: '90', modBC: 3, vBC: '0.00', pICMS: '0.0000', vICMS: vCred.toFixed(2) });
       } else {
         const vICMS = +(vTot * 0.20).toFixed(2);
-        totalICMS += vICMS;
+        totalICMS += vICMS; totalBC += vTot;
         nfe.tagProdICMS(idx, { orig: it.origem != null ? it.origem : 0, CST: cstIcms, modBC: 3, vBC: vTot.toFixed(2), pICMS: '20.0000', vICMS: vICMS.toFixed(2) });
       }
       const cstPisCofins = String(it.cstPisCofins || '01');
@@ -643,11 +650,9 @@ export async function emitNFe55({ issuer, pfxPath, pfxSenha, items, payment, cus
       }
     }
   });
-  // Sem débito de ICMS (transferência) → base total tem que ir 0.00, senão a SEFAZ acusa divergência.
-  const semDebitoIcms = !isSimples && totalICMS === 0;
 
   nfe.tagTotal({ ICMSTot: {
-    vBC: (isSimples || semDebitoIcms) ? '0.00' : totalProd.toFixed(2), vICMS: totalICMS.toFixed(2),
+    vBC: isSimples ? '0.00' : totalBC.toFixed(2), vICMS: totalICMS.toFixed(2),
     vICMSDeson: '0.00', vFCPUFDest: '0.00', vICMSUFDest: '0.00', vICMSUFRemet: '0.00',
     vFCP: '0.00', vBCST: '0.00', vST: '0.00', vFCPST: '0.00', vFCPSTRet: '0.00',
     vProd: totalProd.toFixed(2),
@@ -673,8 +678,10 @@ export async function emitNFe55({ issuer, pfxPath, pfxSenha, items, payment, cus
   nfe.tagDetPag([detPagObj]);
 
   // Pedido / referência opcional
+  if (payment.infAdFisco && !(payment.xPed || payment.nuvemshopOrderId)) nfe.tagInfAdic({ infAdFisco: String(payment.infAdFisco).slice(0, 2000) });
   if (payment.xPed || payment.nuvemshopOrderId) {
     nfe.tagInfAdic({
+      ...(payment.infAdFisco ? { infAdFisco: String(payment.infAdFisco).slice(0, 2000) } : {}),
       infCpl: (payment.xPed ? ('Pedido: ' + payment.xPed + '. ') : '') +
               (payment.nuvemshopOrderId ? ('Nuvemshop ID: ' + payment.nuvemshopOrderId) : ''),
     });
