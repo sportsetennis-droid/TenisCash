@@ -36,4 +36,8 @@ assert.equal(s.direction, null);
 assert.equal(e.salesCompare({}, 1, '2027-01-01'), null);
 assert.equal(e.addDays('2026-12-15', 30), '2027-01-14');
 assert.equal(e.ymd(new Date('2026-12-16T02:30:00Z')), '2026-12-15');
+// auditoria 15/12: conteúdo torto não derruba, janela da rodada vale na média
+assert.throws(() => e.cleanContent({ sections: [null] }), /sem itens|sem texto/);
+s = e.salesCompare({ startDay: '2027-01-01', dueDay: '2027-01-11', prev30SalesCents: 1000000 }, 0, '2027-01-01');
+assert.deepEqual([s.beforePerDayCents, s.direction], [100000, null]);
 console.log('PASS escola questionário invertido');

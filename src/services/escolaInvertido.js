@@ -5,7 +5,10 @@
 const crypto = require('crypto');
 
 const SLUG = 'invertido';
-const DAYS = Number(process.env.ESCOLA_DIAS_COMPROMISSO || 30);
+const envDays = Number(process.env.ESCOLA_DIAS_COMPROMISSO);
+const DAYS = Number.isInteger(envDays) && envDays >= 7 && envDays <= 120 ? envDays : 30;
+// JSONB não guarda a ordem das chaves: para comparar dois conteúdos, ordena antes.
+const stable = (v) => (Array.isArray(v) ? v.map(stable) : v && typeof v === 'object' ? Object.keys(v).sort().reduce((o, k) => { o[k] = stable(v[k]); return o; }, {}) : v);
 const TZ_MS = 3 * 3600000; // America/Fortaleza, UTC-3 fixo
 const id = () => crypto.randomUUID();
 const ymd = (d) => new Date(new Date(d).getTime() - TZ_MS).toISOString().slice(0, 10);
@@ -44,9 +47,10 @@ function ensureSchema(prisma) {
 function cleanContent(raw) {
   const c = raw && typeof raw === 'object' ? raw : {};
   const txt = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
-  const sections = (Array.isArray(c.sections) ? c.sections : []).map((s) => ({
+  const obj = (x) => (x && typeof x === 'object' ? x : {});
+  const sections = (Array.isArray(c.sections) ? c.sections : []).map(obj).map((s) => ({
     key: txt(s.key, 4), title: txt(s.title, 80),
-    items: (Array.isArray(s.items) ? s.items : []).map((i) => ({
+    items: (Array.isArray(s.items) ? s.items : []).map(obj).map((i) => ({
       n: Number(i.n), text: txt(i.text, 240), metric: txt(i.metric, 120), metricType: i.metricType === 'sn' ? 'sn' : 'n',
     })),
   }));
@@ -72,7 +76,7 @@ async function saveQuestionario(prisma, raw, userId) {
   await ensureSchema(prisma);
   const content = cleanContent(raw);
   const cur = await activeQuestionario(prisma);
-  if (cur && JSON.stringify(cur.content) === JSON.stringify(content)) return { id: cur.id, version: cur.version, unchanged: true };
+  if (cur && JSON.stringify(stable(cur.content)) === JSON.stringify(stable(content))) return { id: cur.id, version: cur.version, unchanged: true };
   const row = { id: id(), version: (cur ? cur.version : 0) + 1 };
   await prisma.$executeRawUnsafe(`INSERT INTO "EscolaQuestionario" ("id","slug","version","content","createdById") VALUES ($1,$2,$3,$4::jsonb,$5)`,
     row.id, SLUG, row.version, JSON.stringify(content), userId || null);
@@ -81,7 +85,7 @@ async function saveQuestionario(prisma, raw, userId) {
 
 // ---------- vendas do vendedor ----------
 async function salesCents(prisma, sellerId, from, to) {
-  const r = await prisma.sale.aggregate({ _sum: { totalAmount: true }, where: { sellerId, status: 'completed', createdAt: { gte: from, lt: to } } });
+  const r = await prisma.sale.aggregate({ _sum: { totalAmount: true }, where: { sellerId, status: { not: 'canceled' }, createdAt: { gte: from, lt: to } } });
   return Math.round(Number(r._sum.totalAmount || 0) * 100);
 }
 function monthBefore(day) {
@@ -232,9 +236,10 @@ async function logDay(prisma, rid, { value, day, now = new Date() }) {
   if (!r || r.status !== 'ATIVA') throw fail('Compromisso não está aberto.');
   const today = ymd(now);
   const d = day ? String(day).slice(0, 10) : today;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d + 'T12:00:00Z')) || d < asDay(r.startDay) || d > today) throw fail('Dia fora do período do compromisso.');
-  const v = Number(value);
-  if (!Number.isInteger(v) || v < 0 || v > (r.metricType === 'sn' ? 1 : 9999)) throw fail('Número inválido.');
+  const real = /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T12:00:00Z')) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d;
+  if (!real || d < asDay(r.startDay) || d > today) throw fail('Dia fora do período do compromisso.');
+  const v = value;
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > (r.metricType === 'sn' ? 1 : 9999)) throw fail('Número inválido.');
   await prisma.$executeRawUnsafe(`INSERT INTO "EscolaRegistro" ("id","rodadaId","day","value") VALUES ($1,$2,$3::date,$4)
     ON CONFLICT ("rodadaId","day") DO UPDATE SET "value" = EXCLUDED."value"`, id(), r.id, d, v);
   return { day: d, value: v };
@@ -257,7 +262,8 @@ function salesCompare(r, liveSalesCents, today) {
   const end = r.closeDay ? asDay(r.closeDay) : today;
   const days = Math.max(0, diffDays(asDay(r.startDay), end));
   const during = r.closeDay ? r.closeSalesCents : liveSalesCents;
-  const beforePerDay = r.prev30SalesCents == null ? null : Math.round(r.prev30SalesCents / DAYS);
+  const win = r.dueDay ? diffDays(asDay(r.startDay), asDay(r.dueDay)) || DAYS : DAYS; // janela gravada na rodada
+  const beforePerDay = r.prev30SalesCents == null ? null : Math.round(r.prev30SalesCents / win);
   const duringPerDay = days > 0 && during != null ? Math.round(during / days) : null;
   return { prevMonth: r.prevMonth, prevMonthSalesCents: r.prevMonthSalesCents, prev30SalesCents: r.prev30SalesCents, days, duringSalesCents: during,
     beforePerDayCents: beforePerDay, duringPerDayCents: duringPerDay,
@@ -267,9 +273,13 @@ async function measured(prisma, r, { now = new Date() } = {}) {
   if (!r || !r.startDay) return null;
   const today = ymd(now);
   const logs = (await logsOf(prisma, r.id)).map((l) => ({ day: asDay(l.day), value: l.value }));
-  const live = r.status === 'ATIVA' ? await salesCents(prisma, r.sellerId, dayStart(asDay(r.startDay)), new Date(now.getTime() + 1)) : null;
-  const sales = salesCompare(r, live, r.status === 'ATIVA' ? addDays(today, 1) : today);
-  return { logs, number: trend(logs, r.metricType), sales };
+  // Compromisso aberto: a média por dia só conta dia fechado (hoje ainda está no meio). O total mostrado inclui hoje.
+  const live = r.status === 'ATIVA' ? await salesCents(prisma, r.sellerId, dayStart(asDay(r.startDay)), dayStart(today)) : null;
+  const sales = salesCompare(r, live, today);
+  if (sales && r.status === 'ATIVA') sales.totalSalesCents = await salesCents(prisma, r.sellerId, dayStart(asDay(r.startDay)), new Date(now.getTime() + 1));
+  const q = r.itemN ? await getQuestionario(prisma, r.questionarioId) : null;
+  const item = q ? itemsOf(q.content).find((i) => i.n === r.itemN) : null;
+  return { logs, number: trend(logs, r.metricType), sales, itemText: item ? item.text : null };
 }
 const publicRound = (r) => r && ({ id: r.id, numero: r.numero, status: r.status, answers: r.answers || {}, extra: r.extra || '', startedAt: r.startedAt, markedAt: r.markedAt,
   itemN: r.itemN, commitment: r.commitment, metricLabel: r.metricLabel, metricType: r.metricType, committedAt: r.committedAt,
@@ -302,7 +312,8 @@ async function state(prisma, sellerId, { now = new Date() } = {}) {
 async function panel(prisma, { now = new Date() } = {}) {
   await ensureSchema(prisma);
   const all = await prisma.$queryRawUnsafe(`SELECT * FROM "EscolaRodada" ORDER BY "sellerId", "numero" ASC`);
-  const sellers = await prisma.user.findMany({ where: { OR: [{ role: 'seller', active: true }, { id: { in: [...new Set(all.map((r) => r.sellerId))] } }] },
+  // Rodada na conta do dono é teste: não entra no painel.
+  const sellers = await prisma.user.findMany({ where: { OR: [{ role: 'seller', active: true }, { id: { in: [...new Set(all.map((r) => r.sellerId))] }, role: { in: ['seller', 'manager'] } }] },
     select: { id: true, name: true, role: true, active: true, store: { select: { name: true } } }, orderBy: { name: 'asc' } });
   const q = await activeQuestionario(prisma);
   const qCache = new Map();

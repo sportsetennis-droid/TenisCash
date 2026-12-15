@@ -21,6 +21,7 @@ function fail(res, err, where) {
 async function sellerOf(req, res) {
   const asked = String(req.query.seller || (req.body && req.body.sellerId) || '').trim();
   if (!isOwner(req) && !isSeller(req)) { res.status(403).json({ error: 'A Escola é da conta do vendedor.' }); return null; }
+  if (!isOwner(req) && asked && asked !== req.userId) { res.status(403).json({ error: 'Esta conta só abre a própria Escola. Para abrir a de outro vendedor, entre com a conta do dono.' }); return null; }
   const sid = isOwner(req) ? asked : req.userId;
   if (!sid) return { pick: true };
   const u = await prisma.user.findUnique({ where: { id: sid }, select: { id: true, name: true, role: true } });
@@ -74,6 +75,12 @@ router.post('/rodada/:id/compromisso', async (req, res) => {
 router.post('/rodada/:id/registro', async (req, res) => {
   try { const r = await roundOf(req, res); if (!r) return; res.json({ ok: true, ...(await escola.logDay(prisma, r.id, { value: req.body.value, day: req.body.day })) }); }
   catch (err) { fail(res, err, 'registro'); }
+});
+
+// Rodada aberta por engano: quem é dono dela (ou o dono) descarta enquanto não virou compromisso.
+router.delete('/rodada/:id', async (req, res) => {
+  try { const r = await roundOf(req, res); if (!r) return; await escola.discardRound(prisma, r.id); res.json({ ok: true }); }
+  catch (err) { fail(res, err, 'descartar'); }
 });
 
 const admin = express.Router();

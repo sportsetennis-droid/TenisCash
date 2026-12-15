@@ -16,6 +16,7 @@
   .top a { color: var(--p); font-weight: 700; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
   .top h1 { font-size: 18px; margin: 0; }
   .who { font-size: 13px; color: var(--muted); margin: -6px 0 12px; }
+  .who .lk { color: var(--p); font-weight: 700; text-decoration: none; min-height: 44px; min-width: 44px; padding: 0 8px; display: inline-flex; align-items: center; }
   .card { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
   .card h2 { font-size: 16px; margin: 0 0 6px; }
   .card p { font-size: 14px; line-height: 1.5; margin: 6px 0; }
@@ -84,9 +85,11 @@
 <div id="bar" class="bar" style="display:none"><div class="in"><div class="cnt" id="cnt"></div><button class="btn" id="fin">Concluir</button></div></div>
 <script>
 (function () {
-  const TOKEN = localStorage.getItem('loja_token') || localStorage.getItem('tc_token') || localStorage.getItem('tc_admin_token');
   const out = document.getElementById('out'), bar = document.getElementById('bar');
   const SELLER = new URLSearchParams(location.search).get('seller') || '';
+  // Abrindo a Escola de um vendedor escolhido: vale a conta do dono. Sem escolha: a conta da loja (vendedor).
+  const LS = (k) => localStorage.getItem(k);
+  const TOKEN = SELLER ? (LS('tc_admin_token') || LS('loja_token') || LS('tc_token')) : (LS('loja_token') || LS('tc_admin_token') || LS('tc_token'));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const brl = (c) => (Number(c || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const dmy = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
@@ -106,10 +109,10 @@
   const numTxt = (r, v) => (v == null ? '—' : r.metricType === 'sn' ? Math.round(v) + '% dos dias' : String(v).replace('.', ',') + ' por dia');
 
   async function load() {
-    try { S = await api(q('/me')); } catch (e) { out.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return; }
     bar.style.display = 'none';
+    try { S = await api(q('/me')); } catch (e) { out.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return; }
     if (S.questionario && S.questionario.scale && S.questionario.scale.length === 3) SCALE = S.questionario.scale;
-    document.getElementById('who').innerHTML = S.seller ? 'Vendedor: <b>' + esc(S.seller.name) + '</b>' + (S.me.owner ? ' · <a href="/escola.html" style="color:#E5571E;font-weight:700">trocar</a> · <a href="/escola-admin.html" style="color:#E5571E;font-weight:700">painel</a>' : '') : '';
+    document.getElementById('who').innerHTML = S.seller ? 'Vendedor: <b>' + esc(S.seller.name) + '</b>' + (S.me.owner ? ' <a class="lk" href="/escola.html">trocar</a> <a class="lk" href="/escola-admin.html">painel</a>' : '') : '';
     if (S.pick) return renderPick();
     if (!S.questionario) { out.innerHTML = '<div class="empty">O questionário ainda não foi cadastrado.</div>'; return; }
     if (S.open && S.open.status === 'MARCANDO') return renderMarks();
@@ -139,6 +142,14 @@
     catch (e) { const m = document.getElementById('msg'); if (m) { m.textContent = e.message; m.style.color = '#c4160f'; } }
   };
 
+  const discardBtn = () => '<button class="btn sec" id="dsc" style="color:#c4160f">Descartar esta rodada</button>';
+  function wireDiscard() {
+    document.getElementById('dsc').onclick = async () => {
+      if (!confirm('Descartar esta rodada? As marcas feitas nela se perdem.' + (S.active ? ' O compromisso atual continua valendo.' : ''))) return;
+      try { await api('/rodada/' + S.open.id, 'DELETE'); window.scrollTo(0, 0); load(); } catch (e) { const m = document.getElementById('msg'); m.textContent = e.message; m.style.color = '#c4160f'; }
+    };
+  }
+
   // ---------- 1. marcar ----------
   function renderMarks() {
     const Q = S.questionario, A = S.open.answers || {}, B = S.before ? S.before.answers || {} : null;
@@ -148,7 +159,8 @@
         ${row(i.n, 'v', 'Vendedor')}${row(i.n, 'd', 'Douglas')}
         <div class="flag">Marcas diferentes: é aqui que a conversa acontece.</div>
         ${B && B[i.n] ? `<div class="was">Na rodada anterior: vendedor ${esc(mark(B[i.n].v))} · Douglas ${esc(mark(B[i.n].d))}</div>` : ''}</div>`).join('')).join('') +
-      `<h3>${esc(Q.openQuestion || 'O que mais?')}</h3><textarea id="extra" maxlength="2000">${esc(S.open.extra || '')}</textarea><div class="msg" id="msg"></div>`;
+      `<h3>${esc(Q.openQuestion || 'O que mais?')}</h3><textarea id="extra" maxlength="2000">${esc(S.open.extra || '')}</textarea><div class="msg" id="msg"></div>` + discardBtn();
+    wireDiscard();
     const paint = () => {
       let done = 0, diff = 0;
       for (const i of items()) {
@@ -160,21 +172,23 @@
       document.getElementById('cnt').innerHTML = done + ' de ' + items().length + ' itens com as duas marcas<br><b>' + diff + (diff === 1 ? ' diferente' : ' diferentes') + '</b>';
       document.getElementById('fin').disabled = done < items().length;
     };
-    out.querySelectorAll('.row button').forEach((b) => b.onclick = async () => {
-      const n = Number(b.dataset.n), w = b.dataset.w, v = Number(b.dataset.v), prev = A[n] ? A[n][w] : undefined;
+    // Uma gravação por vez, na ordem dos toques: o banco fica igual ao que os dois veem na tela.
+    let queue = Promise.resolve();
+    out.querySelectorAll('.row button').forEach((b) => b.onclick = () => {
+      const n = Number(b.dataset.n), w = b.dataset.w, v = Number(b.dataset.v), rid = S.open.id;
       A[n] = A[n] || {}; A[n][w] = v;
       b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
       paint();
-      try { await api('/rodada/' + S.open.id + '/marcas', 'PATCH', { marks: { [n]: { [w]: v } } }); document.getElementById('msg').textContent = ''; }
-      catch (e) { A[n][w] = prev; b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', Number(x.dataset.v) === prev)); paint(); const m = document.getElementById('msg'); m.textContent = 'Não salvou: ' + e.message; m.style.color = '#c4160f'; }
+      queue = queue.then(() => api('/rodada/' + rid + '/marcas', 'PATCH', { marks: { [n]: { [w]: v } } })).then(() => { const m = document.getElementById('msg'); if (m) m.textContent = ''; })
+        .catch((e) => { const m = document.getElementById('msg'); if (m) { m.textContent = 'Uma marca não salvou (' + e.message + '). Recarregue a página e confira.'; m.style.color = '#c4160f'; } });
     });
     const ex = document.getElementById('extra');
-    ex.onblur = () => api('/rodada/' + S.open.id + '/marcas', 'PATCH', { extra: ex.value }).catch(() => {});
+    ex.onblur = () => { const val = ex.value, rid = S.open.id; queue = queue.then(() => api('/rodada/' + rid + '/marcas', 'PATCH', { extra: val })).catch(() => {}); };
     bar.style.display = 'block';
     const fin = document.getElementById('fin'); fin.textContent = 'Concluir';
     fin.onclick = async () => {
       fin.disabled = true;
-      try { await api('/rodada/' + S.open.id + '/marcas', 'PATCH', { extra: ex.value }); await api('/rodada/' + S.open.id + '/concluir', 'POST'); window.scrollTo(0, 0); load(); }
+      try { await queue; await api('/rodada/' + S.open.id + '/marcas', 'PATCH', { extra: ex.value }); await api('/rodada/' + S.open.id + '/concluir', 'POST'); window.scrollTo(0, 0); load(); }
       catch (e) { fin.disabled = false; const m = document.getElementById('msg'); m.textContent = e.message; m.style.color = '#c4160f'; m.scrollIntoView({ block: 'center' }); }
     };
     paint();
@@ -183,7 +197,7 @@
   // ---------- comparação com a rodada anterior ----------
   function compare(cur) {
     const b = S.before; if (!b) return '';
-    const A = cur.answers || {}, B = b.answers || {}, it = itemBy(b.itemN);
+    const A = cur.answers || {}, B = b.answers || {}, it = b.itemText ? { text: b.itemText } : itemBy(b.itemN);
     const moved = items().filter((i) => A[i.n] && B[i.n] && (A[i.n].v !== B[i.n].v || A[i.n].d !== B[i.n].d));
     const d = (x, y) => (x === y ? esc(mark(y)) : esc(mark(x)) + ' → <b class="' + (y < x ? 'up' : 'down') + '">' + esc(mark(y)) + '</b>');
     return `<h3>Comparação com a rodada ${b.numero}</h3>
@@ -207,7 +221,8 @@
       `<div id="form" style="display:none"><h3>O contrário desse item, com as palavras do vendedor</h3><textarea id="com" maxlength="600" placeholder="Nos próximos ${S.days} dias, eu..."></textarea>
         <h3>O número que o vendedor controla</h3><input type="text" id="ml" maxlength="120"><div style="margin-top:8px"><select id="mt"><option value="n">Lança um número por dia</option><option value="sn">Lança sim ou não por dia</option></select></div>
         <button class="btn" id="ok">Registrar o compromisso de ${S.days} dias</button></div>
-      <div class="msg" id="msg"></div><button class="btn sec" id="bk">Voltar para as marcas</button>`;
+      <div class="msg" id="msg"></div><button class="btn sec" id="bk">Voltar para as marcas</button>` + discardBtn();
+    wireDiscard();
     out.querySelectorAll('.pick').forEach((b) => b.onclick = () => {
       chosen = Number(b.dataset.n); const it = itemBy(chosen);
       out.querySelectorAll('.pick').forEach((x) => x.classList.toggle('on', x === b));
@@ -226,7 +241,7 @@
 
   // ---------- 3. o compromisso, todo dia ----------
   function renderActive() {
-    const R = S.active, it = itemBy(R.itemN), today = (R.logs.find((l) => l.day === S.today) || {}).value;
+    const R = S.active, it = R.itemText ? { text: R.itemText } : itemBy(R.itemN), today = (R.logs.find((l) => l.day === S.today) || {}).value;
     const dayN = Math.min(S.days, Math.round((Date.parse(S.today) - Date.parse(R.startDay)) / 86400000) + 1);
     const last = []; for (let i = 6; i >= 0; i--) { const d = new Date(Date.parse(S.today + 'T12:00:00Z') - i * 86400000).toISOString().slice(0, 10); if (d >= R.startDay) last.push(d); }
     const val = (d) => { const l = R.logs.find((x) => x.day === d); return l ? (R.metricType === 'sn' ? (l.value ? 'sim' : 'não') : l.value) : null; };
@@ -239,7 +254,7 @@
         <div class="days">${last.map((d) => { const v = val(d); return `<span class="${v == null ? 'no' : ''}"><b>${v == null ? '·' : v}</b>${dmy(d).slice(0, 5)}</span>`; }).join('')}</div></div>
       <div class="grid">
         <div class="box"><small>Meu número</small><b>${arrow(R.number.direction)}</b><small>${R.number.first != null ? esc(numTxt(R, R.number.first)) + ' → ' + esc(numTxt(R, R.number.last)) : R.number.days + ' dia(s) lançados'}</small></div>
-        <div class="box"><small>Minha venda no compromisso</small><b>${brl(R.sales.duringSalesCents)}</b><small>${R.sales.prevMonth ? 'mês ' + R.sales.prevMonth.split('-').reverse().join('/') + ': ' + brl(R.sales.prevMonthSalesCents) : ''}</small></div>
+        <div class="box"><small>Minha venda no compromisso</small><b>${brl(R.sales.totalSalesCents)}</b><small>${R.sales.prevMonth ? 'mês ' + R.sales.prevMonth.split('-').reverse().join('/') + ': ' + brl(R.sales.prevMonthSalesCents) : ''}</small></div>
       </div>
       ${R.canRedo ? '<button class="btn" id="redo">Refazer o questionário agora</button>' : (S.me.owner ? '<button class="btn sec" id="early">Refazer antes dos ' + S.days + ' dias</button>' : '')}`;
     const m = document.getElementById('msg');
@@ -255,7 +270,7 @@
       document.getElementById('sv').onclick = () => { if (nv.value === '' || !/^\d+$/.test(nv.value)) { m.textContent = 'Digite o número de hoje.'; m.style.color = '#c4160f'; return; } save(Number(nv.value)); };
     }
     const redo = document.getElementById('redo'), early = document.getElementById('early');
-    if (redo) redo.onclick = start(false);
+    if (redo) redo.onclick = () => { if (confirm('Refazer o questionário agora? É feito cara a cara, com o Douglas.')) start(false)(); };
     if (early) early.onclick = () => { if (confirm('Refazer o questionário antes dos ' + S.days + ' dias? O compromisso atual fecha quando o novo for registrado.')) start(true)(); };
   }
   load();
