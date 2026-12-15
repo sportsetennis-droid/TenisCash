@@ -345,6 +345,10 @@ router.get('/credito-fiscal', async (req, res) => {
     res.json(await require('../services/creditoFiscalLojas').report(prisma, { quarter: req.query.quarter, fresh: req.query.fresh === '1' }));
   } catch (err) { console.error('[financial/credito-fiscal]', err); res.status(500).json({ error: 'Erro ao levantar o crédito fiscal.' }); }
 });
+router.get('/credito-fiscal/sem-ligacao', async (_req, res) => {
+  try { res.set('Cache-Control', 'no-store'); res.json(await require('../services/creditoFiscalLojas').unlinkedTransfers(prisma)); }
+  catch (err) { console.error('[financial/credito-fiscal/sem-ligacao]', err); res.status(500).json({ error: 'Erro no diagnóstico.', detail: String(err.message || '').slice(0, 300) }); }
+});
 router.get('/credito-fiscal/:storeId/itens', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
