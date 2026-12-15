@@ -48,6 +48,12 @@ assert.equal(currentQuarter(new Date('2026-12-15T12:00:00Z')), '2026-Q4');
   assert.equal(cv.naoTransferido['1'], undefined);
   // Peça que chegou por transferência sem destaque não traz crédito para o CNPJ que recebeu.
   assert.deepEqual([of('C', 'p').unitAqui.icms, of('C', 'p').unitAqui.pis, of('A', 'p').unitAqui.icms], [0, 0, 10]); }
+// Nota de regularização cobre a peça mesmo com venda antiga sem nota no histórico.
+{ const { coverageRows } = require('../src/services/creditoFiscalLojas');
+  const data = { moves: { inRows: [{ cnpj: '2', tipo: 'transferencia', pid: 'p', via: 'codigo de barras', q: 1, icms: 6, proc: true }], outRows: [] },
+    stock: [{ store: 'C', pid: 'p', qty: 3, venda: 300 }], sold: [{ store: 'C', pid: 'p', q: 9 }], grupo: [{ pid: 'p', q: 10, icms: 60, pis: 0, cofins: 0, comprador: '1' }] };
+  const p = splitCoverage(coverageRows(data, [{ id: 'C' }], new Map([['C', '2']])).rows[0]);
+  assert.deepEqual([p.comNota, p.semNotaNestaLoja], [1, 2]); }
 console.log('PASS crédito fiscal por loja');
 
 // Regravação de impostos: casa item do banco com item do XML sem trocar linhas iguais.
