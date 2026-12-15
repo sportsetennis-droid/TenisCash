@@ -45,7 +45,9 @@ assert.equal(currentQuarter(new Date('2026-12-15T12:00:00Z')), '2026-Q4');
   assert.deepEqual(cv.semLigacao['2'], { compra: 0, recebida: 3, enviada: 0 });
   // As 4 peças transferidas carregavam R$ 40 de ICMS da compra e a transferência destacou zero.
   assert.deepEqual([cv.naoTransferido['2'].pecas, cv.naoTransferido['2'].icmsDaCompra, cv.naoTransferido['2'].icmsDestacado], [4, 40, 0]);
-  assert.equal(cv.naoTransferido['1'], undefined); }
+  assert.equal(cv.naoTransferido['1'], undefined);
+  // Peça que chegou por transferência sem destaque não traz crédito para o CNPJ que recebeu.
+  assert.deepEqual([of('C', 'p').unitAqui.icms, of('C', 'p').unitAqui.pis, of('A', 'p').unitAqui.icms], [0, 0, 10]); }
 console.log('PASS crédito fiscal por loja');
 
 // Regravação de impostos: casa item do banco com item do XML sem trocar linhas iguais.

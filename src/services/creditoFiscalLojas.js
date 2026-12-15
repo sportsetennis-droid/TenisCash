@@ -76,11 +76,11 @@ async function ownEmissions(prisma, bounds) {
 // ---------- Estoque de hoje contra as notas do CNPJ da loja, PRODUTO a PRODUTO ----------
 // Cada item de nota é ligado a um produto por: código de barras do item; vínculo gravado na importação;
 // ou código do fornecedor que é o próprio código de barras. O que não liga a produto nenhum é contado à parte.
-const BC = `bc AS (SELECT barcode, min("productId") AS pid FROM "ProductSize" WHERE ${EAN_OK('barcode')} GROUP BY 1),
+const BC = `bc AS (SELECT ps.barcode, (array_agg(ps."productId" ORDER BY p.active DESC, ps."productId"))[1] AS pid FROM "ProductSize" ps JOIN "Product" p ON p.id = ps."productId" WHERE ${EAN_OK('ps.barcode')} GROUP BY 1),
   des AS (SELECT upper(trim(e.description)) AS k, min(coalesce(eb.pid, e."productId")) AS pid
     FROM "XmlFiscalItem" e JOIN "XmlFiscalDocument" ed ON ed.id = e."fiscalDocumentId" LEFT JOIN bc eb ON eb.barcode = e.ean
-    WHERE coalesce(ed."docType", 'entrada') = 'entrada' AND coalesce(eb.pid, e."productId") IS NOT NULL AND length(trim(e.description)) >= 8
-    GROUP BY 1 HAVING count(DISTINCT coalesce(eb.pid, e."productId")) = 1)`;
+    WHERE coalesce(ed."docType", 'entrada') = 'entrada' AND length(trim(e.description)) >= 8
+    GROUP BY 1 HAVING count(DISTINCT coalesce(eb.pid, e."productId")) = 1 AND count(*) FILTER (WHERE coalesce(eb.pid, e."productId") IS NULL) = 0)`;
 const PID_JOINS = `
   LEFT JOIN bc b1 ON b1.barcode = i.ean
   LEFT JOIN bc b2 ON b2.barcode = i."supplierCode"
@@ -182,6 +182,9 @@ function splitCoverage(row) {
     semNotaNestaLoja: temCompra ? semNota : 0,
     semNotaDeCompra: temCompra ? 0 : semNota,
     unit: { icms: unit(row.grupoIcms), pis: unit(row.grupoPis), cofins: unit(row.grupoCofins) },
+    // Crédito por peça que entrou de fato neste CNPJ: a compra traz o imposto da compra; a transferência só o ICMS destacado nela.
+    unitAqui: (() => { const c = num(row.compra), e = c + num(row.recebida); if (e <= 0) return { icms: 0, pis: 0, cofins: 0 };
+      return { icms: (c * unit(row.grupoIcms) + num(row.icmsRecebido)) / e, pis: c * unit(row.grupoPis) / e, cofins: c * unit(row.grupoCofins) / e }; })(),
   };
 }
 
@@ -288,7 +291,7 @@ async function build(prisma, { quarter } = {}) {
       c.pecasEstoque += p.qty; c.comNota += p.comNota; c.semNotaNestaLoja += p.semNotaNestaLoja; c.semNotaDeCompra += p.semNotaDeCompra;
       c.vendaEstoque += row.venda; c.vendaComNota += p.qty ? row.venda * p.comNota / p.qty : 0;
       for (const k of ['icms', 'pis', 'cofins']) {
-        c.creditoEmEstoque[k] += p.comNota * p.unit[k];
+        c.creditoEmEstoque[k] += p.comNota * p.unitAqui[k];
         c.creditoEmOutroCnpj[k] += p.semNotaNestaLoja * p.unit[k];
       }
       if (p.semNotaNestaLoja > 0) {
@@ -339,22 +342,25 @@ async function build(prisma, { quarter } = {}) {
   }
 
   const sum = (get) => r2(lojas.reduce((t, l) => t + num(get(l)), 0));
+  // O que é apurado por CNPJ entra uma vez só, mesmo com duas lojas no mesmo CNPJ.
+  const seen = new Set(); const primeiras = lojas.filter((l) => !l.cnpj || (!seen.has(l.cnpj) && seen.add(l.cnpj)));
+  const sumC = (get) => r2(primeiras.reduce((t, l) => t + num(get(l)), 0));
   const geral = {
     trimestre: {
-      credito: { icms: sum((l) => l.trimestre?.credito.icms), pis: sum((l) => l.trimestre?.credito.pis), cofins: sum((l) => l.trimestre?.credito.cofins) },
-      debito: { icms: sum((l) => l.trimestre?.debito.icms), pis: sum((l) => l.trimestre?.debito.pis), cofins: sum((l) => l.trimestre?.debito.cofins) },
-      compras: { notas: sum((l) => l.trimestre?.compras.notas), valor: sum((l) => l.trimestre?.compras.valor) },
-      cupons: { notas: sum((l) => l.trimestre?.emitidas.cupons.notas), valor: sum((l) => l.trimestre?.emitidas.cupons.valor) },
+      credito: { icms: sumC((l) => l.trimestre?.credito.icms), pis: sumC((l) => l.trimestre?.credito.pis), cofins: sumC((l) => l.trimestre?.credito.cofins) },
+      debito: { icms: sumC((l) => l.trimestre?.debito.icms), pis: sumC((l) => l.trimestre?.debito.pis), cofins: sumC((l) => l.trimestre?.debito.cofins) },
+      compras: { notas: sumC((l) => l.trimestre?.compras.notas), valor: sumC((l) => l.trimestre?.compras.valor) },
+      cupons: { notas: sumC((l) => l.trimestre?.emitidas.cupons.notas), valor: sumC((l) => l.trimestre?.emitidas.cupons.valor) },
     },
     acumulado: {
-      compras: { notas: sum((l) => l.acumulado?.compras.notas), valor: sum((l) => l.acumulado?.compras.valor) },
-      transferRecebidas: sum((l) => l.acumulado?.transferRecebidas.notas),
-      transferEmitidas: sum((l) => l.acumulado?.transferEmitidas.notas),
+      compras: { notas: sumC((l) => l.acumulado?.compras.notas), valor: sumC((l) => l.acumulado?.compras.valor) },
+      transferRecebidas: sumC((l) => l.acumulado?.transferRecebidas.notas),
+      transferEmitidas: sumC((l) => l.acumulado?.transferEmitidas.notas),
     },
     estoque: {
       pecasEstoque: sum((l) => l.estoque.pecasEstoque), comNota: sum((l) => l.estoque.comNota),
       semNotaNestaLoja: sum((l) => l.estoque.semNotaNestaLoja), semNotaDeCompra: sum((l) => l.estoque.semNotaDeCompra), vendaEstoque: sum((l) => l.estoque.vendaEstoque),
-      icmsQueNaoVeio: sum((l) => l.estoque.transferencias.icmsQueNaoVeio),
+      icmsQueNaoVeio: sumC((l) => l.estoque.transferencias.icmsQueNaoVeio),
       ligacao: cv.via, transferenciasProprias: cov.ownTransferItems,
       creditoEmEstoque: { icms: sum((l) => l.estoque.creditoEmEstoque.icms), pis: sum((l) => l.estoque.creditoEmEstoque.pis), cofins: sum((l) => l.estoque.creditoEmEstoque.cofins) },
       creditoEmOutroCnpj: { icms: sum((l) => l.estoque.creditoEmOutroCnpj.icms), pis: sum((l) => l.estoque.creditoEmOutroCnpj.pis), cofins: sum((l) => l.estoque.creditoEmOutroCnpj.cofins) },
