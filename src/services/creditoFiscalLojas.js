@@ -238,7 +238,7 @@ function coverageRows(data, stores, cnpjByStore) {
     if (cnpj && !left.has(k)) left.set(k, Math.max(0, b.compra + b.recebida - b.enviada - b.vendida));
     const g = grupo.get(st.pid) || {};
     const row = { store: st.store, cnpj, pid: st.pid, qty: num(st.qty), venda: num(st.venda), saldo: cnpj ? left.get(k) : 0, ...b,
-      grupoQ: g.q, grupoIcms: g.icms, grupoPis: g.pis, grupoCofins: g.cofins, comprador: g.comprador };
+      grupoQ: g.q, grupoIcms: g.icms, grupoPis: g.pis, grupoCofins: g.cofins, grupoValor: g.valor, comprador: g.comprador };
     if (cnpj) left.set(k, Math.max(0, left.get(k) - Math.min(row.qty, row.saldo)));
     rows.push(row);
   }
@@ -471,6 +471,50 @@ async function unlinkedTransfers(prisma) {
   return { total, amostra: grupos.slice(0, 40), amostraSemCaminho: grupos.filter((g) => !g.caminho).slice(0, 40) };
 }
 
+// Peças bipadas que estão na loja com a nota de compra só no CNPJ da matriz: o que falta transferir por nota.
+// Só leitura. Valor da peça = custo médio das notas de compra; ICMS = o destacado nessas notas, por peça.
+async function pendingTransfers(prisma) {
+  const [stores, issuers, data] = await Promise.all([
+    prisma.store.findMany({ where: { active: true }, select: { id: true, code: true, name: true, fiscalIssuerId: true }, orderBy: { code: 'asc' } }),
+    prisma.fiscalIssuer.findMany({ select: { id: true, cnpj: true } }),
+    coverageData(prisma, 'bipado'),
+  ]);
+  const cnpjOf = new Map(issuers.map((i) => [i.id, String(i.cnpj || '').replace(/D/g, '')]));
+  const cnpjByStore = new Map(); const codeByCnpj = new Map();
+  for (const st of stores) { const c = cnpjOf.get(st.fiscalIssuerId); if (c) { cnpjByStore.set(st.id, c); if (!codeByCnpj.has(c)) codeByCnpj.set(c, st.code); } }
+  const need = [];
+  for (const row of coverageRows(data, stores, cnpjByStore).rows) {
+    const p = splitCoverage(row);
+    if (p.semNotaNestaLoja <= 0 || !row.comprador || row.comprador === row.cnpj) continue;
+    need.push({ store: row.store, pid: row.pid, falta: p.semNotaNestaLoja, de: row.comprador,
+      custo: num(row.grupoQ) > 0 ? num(row.grupoValor) / num(row.grupoQ) : 0, icms: p.unit.icms });
+  }
+  const sizes = need.length ? await prisma.$queryRawUnsafe(`
+    SELECT x."storeId" AS store, ps."productId" AS pid, ps.id AS "sizeId", ps.size, ps.barcode, least(x.cnt, ss.stock)::float AS qty
+    FROM ${BIPADO} x JOIN "StoreStock" ss ON ss."storeId" = x."storeId" AND ss."productSizeId" = x."productSizeId"
+    JOIN "ProductSize" ps ON ps.id = x."productSizeId" WHERE ss.stock > 0 ORDER BY ps.size`) : [];
+  const bySP = new Map();
+  for (const z of sizes) { const k = z.store + '|' + z.pid; if (!bySP.has(k)) bySP.set(k, []); bySP.get(k).push(z); }
+  const prods = need.length ? await prisma.product.findMany({ where: { id: { in: [...new Set(need.map((n) => n.pid))] } }, select: { id: true, name: true, brand: true, sku: true } }) : [];
+  const prod = new Map(prods.map((p) => [p.id, p]));
+  const out = new Map();
+  for (const n of need) {
+    const st = stores.find((x) => x.id === n.store);
+    const key = n.de + '>' + n.store;
+    if (!out.has(key)) out.set(key, { de: codeByCnpj.get(n.de) || n.de, deCnpj: n.de, para: st.code, paraNome: st.name, pecas: 0, valor: 0, icms: 0, semCusto: 0, itens: [] });
+    const g = out.get(key); const p = prod.get(n.pid) || {};
+    let left = n.falta;
+    for (const z of bySP.get(n.store + '|' + n.pid) || []) {
+      if (left <= 0) break;
+      const q = Math.min(left, num(z.qty)); if (q <= 0) continue; left -= q;
+      g.itens.push({ produto: p.name || null, marca: p.brand || null, ref: p.sku || null, tamanho: z.size, codigo: z.barcode, qtd: q, custoUnit: r2(n.custo), icmsUnit: r2(n.icms), valor: r2(q * n.custo), icms: r2(q * n.icms) });
+      g.pecas += q; g.valor += q * n.custo; g.icms += q * n.icms; if (!(n.custo > 0)) g.semCusto += q;
+    }
+  }
+  const grupos = [...out.values()].map((g) => ({ ...g, valor: r2(g.valor), icms: r2(g.icms) })).sort((a, b) => (a.de + a.para).localeCompare(b.de + b.para));
+  return { generatedAt: new Date().toISOString(), pecas: grupos.reduce((t, g) => t + g.pecas, 0), valor: r2(grupos.reduce((t, g) => t + g.valor, 0)), icms: r2(grupos.reduce((t, g) => t + g.icms, 0)), grupos };
+}
+
 let cache = { at: 0, key: '', value: null };
 async function report(prisma, opts = {}) {
   const key = String(opts.quarter || '') + '|' + (opts.base === 'tudo' ? 'tudo' : 'bipado');
@@ -480,4 +524,4 @@ async function report(prisma, opts = {}) {
   return value;
 }
 
-module.exports = { report, storeItems, unlinkedTransfers, splitCoverage, coverageRows, periodBounds, currentQuarter };
+module.exports = { report, storeItems, pendingTransfers, unlinkedTransfers, splitCoverage, coverageRows, periodBounds, currentQuarter };

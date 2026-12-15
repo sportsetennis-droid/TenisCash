@@ -345,6 +345,14 @@ router.get('/credito-fiscal', async (req, res) => {
     res.json(await require('../services/creditoFiscalLojas').report(prisma, { quarter: req.query.quarter, base: req.query.base, fresh: req.query.fresh === '1' }));
   } catch (err) { console.error('[financial/credito-fiscal]', err); res.status(500).json({ error: 'Erro ao levantar o crédito fiscal.' }); }
 });
+router.get('/credito-fiscal/transferencias-pendentes', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const d = await require('../services/creditoFiscalLojas').pendingTransfers(prisma);
+    if (req.query.resumo === '1') d.grupos = d.grupos.map(({ itens, ...g }) => ({ ...g, linhas: itens.length }));
+    res.json(d);
+  } catch (err) { console.error('[financial/credito-fiscal/transferencias-pendentes]', err); res.status(500).json({ error: 'Erro ao montar as transferências.', detail: String(err.message || '').slice(0, 300) }); }
+});
 router.get('/credito-fiscal/sem-ligacao', async (_req, res) => {
   try { res.set('Cache-Control', 'no-store'); res.json(await require('../services/creditoFiscalLojas').unlinkedTransfers(prisma)); }
   catch (err) { console.error('[financial/credito-fiscal/sem-ligacao]', err); res.status(500).json({ error: 'Erro no diagnóstico.', detail: String(err.message || '').slice(0, 300) }); }
