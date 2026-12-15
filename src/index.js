@@ -507,6 +507,7 @@ app.use('/api/promos', promoRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/qr', qrRoutes);
 app.use('/api/seller', sellerRoutes);
+app.use('/api/escola', require('./routes/escola')); // Escola: questionário invertido do vendedor
 app.use('/api/crediario', require('./routes/crediario')); // Cartão Digital Sports & Tennis (crediário interno)
 app.use('/api/stores', storesRoutes);
 app.use('/api/messages', messagesRoutes);
@@ -2610,6 +2611,14 @@ const server = app.listen(PORT, '0.0.0.0', () => {
 
   // Pulso do vendedor (dono 17/11/2026): mensagem 1 hora antes do expediente de cada vendedor.
   // Roda a cada 5 min (Fortaleza); 1 envio por vendedor por dia. PULSE_WHATSAPP=off desliga.
+  try {
+    const { prisma: escPrisma } = require('./middleware');
+    require('./services/escolaInvertido').ensureSchema(escPrisma)
+      .then(() => console.log('[escola] tabelas ok'))
+      .catch((e) => console.error('[escola] erro:', e.message));
+  } catch (e) {
+    console.error('[escola] falha ao iniciar:', e.message);
+  }
   try {
     const { prisma: credPrisma } = require('./middleware');
     require('./services/crediario').syncSellers(credPrisma)
