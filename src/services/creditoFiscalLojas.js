@@ -84,14 +84,15 @@ const BC = `bc AS (SELECT ps.barcode, (array_agg(ps."productId" ORDER BY p.activ
   -- Notas de transferência com crédito de ICMS emitidas pelo TenisCash para regularizar peça que já está na loja.
   procdocs AS (SELECT "accessKey" FROM "FiscalDocument" WHERE status = 'authorized' AND "docType" <> 'NFCE' AND "xmlContent" LIKE '%<CST>90</CST>%' AND "xmlContent" ~ '<CFOP>[56]152</CFOP>')`;
 const PID_JOINS = `
+  LEFT JOIN "Product" px ON px.id = i."supplierCode"
   LEFT JOIN bc b1 ON b1.barcode = i.ean
   LEFT JOIN bc b2 ON b2.barcode = i."supplierCode"
   LEFT JOIN bc b3 ON b3.barcode = ltrim(i."supplierCode", '0')
   LEFT JOIN bc b4 ON b4.barcode = substring(i."supplierCode" from '-([0-9]{8,14})$')
   LEFT JOIN des ON des.k = upper(trim(i.description))`;
 // A descrição só liga quando é idêntica à de nota de compra e essa descrição pertence a um único produto.
-const PID = `coalesce(b1.pid, i."productId", b2.pid, b3.pid, b4.pid, des.pid)`;
-const VIA = `CASE WHEN b1.pid IS NOT NULL THEN 'codigo de barras' WHEN i."productId" IS NOT NULL THEN 'vinculo da importacao' WHEN b2.pid IS NOT NULL OR b3.pid IS NOT NULL OR b4.pid IS NOT NULL THEN 'codigo do fornecedor' WHEN des.pid IS NOT NULL THEN 'descricao da compra' ELSE 'sem ligacao' END`;
+const PID = `coalesce(px.id, b1.pid, i."productId", b2.pid, b3.pid, b4.pid, des.pid)`;
+const VIA = `CASE WHEN px.id IS NOT NULL OR b1.pid IS NOT NULL THEN 'codigo de barras' WHEN i."productId" IS NOT NULL THEN 'vinculo da importacao' WHEN b2.pid IS NOT NULL OR b3.pid IS NOT NULL OR b4.pid IS NOT NULL THEN 'codigo do fornecedor' WHEN des.pid IS NOT NULL THEN 'descricao da compra' ELSE 'sem ligacao' END`;
 
 async function noteMoves(prisma) {
   const side = (col, tipos) => prisma.$queryRawUnsafe(`
@@ -172,11 +173,21 @@ async function coverageData(prisma, base) {
   if (own.length) {
     const tail = (c) => (/-([0-9]{8,14})$/.exec(String(c || '')) || [])[1] || '';
     const codes = [...new Set(own.flatMap((o) => [o.ean, o.code, String(o.code || '').replace(/^0+/, ''), tail(o.code)]).filter((c) => /^[0-9]{8,14}$/.test(c)))];
-    const sizes = codes.length ? await prisma.productSize.findMany({ where: { barcode: { in: codes } }, select: { barcode: true, productId: true } }) : [];
-    const byCode = new Map(sizes.map((x) => [x.barcode, x.productId]));
+    const sizes = codes.length ? await prisma.productSize.findMany({ where: { barcode: { in: codes } }, select: { id: true, barcode: true, productId: true } }) : [];
+    // O mesmo código de barras pode estar em dois produtos: vale o que tem estoque na loja de destino da nota.
+    const cands = new Map();
+    for (const x of sizes) { if (!cands.has(x.barcode)) cands.set(x.barcode, []); cands.get(x.barcode).push(x); }
+    const amb = sizes.filter((x) => new Set(cands.get(x.barcode).map((c) => c.productId)).size > 1).map((x) => x.id);
+    const where = amb.length ? await prisma.$queryRawUnsafe(`SELECT ss."productSizeId" AS sid, ${DIG('fi.cnpj')} AS cnpj FROM "StoreStock" ss JOIN "Store" st ON st.id = ss."storeId" JOIN "FiscalIssuer" fi ON fi.id = st."fiscalIssuerId" WHERE ss.stock > 0 AND ss."productSizeId" = ANY($1::text[])`, amb) : [];
+    const hasAt = new Set(where.map((w) => w.sid + '|' + w.cnpj));
+    const byCodeAt = (code, cnpj) => { const c = cands.get(code); if (!c) return null; const hit = c.find((x) => hasAt.has(x.id + '|' + cnpj)); return (hit || c[0]).productId; };
+    // Nota nossa nova traz o código do produto no cProd: liga direto, sem depender do código de barras.
+    const ids = [...new Set(own.map((o) => String(o.code || '')).filter((c) => c && !/^[0-9]+$/.test(c) && c.length >= 20))];
+    const direct = new Set(ids.length ? (await prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((p) => p.id) : []);
     for (const o of own) {
-      const pid = byCode.get(o.ean) || byCode.get(o.code) || byCode.get(String(o.code || '').replace(/^0+/, '')) || byCode.get(tail(o.code)) || null;
-      const via = pid ? (byCode.get(o.ean) ? 'codigo de barras' : 'codigo do fornecedor') : 'sem ligacao';
+      const at = (c) => byCodeAt(c, o.to);
+      const pid = (direct.has(String(o.code)) ? String(o.code) : null) || at(o.ean) || at(o.code) || at(String(o.code || '').replace(/^0+/, '')) || at(tail(o.code)) || null;
+      const via = pid ? (direct.has(String(o.code)) || cands.has(o.ean) ? 'codigo de barras' : 'codigo do fornecedor') : 'sem ligacao';
       moves.outRows.push({ cnpj: o.from, tipo: 'transferencia', pid, via, q: o.q, icms: o.icms, proc: o.proc });
       if (o.to.startsWith(GROUP_ROOT)) moves.inRows.push({ cnpj: o.to, tipo: 'transferencia', pid, via, q: o.q, icms: o.icms, proc: o.proc });
     }
@@ -537,7 +548,7 @@ async function transferPayload(prisma, { de, para, max } = {}) {
     const motivo = !/^[0-9]{8,14}$/.test(String(it.codigo || '')) ? 'sem código de barras' : !/^[0-9]{8}$/.test(String(it.ncm || '').replace(/D/g, '')) ? 'sem NCM' : !(it.custoUnit > 0) ? 'sem custo' : !it.produto ? 'sem nome' : null;
     if (motivo) { fora.push({ produto: it.produto, tamanho: it.tamanho, codigo: it.codigo, qtd: it.qtd, motivo }); continue; }
     if (items.length >= lim) continue;
-    items.push({ sku: String(it.codigo), ean: String(it.codigo), name: String(it.produto + ' ' + (it.tamanho || '')).trim(), ncm: String(it.ncm).replace(/D/g, ''), origem: it.origem || 0,
+    items.push({ sku: String(it.pid), ean: String(it.codigo), name: String(it.produto + ' ' + (it.tamanho || '')).trim(), ncm: String(it.ncm).replace(/D/g, ''), origem: it.origem || 0,
       cfop: '5152', qty: it.qtd, unitPrice: it.custoUnit, cstIcms: '90', vIcmsCredito: r2(it.qtd * it.icmsUnit), cstPisCofins: '49' });
   }
   const body = { issuerId: from.id, natOp: 'Transferencia de Mercadoria - Estabelecimentos mesmo titular', items,
