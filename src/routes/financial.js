@@ -353,6 +353,12 @@ router.get('/credito-fiscal/transferencias-pendentes', async (req, res) => {
     res.json(d);
   } catch (err) { console.error('[financial/credito-fiscal/transferencias-pendentes]', err); res.status(500).json({ error: 'Erro ao montar as transferências.', detail: String(err.message || '').slice(0, 300) }); }
 });
+router.get('/credito-fiscal/transferencias-pendentes/nota', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json(await require('../services/creditoFiscalLojas').transferPayload(prisma, { de: String(req.query.de || ''), para: String(req.query.para || ''), max: req.query.max }));
+  } catch (err) { console.error('[financial/credito-fiscal/nota]', err); res.status(500).json({ error: 'Erro ao montar a nota.', detail: String(err.message || '').slice(0, 300) }); }
+});
 router.get('/credito-fiscal/sem-ligacao', async (_req, res) => {
   try { res.set('Cache-Control', 'no-store'); res.json(await require('../services/creditoFiscalLojas').unlinkedTransfers(prisma)); }
   catch (err) { console.error('[financial/credito-fiscal/sem-ligacao]', err); res.status(500).json({ error: 'Erro no diagnóstico.', detail: String(err.message || '').slice(0, 300) }); }
