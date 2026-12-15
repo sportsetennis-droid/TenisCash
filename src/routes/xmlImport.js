@@ -88,6 +88,16 @@ router.post('/archive/backfill-issued', async (_req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// Impostos das notas: quantas têm o XML guardado e regravação de ICMS/PIS/COFINS a partir dele.
+router.get('/archive/tax-status', async (_req, res) => {
+  try { await archive.ensureSchema(prisma); res.json(await require('../services/nfeTaxBackfill').status(prisma)); }
+  catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.post('/archive/backfill-taxes', async (req, res) => {
+  try { await archive.ensureSchema(prisma); res.json(await require('../services/nfeTaxBackfill').run(prisma, { limit: req.body && req.body.limit, after: req.body && req.body.after })); }
+  catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // Concilia o arquivo bruto com a consulta operacional: todo XML arquivado que
 // ainda não tem XmlFiscalDocument passa pelo mesmo importador oficial.
 router.post('/archive/import-missing', async (req, res) => {

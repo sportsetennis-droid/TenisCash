@@ -25,3 +25,12 @@ assert.equal(periodBounds('2026-Q4').to.toISOString(), '2027-01-01T03:00:00.000Z
 assert.equal(periodBounds('x'), null);
 assert.equal(currentQuarter(new Date('2026-12-15T12:00:00Z')), '2026-Q4');
 console.log('PASS crédito fiscal por loja');
+
+// Regravação de impostos: casa item do banco com item do XML sem trocar linhas iguais.
+{ const { pairItems } = require('../src/services/nfeTaxBackfill');
+  const db = [{ id: 1, supplierCode: 'A', quantity: 2, totalValue: 100 }, { id: 2, supplierCode: 'A', quantity: 2, totalValue: 100 }, { id: 3, supplierCode: 'B', quantity: 1, totalValue: 50 }, { id: 4, supplierCode: 'Z', quantity: 1, totalValue: 9 }];
+  const xml = [{ supplierCode: 'B', quantity: 1, totalValue: 50, icmsValue: 5 }, { supplierCode: 'A', quantity: 2, totalValue: 100, icmsValue: 10 }, { supplierCode: 'A', quantity: 2, totalValue: 100, icmsValue: 11 }];
+  const r = pairItems(db, xml);
+  assert.deepEqual(r.pairs.map(([d, x]) => [d.id, x.icmsValue]), [[1, 10], [2, 11], [3, 5]]);
+  assert.deepEqual(r.unmatched.map((d) => d.id), [4]); }
+console.log('PASS regravação de impostos');
