@@ -540,6 +540,14 @@ async function pendingTransfers(prisma) {
 // Corpo pronto para a emissão (POST /api/fiscal/emit-nfe55) de uma nota de transferência com o crédito de ICMS.
 // Formato do Ajuste SINIEF 33/24: CST 90, base e alíquota zeradas, vICMS = crédito da compra das peças.
 // Só entra peça com código de barras, NCM e custo; o resto volta em "fora" com o motivo. Não emite nada.
+// Código de barras válido para a SEFAZ: 8, 12, 13 ou 14 dígitos com o dígito verificador certo.
+function gtinOk(code) {
+  const c = String(code || '');
+  if (![8, 12, 13, 14].includes(c.length) || !/^[0-9]+$/.test(c)) return false;
+  let sum = 0;
+  for (let i = c.length - 2, w = 3; i >= 0; i--, w = 4 - w) sum += Number(c[i]) * w;
+  return (10 - (sum % 10)) % 10 === Number(c[c.length - 1]);
+}
 async function transferPayload(prisma, { de, para, max } = {}) {
   const d = await pendingTransfers(prisma);
   const g = d.grupos.find((x) => x.de === de && x.para === para);
@@ -552,7 +560,7 @@ async function transferPayload(prisma, { de, para, max } = {}) {
   const fora = [], items = [];
   const lim = Math.min(Number(max) > 0 ? Number(max) : 900, 900);
   for (const it of g.itens) {
-    const motivo = !/^[0-9]{8,14}$/.test(String(it.codigo || '')) ? 'sem código de barras' : !/^[0-9]{8}$/.test(String(it.ncm || '').replace(/D/g, '')) ? 'sem NCM' : !(it.custoUnit > 0) ? 'sem custo' : !it.produto ? 'sem nome' : null;
+    const motivo = !/^[0-9]{8,14}$/.test(String(it.codigo || '')) ? 'sem código de barras' : !gtinOk(it.codigo) ? 'código de barras inválido' : !/^[0-9]{8}$/.test(String(it.ncm || '').replace(/D/g, '')) ? 'sem NCM' : !(it.custoUnit > 0) ? 'sem custo' : !it.produto ? 'sem nome' : null;
     if (motivo) { fora.push({ produto: it.produto, tamanho: it.tamanho, codigo: it.codigo, qtd: it.qtd, motivo }); continue; }
     if (items.length >= lim) continue;
     items.push({ sku: String(it.pid), ean: String(it.codigo), name: String(it.produto + ' ' + (it.tamanho || '')).trim(), ncm: String(it.ncm).replace(/D/g, ''), origem: it.origem || 0,
@@ -575,4 +583,4 @@ async function report(prisma, opts = {}) {
   return value;
 }
 
-module.exports = { report, storeItems, pendingTransfers, transferPayload, unlinkedTransfers, splitCoverage, coverageRows, periodBounds, currentQuarter };
+module.exports = { report, storeItems, pendingTransfers, transferPayload, gtinOk, unlinkedTransfers, splitCoverage, coverageRows, periodBounds, currentQuarter };
