@@ -44,3 +44,24 @@ console.log('PASS verification: quantities, pending, Adidas, movements, unchange
  assert.match(tela([]),/background:#dcfce7[\s\S]*✓ 37 · 1 un\. conferidas · LOJA06/);
  console.log('ok: tamanho zerado aparece cinza com o motivo');
 }
+
+// Dono 15/12/2026: peça lida no RECEBIMENTO da loja conta como conferida (sem bipe de contagem).
+{
+ const assert=require('node:assert/strict');
+ const {summarizeVariant:resumo}=require('../src/services/stockVerification');
+ const tam={id:'s',size:'40',barcode:'8447628014620',productId:'p',product:{active:true,brand:'Joma'}};
+ const rec=(q=1,at='2026-11-18T15:00:00Z',source='camera-receipt-auto')=>({source,type:q>0?'receipt':'receipt_reverse',quantity:q,createdAt:at});
+ let r=resumo([],[],tam,[rec(),rec()]);
+ assert.equal(r.status,'verified');assert.equal(r.counted,2);assert.equal(r.available,2);
+ r=resumo([],[],tam,[rec(),{type:'sale',quantity:-1,createdAt:'2026-11-20T10:00:00Z'}]);
+ assert.equal(r.status,'verified');assert.equal(r.available,0);assert.equal(r.sold,1);
+ r=resumo([],[],tam,[rec(),rec(-1,'2026-11-18T16:00:00Z','camera-receipt-auto-reverse')]);
+ assert.equal(r.counted,0);assert.equal(r.status,'unverified');
+ // Contagem leu a mesma peça: pareamento cancela a dupla, fica 1.
+ const bip={id:'b',found:true,barcode:'8447628014620',productId:'p',bipedAt:'2026-11-18T14:00:00Z'};
+ r=resumo([bip],[],tam,[rec(),rec(-1,'2026-11-18T15:00:01Z','receipt-count-pairing')]);
+ assert.equal(r.counted,1);assert.equal(r.status,'verified');
+ // Tamanho placeholder não vira verde.
+ assert.equal(resumo([],[],{...tam,size:'T-8447628014620'},[rec()]).status,'pending');
+ console.log('ok: recebimento conta como conferido');
+}
