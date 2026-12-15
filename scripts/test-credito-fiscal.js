@@ -54,6 +54,8 @@ assert.equal(currentQuarter(new Date('2026-12-15T12:00:00Z')), '2026-Q4');
     stock: [{ store: 'C', pid: 'p', qty: 3, venda: 300 }], sold: [{ store: 'C', pid: 'p', q: 9 }], grupo: [{ pid: 'p', q: 10, icms: 60, pis: 0, cofins: 0, comprador: '1' }] };
   const p = splitCoverage(coverageRows(data, [{ id: 'C' }], new Map([['C', '2']])).rows[0]);
   assert.deepEqual([p.comNota, p.semNotaNestaLoja], [1, 2]); }
+{ const { gtinOk } = require('../src/services/creditoFiscalLojas');
+  assert.deepEqual(['7908341493884', '8447534721810', '197862199901', '0197976826465', '7908341493885', '12345', 'SEM GTIN'].map(gtinOk), [true, true, true, true, false, false, false]); }
 console.log('PASS crédito fiscal por loja');
 
 // Regravação de impostos: casa item do banco com item do XML sem trocar linhas iguais.
