@@ -338,6 +338,20 @@ router.put('/profit-settings', async (req, res) => {
 
 // Ajustes trimestrais de LALUR/LACS e creditos confirmados pela contabilidade.
 // Sao separados por CNPJ emissor para nunca consolidar empresas diferentes.
+// Crédito fiscal por loja: notas que entraram e saíram de cada CNPJ e estoque sem nota de entrada.
+router.get('/credito-fiscal', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json(await require('../services/creditoFiscalLojas').report(prisma, { quarter: req.query.quarter, fresh: req.query.fresh === '1' }));
+  } catch (err) { console.error('[financial/credito-fiscal]', err); res.status(500).json({ error: 'Erro ao levantar o crédito fiscal.' }); }
+});
+router.get('/credito-fiscal/:storeId/itens', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json(await require('../services/creditoFiscalLojas').storeItems(prisma, req.params.storeId));
+  } catch (err) { console.error('[financial/credito-fiscal/itens]', err); res.status(500).json({ error: 'Erro ao listar os produtos.' }); }
+});
+
 router.get('/tax-quarter', async (req, res) => {
   try {
     const issuerId = String(req.query.issuerId || '').trim();
