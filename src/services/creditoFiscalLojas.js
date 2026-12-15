@@ -73,69 +73,87 @@ async function ownEmissions(prisma, bounds) {
     GROUP BY 1, 2, 3`, ...params);
 }
 
-// Estoque que está hoje em cada loja contra o saldo de notas do CNPJ da loja, código a código.
-async function coverage(prisma) {
-  return prisma.$queryRawUnsafe(`
-    WITH st AS (
-      SELECT ss."storeId" AS store, ps.barcode AS ean, sum(ss.stock)::float AS qty
-      FROM "StoreStock" ss JOIN "ProductSize" ps ON ps.id = ss."productSizeId"
-      WHERE ss.stock > 0 AND ${EAN_OK('ps.barcode')}
-      GROUP BY 1, 2),
-    lojas AS (
-      SELECT s.id AS store, ${DIG('fi.cnpj')} AS cnpj
-      FROM "Store" s JOIN "FiscalIssuer" fi ON fi.id = s."fiscalIssuerId"),
-    ent AS (
-      SELECT ${DIG('d."recipientCnpj"')} AS cnpj, i.ean,
-        sum(i.quantity) FILTER (WHERE coalesce(d."docType", 'entrada') = 'entrada')::float AS compra,
-        sum(i.quantity) FILTER (WHERE d."docType" = 'transferencia')::float AS recebida
-      FROM "XmlFiscalItem" i JOIN "XmlFiscalDocument" d ON d.id = i."fiscalDocumentId"
-      WHERE ${DIG('d."recipientCnpj"')} LIKE $1 AND ${EAN_OK('i.ean')} AND coalesce(d."docType", 'entrada') IN ('entrada', 'transferencia')
-      GROUP BY 1, 2),
-    sai AS (
-      SELECT ${DIG('d."issuerCnpj"')} AS cnpj, i.ean, sum(i.quantity)::float AS enviada
-      FROM "XmlFiscalItem" i JOIN "XmlFiscalDocument" d ON d.id = i."fiscalDocumentId"
-      WHERE ${DIG('d."issuerCnpj"')} LIKE $1 AND d."docType" = 'transferencia' AND ${EAN_OK('i.ean')}
-      GROUP BY 1, 2),
-    vend AS (
-      SELECT sa."storeId" AS store, ps.barcode AS ean, sum(si.quantity)::float AS vendida
-      FROM "SaleItem" si JOIN "Sale" sa ON sa.id = si."saleId" JOIN "ProductSize" ps ON ps.id = si."productSizeId"
-      WHERE sa.status = 'completed' AND ${EAN_OK('ps.barcode')}
-      GROUP BY 1, 2),
-    grupo AS (
-      SELECT i.ean,
-        sum(i.quantity)::float AS q,
-        sum(coalesce(i."icmsValue", 0))::float AS icms,
-        sum(coalesce(i."pisValue", 0))::float AS pis,
-        sum(coalesce(i."cofinsValue", 0))::float AS cofins,
-        sum(i."totalValue")::float AS valor,
-        (array_agg(${DIG('d."recipientCnpj"')} ORDER BY i.quantity DESC))[1] AS comprador
-      FROM "XmlFiscalItem" i JOIN "XmlFiscalDocument" d ON d.id = i."fiscalDocumentId"
-      WHERE coalesce(d."docType", 'entrada') = 'entrada' AND ${EAN_OK('i.ean')} AND i.quantity > 0
-      GROUP BY 1)
-    SELECT st.store, lojas.cnpj, st.ean, st.qty,
-      coalesce(ent.compra, 0) AS compra, coalesce(ent.recebida, 0) AS recebida,
-      coalesce(sai.enviada, 0) AS enviada, coalesce(vend.vendida, 0) AS vendida,
-      grupo.q AS "grupoQ", grupo.icms AS "grupoIcms", grupo.pis AS "grupoPis", grupo.cofins AS "grupoCofins",
-      grupo.valor AS "grupoValor", grupo.comprador
-    FROM st
-    LEFT JOIN lojas ON lojas.store = st.store
-    LEFT JOIN ent ON ent.cnpj = lojas.cnpj AND ent.ean = st.ean
-    LEFT JOIN sai ON sai.cnpj = lojas.cnpj AND sai.ean = st.ean
-    LEFT JOIN vend ON vend.store = st.store AND vend.ean = st.ean
-    LEFT JOIN grupo ON grupo.ean = st.ean`, GROUP_ROOT + '%');
-}
+// ---------- Estoque de hoje contra as notas do CNPJ da loja, PRODUTO a PRODUTO ----------
+// Cada item de nota é ligado a um produto por: código de barras do item; vínculo gravado na importação;
+// ou código do fornecedor que é o próprio código de barras. O que não liga a produto nenhum é contado à parte.
+const BC = `bc AS (SELECT barcode, min("productId") AS pid FROM "ProductSize" WHERE ${EAN_OK('barcode')} GROUP BY 1)`;
+const PID_JOINS = `
+  LEFT JOIN bc b1 ON b1.barcode = i.ean
+  LEFT JOIN bc b2 ON b2.barcode = i."supplierCode"
+  LEFT JOIN bc b3 ON b3.barcode = ltrim(i."supplierCode", '0')`;
+const PID = `coalesce(b1.pid, i."productId", b2.pid, b3.pid)`;
+const VIA = `CASE WHEN b1.pid IS NOT NULL THEN 'codigo de barras' WHEN i."productId" IS NOT NULL THEN 'vinculo da importacao' WHEN b2.pid IS NOT NULL OR b3.pid IS NOT NULL THEN 'codigo do fornecedor' ELSE 'sem ligacao' END`;
 
-async function stockWithoutCode(prisma) {
-  return prisma.$queryRawUnsafe(`
-    SELECT ss."storeId" AS store, sum(ss.stock)::float AS qty
-    FROM "StoreStock" ss JOIN "ProductSize" ps ON ps.id = ss."productSizeId"
-    WHERE ss.stock > 0 AND NOT (${EAN_OK(`coalesce(ps.barcode, '')`)})
-    GROUP BY 1`);
+async function noteMoves(prisma) {
+  const side = (col, tipos) => prisma.$queryRawUnsafe(`
+    WITH ${BC}
+    SELECT ${DIG(col)} AS cnpj, coalesce(d."docType", 'entrada') AS tipo, ${PID} AS pid, ${VIA} AS via,
+      sum(i.quantity)::float AS q, sum(coalesce(i."icmsValue", 0))::float AS icms, array_agg(DISTINCT d."accessKey") FILTER (WHERE d."docType" = 'transferencia') AS chaves
+    FROM "XmlFiscalItem" i JOIN "XmlFiscalDocument" d ON d.id = i."fiscalDocumentId" ${PID_JOINS}
+    WHERE ${DIG(col)} LIKE $1 AND coalesce(d."docType", 'entrada') IN (${tipos}) AND i.quantity > 0
+    GROUP BY 1, 2, 3, 4`, GROUP_ROOT + '%');
+  const [inRows, outRows] = await Promise.all([side('d."recipientCnpj"', `'entrada', 'transferencia'`), side('d."issuerCnpj"', `'transferencia'`)]);
+  return { inRows, outRows };
+}
+// Transferências emitidas pelo próprio TenisCash que não estão entre as notas importadas.
+async function ownTransfers(prisma, knownKeys) {
+  const docs = await prisma.$queryRawUnsafe(`
+    SELECT f."accessKey" AS chave, ${DIG('fi.cnpj')} AS cnpj, f."xmlContent" AS xml
+    FROM "FiscalDocument" f JOIN "FiscalIssuer" fi ON fi.id = f."issuerId"
+    WHERE f.status = 'authorized' AND f."docType" <> 'NFCE' AND f."xmlContent" ~ '<CFOP>[56]152</CFOP>'`);
+  const tag = (x, t) => { const m = new RegExp('<' + t + '>([^<]*)</' + t + '>').exec(x); return m ? m[1] : ''; };
+  const out = [];
+  for (const d of docs) {
+    if (d.chave && knownKeys.has(d.chave)) continue;
+    const dest = (/<dest>[\s\S]*?<CNPJ>(\d+)<\/CNPJ>/.exec(d.xml) || [])[1] || '';
+    for (const det of d.xml.match(/<det[\s>][\s\S]*?<\/det>/g) || []) {
+      const q = Number(tag(det, 'qCom')) || 0; if (q <= 0) continue;
+      out.push({ from: d.cnpj, to: dest, ean: tag(det, 'cEAN'), code: tag(det, 'cProd'), q, icms: Number(tag(det, 'vICMS')) || 0 });
+    }
+  }
+  return out;
+}
+async function coverageData(prisma) {
+  const [moves, stock, sold, grupo] = await Promise.all([
+    noteMoves(prisma),
+    prisma.$queryRawUnsafe(`
+      SELECT ss."storeId" AS store, ps."productId" AS pid, sum(ss.stock)::float AS qty, sum(ss.stock * coalesce(p.price, 0))::float AS venda
+      FROM "StoreStock" ss JOIN "ProductSize" ps ON ps.id = ss."productSizeId" JOIN "Product" p ON p.id = ps."productId"
+      WHERE ss.stock > 0 GROUP BY 1, 2`),
+    prisma.$queryRawUnsafe(`
+      SELECT sa."storeId" AS store, coalesce(ps."productId", si."productId") AS pid, sum(si.quantity)::float AS q
+      FROM "SaleItem" si JOIN "Sale" sa ON sa.id = si."saleId" LEFT JOIN "ProductSize" ps ON ps.id = si."productSizeId"
+      WHERE sa.status = 'completed' AND coalesce(ps."productId", si."productId") IS NOT NULL GROUP BY 1, 2`),
+    prisma.$queryRawUnsafe(`
+      WITH ${BC}
+      SELECT ${PID} AS pid, sum(i.quantity)::float AS q, sum(coalesce(i."icmsValue", 0))::float AS icms, sum(coalesce(i."pisValue", 0))::float AS pis,
+        sum(coalesce(i."cofinsValue", 0))::float AS cofins, sum(i."totalValue")::float AS valor,
+        (array_agg(${DIG('d."recipientCnpj"')} ORDER BY i.quantity DESC))[1] AS comprador
+      FROM "XmlFiscalItem" i JOIN "XmlFiscalDocument" d ON d.id = i."fiscalDocumentId" ${PID_JOINS}
+      WHERE coalesce(d."docType", 'entrada') = 'entrada' AND i.quantity > 0 AND ${PID} IS NOT NULL
+      GROUP BY 1`),
+  ]);
+  const known = new Set();
+  for (const r of [...moves.inRows, ...moves.outRows]) for (const k of r.chaves || []) if (k) known.add(k);
+  const own = await ownTransfers(prisma, known);
+  if (own.length) {
+    const codes = [...new Set(own.flatMap((o) => [o.ean, o.code, String(o.code || '').replace(/^0+/, '')]).filter((c) => /^[0-9]{8,14}$/.test(c)))];
+    const sizes = codes.length ? await prisma.productSize.findMany({ where: { barcode: { in: codes } }, select: { barcode: true, productId: true } }) : [];
+    const byCode = new Map(sizes.map((x) => [x.barcode, x.productId]));
+    for (const o of own) {
+      const pid = byCode.get(o.ean) || byCode.get(o.code) || byCode.get(String(o.code || '').replace(/^0+/, '')) || null;
+      const via = pid ? (byCode.get(o.ean) ? 'codigo de barras' : 'codigo do fornecedor') : 'sem ligacao';
+      moves.outRows.push({ cnpj: o.from, tipo: 'transferencia', pid, via, q: o.q, icms: o.icms });
+      if (o.to.startsWith(GROUP_ROOT)) moves.inRows.push({ cnpj: o.to, tipo: 'transferencia', pid, via, q: o.q, icms: o.icms });
+    }
+  }
+  return { moves, stock, sold, grupo, ownTransferItems: own.length };
 }
 
 function emptyCoverage() {
   return {
-    pecasEstoque: 0, comNota: 0, semNotaNestaLoja: 0, semNotaDeCompra: 0, semCodigo: 0,
+    pecasEstoque: 0, comNota: 0, semNotaNestaLoja: 0, semNotaDeCompra: 0,
+    vendaEstoque: 0, vendaComNota: 0,
     creditoEmEstoque: { icms: 0, pis: 0, cofins: 0 },
     creditoEmOutroCnpj: { icms: 0, pis: 0, cofins: 0 },
     notaEmOutroCnpj: {},
@@ -146,7 +164,7 @@ function emptyCoverage() {
 // O que a loja tem acima desse saldo está lá sem nota de entrada naquele CNPJ.
 function splitCoverage(row) {
   const qty = num(row.qty);
-  const saldo = Math.max(0, num(row.compra) + num(row.recebida) - num(row.enviada) - num(row.vendida));
+  const saldo = row.saldo != null ? Math.max(0, num(row.saldo)) : Math.max(0, num(row.compra) + num(row.recebida) - num(row.enviada) - num(row.vendida));
   const comNota = row.cnpj ? Math.min(qty, saldo) : 0;
   const semNota = qty - comNota;
   const temCompra = num(row.grupoQ) > 0;
@@ -159,21 +177,68 @@ function splitCoverage(row) {
   };
 }
 
+// Junta tudo por (CNPJ, produto). Lojas que dividem o mesmo CNPJ dividem o mesmo saldo de notas.
+function coverageRows(data, stores, cnpjByStore) {
+  const K = (c, p) => c + '|' + p;
+  const bal = new Map();
+  const at = (c, p) => { const k = K(c, p); if (!bal.has(k)) bal.set(k, { compra: 0, recebida: 0, enviada: 0, vendida: 0, icmsRecebido: 0 }); return bal.get(k); };
+  const semLigacao = {}; // por CNPJ: peças de nota que não ligaram a produto nenhum
+  const via = {};
+  const miss = (c) => (semLigacao[c] = semLigacao[c] || { compra: 0, recebida: 0, enviada: 0 });
+  for (const r of data.moves.inRows) {
+    const campo = r.tipo === 'transferencia' ? 'recebida' : 'compra';
+    via[r.via] = (via[r.via] || 0) + num(r.q);
+    if (!r.pid) { miss(r.cnpj)[campo] += num(r.q); continue; }
+    const b = at(r.cnpj, r.pid); b[campo] += num(r.q); if (campo === 'recebida') b.icmsRecebido += num(r.icms);
+  }
+  for (const r of data.moves.outRows) { if (!r.pid) { miss(r.cnpj).enviada += num(r.q); continue; } at(r.cnpj, r.pid).enviada += num(r.q); }
+  for (const r of data.sold) { const c = cnpjByStore.get(r.store); if (c) at(c, r.pid).vendida += num(r.q); }
+  const grupo = new Map(data.grupo.map((g) => [g.pid, g]));
+  const left = new Map(); // saldo de notas ainda não usado por outra loja do mesmo CNPJ
+  const order = new Map(stores.map((s, i) => [s.id, i]));
+  const rows = [];
+  for (const st of [...data.stock].sort((x, y) => (order.get(x.store) ?? 99) - (order.get(y.store) ?? 99))) {
+    const cnpj = cnpjByStore.get(st.store) || null;
+    const b = cnpj ? at(cnpj, st.pid) : { compra: 0, recebida: 0, enviada: 0, vendida: 0, icmsRecebido: 0 };
+    const k = K(cnpj, st.pid);
+    if (cnpj && !left.has(k)) left.set(k, Math.max(0, b.compra + b.recebida - b.enviada - b.vendida));
+    const g = grupo.get(st.pid) || {};
+    const row = { store: st.store, cnpj, pid: st.pid, qty: num(st.qty), venda: num(st.venda), saldo: cnpj ? left.get(k) : 0, ...b,
+      grupoQ: g.q, grupoIcms: g.icms, grupoPis: g.pis, grupoCofins: g.cofins, comprador: g.comprador };
+    if (cnpj) left.set(k, Math.max(0, left.get(k) - Math.min(row.qty, row.saldo)));
+    rows.push(row);
+  }
+  // Crédito de ICMS da compra das peças que a loja recebeu por transferência e que não veio destacado na transferência.
+  const naoTransferido = {};
+  for (const [k, b] of bal) {
+    const [c, pid] = k.split('|'); const g = grupo.get(pid);
+    const liquido = Math.max(0, b.recebida - b.enviada);
+    if (!liquido || !g || !num(g.q)) continue;
+    const t = (naoTransferido[c] = naoTransferido[c] || { pecas: 0, icmsDaCompra: 0, icmsDestacado: 0 });
+    t.pecas += liquido; t.icmsDaCompra += liquido * num(g.icms) / num(g.q); t.icmsDestacado += b.recebida ? b.icmsRecebido * liquido / b.recebida : 0;
+  }
+  return { rows, semLigacao, via, naoTransferido };
+}
+
 async function build(prisma, { quarter } = {}) {
   const q = periodBounds(quarter) ? quarter : currentQuarter();
   const bounds = periodBounds(q);
-  const [stores, issuers, inAll, outAll, inQ, outQ, ownAll, ownQ, cov, noCode] = await Promise.all([
+  const [stores, issuers, inAll, outAll, inQ, outQ, ownAll, ownQ, cov, semXml] = await Promise.all([
     prisma.store.findMany({ where: { active: true }, select: { id: true, code: true, name: true, fiscalIssuerId: true }, orderBy: { code: 'asc' } }),
     prisma.fiscalIssuer.findMany({ select: { id: true, cnpj: true, fantasyName: true, companyName: true } }),
     xmlMoves(prisma, 'recipient', null), xmlMoves(prisma, 'issuer', null),
     xmlMoves(prisma, 'recipient', bounds), xmlMoves(prisma, 'issuer', bounds),
     ownEmissions(prisma, null), ownEmissions(prisma, bounds),
-    coverage(prisma), stockWithoutCode(prisma),
+    coverageData(prisma), missingXml(prisma),
   ]);
   const digits = (s) => String(s || '').replace(/\D/g, '');
   const issuerById = new Map(issuers.map((i) => [i.id, { ...i, cnpj: digits(i.cnpj) }]));
   const storeCodeByCnpj = new Map();
   for (const s of stores) { const i = issuerById.get(s.fiscalIssuerId); if (i && !storeCodeByCnpj.has(i.cnpj)) storeCodeByCnpj.set(i.cnpj, s.code); }
+
+  const cnpjByStore = new Map();
+  for (const s of stores) { const i = issuerById.get(s.fiscalIssuerId); if (i && i.cnpj) cnpjByStore.set(s.id, i.cnpj); }
+  const cv = coverageRows(cov, stores, cnpjByStore);
 
   const pick = (rows, cnpj, tipo) => move(rows.find((r) => r.cnpj === cnpj && r.tipo === tipo));
   const own = (rows, issuerId) => {
@@ -210,9 +275,10 @@ async function build(prisma, { quarter } = {}) {
     const issuer = issuerById.get(s.fiscalIssuerId) || null;
     const cnpj = issuer ? issuer.cnpj : null;
     const c = emptyCoverage();
-    for (const row of cov.filter((r) => r.store === s.id)) {
+    for (const row of cv.rows.filter((r) => r.store === s.id)) {
       const p = splitCoverage(row);
       c.pecasEstoque += p.qty; c.comNota += p.comNota; c.semNotaNestaLoja += p.semNotaNestaLoja; c.semNotaDeCompra += p.semNotaDeCompra;
+      c.vendaEstoque += row.venda; c.vendaComNota += p.qty ? row.venda * p.comNota / p.qty : 0;
       for (const k of ['icms', 'pis', 'cofins']) {
         c.creditoEmEstoque[k] += p.comNota * p.unit[k];
         c.creditoEmOutroCnpj[k] += p.semNotaNestaLoja * p.unit[k];
@@ -222,9 +288,15 @@ async function build(prisma, { quarter } = {}) {
         c.notaEmOutroCnpj[from] = (c.notaEmOutroCnpj[from] || 0) + p.semNotaNestaLoja;
       }
     }
-    c.semCodigo = num((noCode.find((r) => r.store === s.id) || {}).qty);
-    c.pecasEstoque += c.semCodigo;
+    c.vendaEstoque = r2(c.vendaEstoque); c.vendaComNota = r2(c.vendaComNota);
     for (const k of ['icms', 'pis', 'cofins']) { c.creditoEmEstoque[k] = r2(c.creditoEmEstoque[k]); c.creditoEmOutroCnpj[k] = r2(c.creditoEmOutroCnpj[k]); }
+    const nt = cnpj ? cv.naoTransferido[cnpj] : null;
+    c.transferencias = {
+      pecasRecebidas: nt ? nt.pecas : 0,
+      icmsDaCompra: nt ? r2(nt.icmsDaCompra) : 0, icmsDestacado: nt ? r2(nt.icmsDestacado) : 0,
+      icmsQueNaoVeio: nt ? r2(Math.max(0, nt.icmsDaCompra - nt.icmsDestacado)) : 0,
+      semLigacao: (cnpj && cv.semLigacao[cnpj]) || { compra: 0, recebida: 0, enviada: 0 },
+    };
     return {
       storeId: s.id, code: s.code, name: s.name, cnpj,
       semCnpj: !cnpj,
@@ -233,6 +305,30 @@ async function build(prisma, { quarter } = {}) {
       estoque: c,
     };
   });
+
+  // Se a loja vender o estoque de hoje pelo preço de etiqueta: o imposto da venda contra o crédito das notas.
+  // Alíquota = o que os cupons da própria loja destacaram até hoje; loja sem cupom usa a média do grupo.
+  const vendaDe = (l) => (l.acumulado ? num(l.acumulado.emitidas.cupons.valor) + num(l.acumulado.emitidas.notasVenda.valor) : 0);
+  const TAXES = ['icms', 'pis', 'cofins'];
+  const grupoVenda = lojas.reduce((t, l) => t + vendaDe(l), 0);
+  const grupoRate = {}; for (const k of TAXES) grupoRate[k] = grupoVenda > 0 ? lojas.reduce((t, l) => t + num(l.acumulado?.debito[k]), 0) / grupoVenda : null;
+  const compraValor = lojas.reduce((t, l) => t + num(l.acumulado?.compras.valor), 0);
+  const creditoPorRealComprado = compraValor > 0 ? lojas.reduce((t, l) => t + num(l.acumulado?.compras.icms), 0) / compraValor : null;
+  for (const l of lojas) {
+    const v = vendaDe(l), own = v >= 1000;
+    const rate = {}; for (const k of TAXES) rate[k] = own ? num(l.acumulado.debito[k]) / v : grupoRate[k];
+    const e = l.estoque, deb = {}, aqui = {}, comOutro = {};
+    for (const k of TAXES) {
+      deb[k] = rate[k] == null ? null : r2(e.vendaEstoque * rate[k]);
+      aqui[k] = deb[k] == null ? null : r2(e.creditoEmEstoque[k] - deb[k]);
+      comOutro[k] = deb[k] == null ? null : r2(e.creditoEmEstoque[k] + e.creditoEmOutroCnpj[k] - deb[k]);
+    }
+    e.seVender = { venda: e.vendaEstoque, aliquota: rate, aliquotaDe: own ? 'loja' : 'grupo', debito: deb, saldoComCreditoDaLoja: aqui, saldoSeOCreditoViesse: comOutro };
+    if (l.trimestre) {
+      const falta = Math.max(0, -num(l.trimestre.saldo.icms));
+      l.trimestre.paraZerarIcms = { falta: r2(falta), compraEstimada: creditoPorRealComprado ? r2(falta / creditoPorRealComprado) : null, creditoPorRealComprado };
+    }
+  }
 
   const sum = (get) => r2(lojas.reduce((t, l) => t + num(get(l)), 0));
   const geral = {
@@ -249,35 +345,55 @@ async function build(prisma, { quarter } = {}) {
     },
     estoque: {
       pecasEstoque: sum((l) => l.estoque.pecasEstoque), comNota: sum((l) => l.estoque.comNota),
-      semNotaNestaLoja: sum((l) => l.estoque.semNotaNestaLoja), semNotaDeCompra: sum((l) => l.estoque.semNotaDeCompra), semCodigo: sum((l) => l.estoque.semCodigo),
+      semNotaNestaLoja: sum((l) => l.estoque.semNotaNestaLoja), semNotaDeCompra: sum((l) => l.estoque.semNotaDeCompra), vendaEstoque: sum((l) => l.estoque.vendaEstoque),
+      icmsQueNaoVeio: sum((l) => l.estoque.transferencias.icmsQueNaoVeio),
+      ligacao: cv.via, transferenciasProprias: cov.ownTransferItems,
       creditoEmEstoque: { icms: sum((l) => l.estoque.creditoEmEstoque.icms), pis: sum((l) => l.estoque.creditoEmEstoque.pis), cofins: sum((l) => l.estoque.creditoEmEstoque.cofins) },
       creditoEmOutroCnpj: { icms: sum((l) => l.estoque.creditoEmOutroCnpj.icms), pis: sum((l) => l.estoque.creditoEmOutroCnpj.pis), cofins: sum((l) => l.estoque.creditoEmOutroCnpj.cofins) },
     },
   };
   for (const k of ['icms', 'pis', 'cofins']) geral.trimestre[`saldo_${k}`] = r2(geral.trimestre.credito[k] - geral.trimestre.debito[k]);
-  return { quarter: q, generatedAt: new Date().toISOString(), geral, lojas };
+  return { quarter: q, generatedAt: new Date().toISOString(), geral, lojas, semXml };
 }
 
-// Lista, de uma loja, os códigos que estão no estoque acima do saldo de notas do CNPJ dela.
+// Notas que estão no sistema sem o XML guardado: os impostos delas não entram na conta.
+async function missingXml(prisma) {
+  const notas = await prisma.$queryRawUnsafe(`
+    SELECT d."accessKey" AS chave, d.number AS numero, d."issuerName" AS emitente, d."issueDate" AS data, coalesce(d."totalValue", 0)::float AS valor,
+      coalesce(d."docType", 'entrada') AS tipo, ${DIG('d."recipientCnpj"')} AS destinatario,
+      (SELECT count(*)::int FROM "XmlFiscalItem" i WHERE i."fiscalDocumentId" = d.id AND i."icmsValue" IS NULL AND i."pisValue" IS NULL AND i."cofinsValue" IS NULL) AS "itensSemImposto"
+    FROM "XmlFiscalDocument" d
+    WHERE NOT EXISTS (SELECT 1 FROM "NfeXmlArchive" a WHERE a."accessKey" = d."accessKey")
+    ORDER BY d."issueDate" DESC NULLS LAST`);
+  return { notas: notas.length, valor: r2(notas.reduce((t, n) => t + num(n.valor), 0)), itensSemImposto: notas.reduce((t, n) => t + num(n.itensSemImposto), 0), lista: notas };
+}
+
+// Lista, de uma loja, os produtos que estão no estoque acima do saldo de notas do CNPJ dela.
 async function storeItems(prisma, storeId, { limit = 300 } = {}) {
-  const rows = (await coverage(prisma)).filter((r) => r.store === storeId);
-  const eans = [];
+  const [stores, issuers, data] = await Promise.all([
+    prisma.store.findMany({ where: { active: true }, select: { id: true, code: true, fiscalIssuerId: true }, orderBy: { code: 'asc' } }),
+    prisma.fiscalIssuer.findMany({ select: { id: true, cnpj: true } }),
+    coverageData(prisma),
+  ]);
+  const cnpjOf = new Map(issuers.map((i) => [i.id, String(i.cnpj || '').replace(/\D/g, '')]));
+  const cnpjByStore = new Map();
+  for (const s of stores) { const c = cnpjOf.get(s.fiscalIssuerId); if (c) cnpjByStore.set(s.id, c); }
   const items = [];
-  for (const row of rows) {
+  for (const row of coverageRows(data, stores, cnpjByStore).rows.filter((r) => r.store === storeId)) {
     const p = splitCoverage(row);
     const falta = p.semNotaNestaLoja + p.semNotaDeCompra;
     if (falta <= 0) continue;
-    eans.push(row.ean);
-    items.push({ ean: row.ean, estoque: p.qty, comNota: p.comNota, semNota: falta,
+    items.push({ pid: row.pid, estoque: p.qty, comNota: p.comNota, semNota: falta,
       motivo: p.semNotaDeCompra > 0 ? 'sem nota de compra' : 'nota em outro CNPJ', compradoPor: row.comprador || null,
       compra: num(row.compra), recebida: num(row.recebida), enviada: num(row.enviada), vendida: num(row.vendida),
       credito: r2(falta * (p.unit.icms + p.unit.pis + p.unit.cofins)) });
   }
-  const sizes = eans.length ? await prisma.productSize.findMany({ where: { barcode: { in: eans } }, select: { barcode: true, size: true, product: { select: { name: true, brand: true, sku: true } } } }) : [];
-  const byEan = new Map(sizes.map((s) => [s.barcode, s]));
-  for (const it of items) { const s = byEan.get(it.ean); it.produto = s ? s.product.name : null; it.marca = s ? s.product.brand : null; it.ref = s ? s.product.sku : null; it.tamanho = s ? s.size : null; }
   items.sort((a, b) => b.semNota - a.semNota || b.credito - a.credito);
-  return { total: items.length, items: items.slice(0, limit) };
+  const top = items.slice(0, limit);
+  const prods = top.length ? await prisma.product.findMany({ where: { id: { in: top.map((i) => i.pid) } }, select: { id: true, name: true, brand: true, sku: true } }) : [];
+  const byId = new Map(prods.map((p) => [p.id, p]));
+  for (const it of top) { const p = byId.get(it.pid); it.produto = p ? p.name : null; it.marca = p ? p.brand : null; it.ref = p ? p.sku : null; }
+  return { total: items.length, items: top };
 }
 
 let cache = { at: 0, key: '', value: null };
@@ -289,4 +405,4 @@ async function report(prisma, opts = {}) {
   return value;
 }
 
-module.exports = { report, storeItems, splitCoverage, periodBounds, currentQuarter };
+module.exports = { report, storeItems, splitCoverage, coverageRows, periodBounds, currentQuarter };
