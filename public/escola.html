@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#E5571E">
+<link rel="manifest" href="/manifest.json">
+<title>Escola Sports & Tennis</title>
+<style>
+  :root { --p: #E5571E; --text: #1d1d1f; --muted: #5f5f66; --border: #e5e5ea; --bg: #f5f5f7; --ok: #146c36; --bad: #c4160f; --soft: #fff3ec; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: env(safe-area-inset-top) 0 calc(96px + env(safe-area-inset-bottom)); }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 16px; }
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .top a { color: var(--p); font-weight: 700; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+  .top h1 { font-size: 18px; margin: 0; }
+  .who { font-size: 13px; color: var(--muted); margin: -6px 0 12px; }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .card h2 { font-size: 16px; margin: 0 0 6px; }
+  .card p { font-size: 14px; line-height: 1.5; margin: 6px 0; }
+  .lead { font-size: 20px; font-weight: 800; line-height: 1.25; margin: 4px 0 8px; }
+  ul.rules { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+  h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 20px 0 8px; }
+  .item { background: #fff; border: 2px solid var(--border); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+  .item.diff { border-color: var(--p); background: var(--soft); }
+  .item .t { font-size: 15px; font-weight: 700; line-height: 1.35; }
+  .item .t span { color: var(--muted); font-weight: 800; margin-right: 6px; }
+  .flag { display: none; font-size: 12px; font-weight: 800; color: var(--p); margin-top: 6px; }
+  .item.diff .flag { display: block; }
+  .row { display: grid; grid-template-columns: 76px 1fr 1fr 1fr; gap: 6px; align-items: center; margin-top: 8px; }
+  .row label { font-size: 12px; font-weight: 800; color: var(--muted); }
+  .row button, .sn button { min-height: 44px; border: 1px solid var(--border); background: #fff; border-radius: 10px; font-size: 13px; font-weight: 700; color: var(--text); }
+  .row button.on { background: var(--text); color: #fff; border-color: var(--text); }
+  .row.d button.on { background: var(--p); border-color: var(--p); }
+  .was { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  textarea, input[type=text], input[type=number], select { width: 100%; border: 1px solid var(--border); border-radius: 10px; padding: 12px; font: inherit; font-size: 16px; background: #fff; }
+  textarea { min-height: 96px; resize: vertical; }
+  .btn { display: block; width: 100%; min-height: 50px; border: 0; border-radius: 12px; background: var(--p); color: #fff; font-size: 16px; font-weight: 800; margin-top: 12px; }
+  .btn.sec { background: #fff; color: var(--text); border: 1px solid var(--border); }
+  .btn:disabled { opacity: .45; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--border); padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .bar .in { max-width: 480px; margin: 0 auto; display: flex; gap: 10px; align-items: center; }
+  .bar .cnt { font-size: 13px; font-weight: 700; flex: 1; line-height: 1.35; }
+  .bar .cnt b { color: var(--p); }
+  .bar .btn { width: auto; margin: 0; padding: 0 18px; }
+  .pick { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; min-height: 52px; font-size: 15px; font-weight: 700; }
+  .pick small { display: block; font-weight: 500; color: var(--muted); font-size: 12px; }
+  .pick.on { border: 2px solid var(--p); background: var(--soft); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .box { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  .box small { display: block; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .box b { display: block; font-size: 19px; font-weight: 800; margin-top: 2px; }
+  .up { color: var(--ok); } .down { color: var(--bad); }
+  .hero { background: var(--p); color: #fff; border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+  .hero small { font-size: 12px; font-weight: 700; opacity: .95; }
+  .hero .c { font-size: 19px; font-weight: 800; line-height: 1.3; margin: 6px 0 10px; }
+  .hero .i { font-size: 13px; opacity: .95; line-height: 1.4; }
+  .num { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .num button { width: 56px; height: 56px; border-radius: 14px; border: 1px solid var(--border); background: #fff; font-size: 26px; font-weight: 800; }
+  .num input { text-align: center; font-size: 28px; font-weight: 800; height: 56px; }
+  .sn { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .sn button { min-height: 56px; font-size: 17px; }
+  .sn button.on { background: var(--p); color: #fff; border-color: var(--p); }
+  .days { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 10px; }
+  .days span { min-width: 38px; text-align: center; font-size: 11px; color: var(--muted); background: #f0f0f3; border-radius: 8px; padding: 4px 2px; }
+  .days span b { display: block; font-size: 15px; color: var(--text); }
+  .days span.no b { color: #b9b9c0; }
+  .msg { font-size: 13px; font-weight: 700; margin-top: 8px; min-height: 18px; }
+  .empty { text-align: center; color: var(--muted); padding: 30px 10px; font-size: 15px; line-height: 1.5; }
+  .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tbl td { padding: 7px 4px; border-top: 1px solid #f0f0f3; vertical-align: top; }
+  .tbl td.c { text-align: center; white-space: nowrap; font-weight: 700; }
+  .tbl .ch { background: var(--soft); }
+  @media (min-width: 900px) { .wrap { margin-top: 24px; border-radius: 24px; box-shadow: 0 8px 40px rgba(0,0,0,.12); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>Escola</h1><a id="back" href="javascript:history.length>1?history.back():location.href='/loja.html'">Voltar</a></div>
+  <div id="who" class="who"></div>
+  <div id="out"><div class="empty">Carregando…</div></div>
+</div>
+<div id="bar" class="bar" style="display:none"><div class="in"><div class="cnt" id="cnt"></div><button class="btn" id="fin">Concluir</button></div></div>
+<script>
+(function () {
+  const TOKEN = localStorage.getItem('loja_token') || localStorage.getItem('tc_token') || localStorage.getItem('tc_admin_token');
+  const out = document.getElementById('out'), bar = document.getElementById('bar');
+  const SELLER = new URLSearchParams(location.search).get('seller') || '';
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const brl = (c) => (Number(c || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const dmy = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
+  const q = (p) => p + (SELLER ? (p.includes('?') ? '&' : '?') + 'seller=' + encodeURIComponent(SELLER) : '');
+  if (!TOKEN) { out.innerHTML = '<div class="empty">Entre na sua conta de vendedor para abrir a Escola.<br><br><a href="/loja.html" style="color:#E5571E;font-weight:700">Entrar</a></div>'; return; }
+  async function api(path, method, body) {
+    const r = await fetch('/api/escola' + path, { method: method || 'GET', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Não foi possível concluir.');
+    return d;
+  }
+  let S = null, SCALE = ['nunca', 'às vezes', 'sempre'];
+  const items = () => (S.questionario ? S.questionario.sections.flatMap((s) => s.items) : []);
+  const itemBy = (n) => items().find((i) => i.n === Number(n));
+  const mark = (v) => (v === 0 || v === 1 || v === 2 ? SCALE[v] : '—');
+  const arrow = (d) => (d === 'subiu' ? '<span class="up">▲ subiu</span>' : d === 'caiu' ? '<span class="down">▼ caiu</span>' : d === 'igual' ? 'igual' : 'sem dado ainda');
+  const numTxt = (r, v) => (v == null ? '—' : r.metricType === 'sn' ? Math.round(v) + '% dos dias' : String(v).replace('.', ',') + ' por dia');
+
+  async function load() {
+    try { S = await api(q('/me')); } catch (e) { out.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return; }
+    bar.style.display = 'none';
+    if (S.questionario && S.questionario.scale && S.questionario.scale.length === 3) SCALE = S.questionario.scale;
+    document.getElementById('who').innerHTML = S.seller ? 'Vendedor: <b>' + esc(S.seller.name) + '</b>' + (S.me.owner ? ' · <a href="/escola.html" style="color:#E5571E;font-weight:700">trocar</a> · <a href="/escola-admin.html" style="color:#E5571E;font-weight:700">painel</a>' : '') : '';
+    if (S.pick) return renderPick();
+    if (!S.questionario) { out.innerHTML = '<div class="empty">O questionário ainda não foi cadastrado.</div>'; return; }
+    if (S.open && S.open.status === 'MARCANDO') return renderMarks();
+    if (S.open && S.open.status === 'ESCOLHENDO') return renderChoose();
+    if (S.active) return renderActive();
+    renderStart();
+  }
+
+  function renderPick() {
+    out.innerHTML = '<a class="btn" style="text-align:center;line-height:50px;text-decoration:none;margin:0 0 14px" href="/escola-admin.html">Painel de todos os vendedores</a><h3>Abrir a Escola de um vendedor</h3>' +
+      (S.pick.length ? S.pick.map((s) => `<button class="pick" data-id="${esc(s.id)}">${esc(s.name)}<small>${esc(s.store || '')}</small></button>`).join('') : '<div class="empty">Nenhum vendedor ativo.</div>');
+    out.querySelectorAll('.pick').forEach((b) => b.onclick = () => { location.href = '/escola.html?seller=' + encodeURIComponent(b.dataset.id); });
+  }
+  function intro() {
+    const Q = S.questionario;
+    return `<div class="card">${Q.title ? '<h2>' + esc(Q.title) + '</h2>' : ''}${Q.intro ? '<p>' + esc(Q.intro) + '</p>' : ''}
+      ${Q.rules && Q.rules.length ? '<ul class="rules">' + Q.rules.map((r) => '<li>' + esc(r) + '</li>').join('') + '</ul>' : ''}</div>`;
+  }
+  function renderStart() {
+    const last = S.before;
+    out.innerHTML = intro() + `<div class="card"><h2>${last ? 'Nova rodada' : 'Primeira rodada'}</h2><p>É feita cara a cara: o vendedor e o Douglas, juntos, nesta tela. Cada item recebe duas marcas.</p>
+      <button class="btn" id="go">Começar o questionário</button><div class="msg" id="msg"></div></div>`;
+    document.getElementById('go').onclick = start(false);
+  }
+  const start = (force) => async () => {
+    try { await api('/rodada', 'POST', { sellerId: SELLER || undefined, force }); window.scrollTo(0, 0); load(); }
+    catch (e) { const m = document.getElementById('msg'); if (m) { m.textContent = e.message; m.style.color = '#c4160f'; } }
+  };
+
+  // ---------- 1. marcar ----------
+  function renderMarks() {
+    const Q = S.questionario, A = S.open.answers || {}, B = S.before ? S.before.answers || {} : null;
+    const row = (n, who, label) => `<div class="row ${who}"><label>${label}</label>${[0, 1, 2].map((v) => `<button data-n="${n}" data-w="${who}" data-v="${v}" class="${A[n] && A[n][who] === v ? 'on' : ''}">${esc(SCALE[v])}</button>`).join('')}</div>`;
+    out.innerHTML = intro() + (Q.lead ? '<div class="lead">' + esc(Q.lead) + '</div>' : '') + Q.sections.map((s) => `<h3>${esc(s.key ? s.key + '. ' : '')}${esc(s.title)}</h3>` + s.items.map((i) => `
+      <div class="item" id="it${i.n}"><div class="t"><span>${i.n}.</span>${esc(i.text)}</div>
+        ${row(i.n, 'v', 'Vendedor')}${row(i.n, 'd', 'Douglas')}
+        <div class="flag">Marcas diferentes: é aqui que a conversa acontece.</div>
+        ${B && B[i.n] ? `<div class="was">Na rodada anterior: vendedor ${esc(mark(B[i.n].v))} · Douglas ${esc(mark(B[i.n].d))}</div>` : ''}</div>`).join('')).join('') +
+      `<h3>${esc(Q.openQuestion || 'O que mais?')}</h3><textarea id="extra" maxlength="2000">${esc(S.open.extra || '')}</textarea><div class="msg" id="msg"></div>`;
+    const paint = () => {
+      let done = 0, diff = 0;
+      for (const i of items()) {
+        const a = A[i.n] || {}, both = [0, 1, 2].includes(a.v) && [0, 1, 2].includes(a.d);
+        if (both) done++;
+        const d = both && a.v !== a.d; if (d) diff++;
+        document.getElementById('it' + i.n).classList.toggle('diff', d);
+      }
+      document.getElementById('cnt').innerHTML = done + ' de ' + items().length + ' itens com as duas marcas<br><b>' + diff + (diff === 1 ? ' diferente' : ' diferentes') + '</b>';
+      document.getElementById('fin').disabled = done < items().length;
+    };
+    out.querySelectorAll('.row button').forEach((b) => b.onclick = async () => {
+      const n = Number(b.dataset.n), w = b.dataset.w, v = Number(b.dataset.v), prev = A[n] ? A[n][w] : undefined;
+      A[n] = A[n] || {}; A[n][w] = v;
+      b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      paint();
+      try { await api('/rodada/' + S.open.id + '/marcas', 'PATCH', { marks: { [n]: { [w]: v } } }); document.getElementById('msg').textContent = ''; }
+      catch (e) { A[n][w] = prev; b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', Number(x.dataset.v) === prev)); paint(); const m = document.getElementById('msg'); m.textContent = 'Não salvou: ' + e.message; m.style.color = '#c4160f'; }
+    });
+    const ex = document.getElementById('extra');
+    ex.onblur = () => api('/rodada/' + S.open.id + '/marcas', 'PATCH', { extra: ex.value }).catch(() => {});
+    bar.style.display = 'block';
+    const fin = document.getElementById('fin'); fin.textContent = 'Concluir';
+    fin.onclick = async () => {
+      fin.disabled = true;
+      try { await api('/rodada/' + S.open.id + '/marcas', 'PATCH', { extra: ex.value }); await api('/rodada/' + S.open.id + '/concluir', 'POST'); window.scrollTo(0, 0); load(); }
+      catch (e) { fin.disabled = false; const m = document.getElementById('msg'); m.textContent = e.message; m.style.color = '#c4160f'; m.scrollIntoView({ block: 'center' }); }
+    };
+    paint();
+  }
+
+  // ---------- comparação com a rodada anterior ----------
+  function compare(cur) {
+    const b = S.before; if (!b) return '';
+    const A = cur.answers || {}, B = b.answers || {}, it = itemBy(b.itemN);
+    const moved = items().filter((i) => A[i.n] && B[i.n] && (A[i.n].v !== B[i.n].v || A[i.n].d !== B[i.n].d));
+    const d = (x, y) => (x === y ? esc(mark(y)) : esc(mark(x)) + ' → <b class="' + (y < x ? 'up' : 'down') + '">' + esc(mark(y)) + '</b>');
+    return `<h3>Comparação com a rodada ${b.numero}</h3>
+      <div class="card"><h2>Compromisso anterior</h2><p><b>${it ? b.itemN + '. ' + esc(it.text) : 'Item ' + b.itemN}</b></p><p>${esc(b.commitment || '')}</p>
+        <div class="grid" style="margin-top:8px">
+          <div class="box"><small>${esc(b.metricLabel || 'Número')}</small><b>${arrow(b.number && b.number.direction)}</b><small>${b.number && b.number.first != null ? esc(numTxt(b, b.number.first)) + ' → ' + esc(numTxt(b, b.number.last)) : (b.number ? b.number.days : 0) + ' dia(s) lançados'}</small></div>
+          <div class="box"><small>Venda por dia</small><b>${arrow(b.sales && b.sales.direction)}</b><small>${b.sales && b.sales.beforePerDayCents != null && b.sales.duringPerDayCents != null ? brl(b.sales.beforePerDayCents) + ' → ' + brl(b.sales.duringPerDayCents) : '—'}</small></div>
+        </div></div>
+      <div class="card"><h2>Itens que mudaram de marca</h2>${moved.length ? '<table class="tbl">' + moved.map((i) => `<tr class="${i.n === b.itemN ? 'ch' : ''}"><td>${i.n}. ${esc(i.text)}</td><td class="c">V: ${d(B[i.n].v, A[i.n].v)}<br>D: ${d(B[i.n].d, A[i.n].d)}</td></tr>`).join('') + '</table>' : '<p>Nenhum item mudou de marca.</p>'}</div>`;
+  }
+
+  // ---------- 2. escolher um item e escrever o compromisso ----------
+  function renderChoose() {
+    const R = S.open, A = R.answers || {};
+    const diff = items().filter((i) => A[i.n] && A[i.n].v !== A[i.n].d);
+    let chosen = null;
+    out.innerHTML = `<div class="card"><h2>Marcas diferentes (${diff.length})</h2>${diff.length ? '<table class="tbl">' + diff.map((i) => `<tr><td>${i.n}. ${esc(i.text)}</td><td class="c">V: ${esc(mark(A[i.n].v))}<br>D: ${esc(mark(A[i.n].d))}</td></tr>`).join('') + '</table>' : '<p>As duas marcas bateram em todos os itens.</p>'}
+      ${R.extra ? '<p style="margin-top:10px"><b>Fora da lista:</b> ' + esc(R.extra) + '</p>' : ''}</div>` + compare(R) +
+      `<h3>O vendedor escolhe um item: o que mais pesa</h3><p style="font-size:13px;color:#5f5f66;margin:-2px 0 10px">A escolha é do vendedor.${S.active ? ' Ao registrar, o compromisso anterior fecha.' : ''}</p>` +
+      S.questionario.sections.map((s) => s.items.map((i) => `<button class="pick" data-n="${i.n}">${i.n}. ${esc(i.text)}<small>vendedor ${esc(mark(A[i.n] && A[i.n].v))} · Douglas ${esc(mark(A[i.n] && A[i.n].d))}</small></button>`).join('')).join('') +
+      `<div id="form" style="display:none"><h3>O contrário desse item, com as palavras do vendedor</h3><textarea id="com" maxlength="600" placeholder="Nos próximos ${S.days} dias, eu..."></textarea>
+        <h3>O número que o vendedor controla</h3><input type="text" id="ml" maxlength="120"><div style="margin-top:8px"><select id="mt"><option value="n">Lança um número por dia</option><option value="sn">Lança sim ou não por dia</option></select></div>
+        <button class="btn" id="ok">Registrar o compromisso de ${S.days} dias</button></div>
+      <div class="msg" id="msg"></div><button class="btn sec" id="bk">Voltar para as marcas</button>`;
+    out.querySelectorAll('.pick').forEach((b) => b.onclick = () => {
+      chosen = Number(b.dataset.n); const it = itemBy(chosen);
+      out.querySelectorAll('.pick').forEach((x) => x.classList.toggle('on', x === b));
+      document.getElementById('form').style.display = 'block';
+      document.getElementById('ml').value = it.metric || ''; document.getElementById('mt').value = it.metricType === 'sn' ? 'sn' : 'n';
+      document.getElementById('com').scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+    const msg = (t) => { const m = document.getElementById('msg'); m.textContent = t; m.style.color = '#c4160f'; };
+    document.getElementById('ok').onclick = async (ev) => {
+      ev.target.disabled = true;
+      try { await api('/rodada/' + R.id + '/compromisso', 'POST', { itemN: chosen, commitment: document.getElementById('com').value, metricLabel: document.getElementById('ml').value, metricType: document.getElementById('mt').value }); window.scrollTo(0, 0); load(); }
+      catch (e) { ev.target.disabled = false; msg(e.message); }
+    };
+    document.getElementById('bk').onclick = async () => { try { await api('/rodada/' + R.id + '/voltar', 'POST'); window.scrollTo(0, 0); load(); } catch (e) { msg(e.message); } };
+  }
+
+  // ---------- 3. o compromisso, todo dia ----------
+  function renderActive() {
+    const R = S.active, it = itemBy(R.itemN), today = (R.logs.find((l) => l.day === S.today) || {}).value;
+    const dayN = Math.min(S.days, Math.round((Date.parse(S.today) - Date.parse(R.startDay)) / 86400000) + 1);
+    const last = []; for (let i = 6; i >= 0; i--) { const d = new Date(Date.parse(S.today + 'T12:00:00Z') - i * 86400000).toISOString().slice(0, 10); if (d >= R.startDay) last.push(d); }
+    const val = (d) => { const l = R.logs.find((x) => x.day === d); return l ? (R.metricType === 'sn' ? (l.value ? 'sim' : 'não') : l.value) : null; };
+    out.innerHTML = `<div class="hero"><small>MEU COMPROMISSO · DIA ${dayN} DE ${S.days}</small><div class="c">${esc(R.commitment)}</div>
+        <div class="i">Item que escolhi: ${it ? R.itemN + '. ' + esc(it.text) : R.itemN}<br>${R.daysLeft ? 'Faltam ' + R.daysLeft + ' dia(s). Refazemos em ' + dmy(R.dueDay) + '.' : 'Chegou a hora de refazer o questionário, cara a cara.'}</div></div>
+      <div class="card"><h2>${esc(R.metricLabel)}</h2><p style="color:#5f5f66">Hoje, ${dmy(S.today)}</p>
+        ${R.metricType === 'sn' ? `<div class="sn"><button data-v="1" class="${today === 1 ? 'on' : ''}">Sim</button><button data-v="0" class="${today === 0 ? 'on' : ''}">Não</button></div>`
+          : `<div class="num"><button id="mn">−</button><input type="number" id="nv" inputmode="numeric" min="0" max="9999" value="${today == null ? '' : today}" placeholder="0"><button id="pl">+</button></div><button class="btn" id="sv">Salvar o número de hoje</button>`}
+        <div class="msg" id="msg">${today == null ? 'Ainda não lançado hoje.' : ''}</div>
+        <div class="days">${last.map((d) => { const v = val(d); return `<span class="${v == null ? 'no' : ''}"><b>${v == null ? '·' : v}</b>${dmy(d).slice(0, 5)}</span>`; }).join('')}</div></div>
+      <div class="grid">
+        <div class="box"><small>Meu número</small><b>${arrow(R.number.direction)}</b><small>${R.number.first != null ? esc(numTxt(R, R.number.first)) + ' → ' + esc(numTxt(R, R.number.last)) : R.number.days + ' dia(s) lançados'}</small></div>
+        <div class="box"><small>Minha venda no compromisso</small><b>${brl(R.sales.duringSalesCents)}</b><small>${R.sales.prevMonth ? 'mês ' + R.sales.prevMonth.split('-').reverse().join('/') + ': ' + brl(R.sales.prevMonthSalesCents) : ''}</small></div>
+      </div>
+      ${R.canRedo ? '<button class="btn" id="redo">Refazer o questionário agora</button>' : (S.me.owner ? '<button class="btn sec" id="early">Refazer antes dos ' + S.days + ' dias</button>' : '')}`;
+    const m = document.getElementById('msg');
+    const save = async (v) => {
+      try { await api('/rodada/' + R.id + '/registro', 'POST', { value: v }); await load(); const x = document.getElementById('msg'); if (x) { x.textContent = 'Salvo.'; x.style.color = '#146c36'; } }
+      catch (e) { m.textContent = e.message; m.style.color = '#c4160f'; }
+    };
+    if (R.metricType === 'sn') out.querySelectorAll('.sn button').forEach((b) => b.onclick = () => save(Number(b.dataset.v)));
+    else {
+      const nv = document.getElementById('nv');
+      document.getElementById('mn').onclick = () => { nv.value = Math.max(0, (Number(nv.value) || 0) - 1); };
+      document.getElementById('pl').onclick = () => { nv.value = Math.min(9999, (Number(nv.value) || 0) + 1); };
+      document.getElementById('sv').onclick = () => { if (nv.value === '' || !/^\d+$/.test(nv.value)) { m.textContent = 'Digite o número de hoje.'; m.style.color = '#c4160f'; return; } save(Number(nv.value)); };
+    }
+    const redo = document.getElementById('redo'), early = document.getElementById('early');
+    if (redo) redo.onclick = start(false);
+    if (early) early.onclick = () => { if (confirm('Refazer o questionário antes dos ' + S.days + ' dias? O compromisso atual fecha quando o novo for registrado.')) start(true)(); };
+  }
+  load();
+})();
+</script>
+</body>
+</html>

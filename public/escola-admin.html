@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#E5571E">
+<title>Escola — painel</title>
+<style>
+  :root { --p: #E5571E; --text: #1d1d1f; --muted: #5f5f66; --border: #e5e5ea; --bg: #f5f5f7; --ok: #146c36; --bad: #c4160f; --soft: #fff3ec; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 16px; }
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .top a { color: var(--p); font-weight: 700; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 22px 0 8px; }
+  .note { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0 0 8px; }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+  .hd { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+  .hd b { font-size: 16px; }
+  .hd small { display: block; color: var(--muted); font-size: 12px; }
+  .tag { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 99px; background: #f0f0f3; color: #555; white-space: nowrap; }
+  .tag.a { background: var(--soft); color: var(--p); } .tag.r { background: #fff1f0; color: var(--bad); } .tag.g { background: #e8f7ee; color: var(--ok); }
+  .it { font-size: 14px; font-weight: 700; margin-top: 10px; line-height: 1.35; }
+  .co { font-size: 14px; margin-top: 4px; line-height: 1.45; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .box { background: var(--bg); border-radius: 10px; padding: 10px; }
+  .box small { display: block; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .box b { display: block; font-size: 16px; font-weight: 800; margin: 2px 0; }
+  .up { color: var(--ok); } .down { color: var(--bad); }
+  .acts { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .acts a, .acts button { min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border); background: #fff; color: var(--text); font-weight: 700; font-size: 14px; text-decoration: none; }
+  .acts a.pri { background: var(--p); color: #fff; border-color: var(--p); }
+  .rank { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 9px 0; border-top: 1px solid #f0f0f3; font-size: 14px; }
+  .rank:first-child { border-top: 0; }
+  .rank small { color: var(--muted); font-size: 12px; grid-column: 1 / -1; }
+  .rank .m { height: 6px; background: #eee; border-radius: 4px; overflow: hidden; grid-column: 1 / -1; }
+  .rank .m i { display: block; height: 100%; background: var(--p); }
+  .empty { text-align: center; color: var(--muted); padding: 30px 10px; font-size: 15px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>Escola — questionário invertido</h1><a href="/escola.html">Abrir de um vendedor</a></div>
+  <div id="out"><div class="empty">Carregando…</div></div>
+</div>
+<script>
+(function () {
+  const TOKEN = localStorage.getItem('tc_admin_token') || localStorage.getItem('loja_token') || localStorage.getItem('tc_token');
+  const out = document.getElementById('out');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const brl = (c) => (Number(c || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const dmy = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
+  const arrow = (d) => (d === 'subiu' ? '<span class="up">▲ subiu</span>' : d === 'caiu' ? '<span class="down">▼ caiu</span>' : d === 'igual' ? 'igual' : 'sem dado ainda');
+  const num = (r, v) => (v == null ? '—' : r.metricType === 'sn' ? Math.round(v) + '% dos dias' : String(v).replace('.', ',') + ' por dia');
+  const tagCls = { 'compromisso aberto': 'a', 'hora de refazer': 'r', 'marcando': 'a', 'escolhendo o item': 'a', 'fechado, sem novo': 'g' };
+  async function api(path, method) {
+    const r = await fetch('/api/escola/admin' + path, { method: method || 'GET', headers: { Authorization: 'Bearer ' + TOKEN } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Não foi possível carregar.');
+    return d;
+  }
+  async function load() {
+    let P;
+    try { P = await api('/painel'); } catch (e) { out.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return; }
+    if (!P.hasQuestionario) { out.innerHTML = '<div class="empty">O questionário ainda não foi cadastrado.</div>'; return; }
+    const done = P.sellers.filter((s) => s.rounds > 0).length;
+    out.innerHTML = `<p class="note">Resposta sincera não gera punição: o questionário serve para achar o que travar, não para avaliar a pessoa. ${done} de ${P.sellers.length} vendedores já fizeram.</p>
+      <h2>Por vendedor</h2>` + P.sellers.map((s) => {
+        const r = s.round;
+        return `<div class="card"><div class="hd"><div><b>${esc(s.seller.name)}</b><small>${esc(s.seller.store || '')}${s.rounds ? ' · ' + s.rounds + ' rodada(s)' : ''}</small></div><span class="tag ${tagCls[s.stage] || ''}">${esc(s.stage)}</span></div>
+          ${r ? `<div class="it">${r.itemN}. ${esc(r.itemText || '')}</div><div class="co">${esc(r.commitment || '')}</div>
+            <div class="grid">
+              <div class="box"><small>${esc(r.metricLabel || 'Número')}</small><b>${arrow(r.number && r.number.direction)}</b><small>${r.number && r.number.first != null ? esc(num(r, r.number.first)) + ' → ' + esc(num(r, r.number.last)) : ''} ${r.number ? '(' + r.number.days + ' dia(s) lançados)' : ''}</small></div>
+              <div class="box"><small>Venda por dia</small><b>${arrow(r.sales && r.sales.direction)}</b><small>${r.sales && r.sales.beforePerDayCents != null ? brl(r.sales.beforePerDayCents) : '—'} → ${r.sales && r.sales.duringPerDayCents != null ? brl(r.sales.duringPerDayCents) : '—'}${r.sales && r.sales.prevMonth ? ' · mês ' + r.sales.prevMonth.split('-').reverse().join('/') + ': ' + brl(r.sales.prevMonthSalesCents) : ''}</small></div>
+            </div>
+            <div class="note" style="margin:8px 0 0">Desde ${dmy(r.startDay)}${r.status === 'ATIVA' ? ' · refazer em ' + dmy(r.dueDay) + (r.daysLeft ? ' (faltam ' + r.daysLeft + ' dias)' : '') : ' · fechado em ' + dmy(r.closeDay)}</div>` : ''}
+          <div class="acts"><a class="${s.stage === 'hora de refazer' || s.stage === 'não fez' ? 'pri' : ''}" href="/escola.html?seller=${encodeURIComponent(s.seller.id)}">Abrir com o vendedor</a></div></div>`;
+      }).join('') +
+      `<h2>Somando todos: os itens que mais aparecem</h2><p class="note">Soma das duas marcas (vendedor e Douglas) na última rodada de cada um. Quanto maior, mais a loja faz aquilo.</p>
+      <div class="card">${P.items.length ? P.items.map((t) => `<div class="rank"><span><b>${t.n}.</b> ${esc(t.text)}</span><b>${t.total} de ${t.max}</b><div class="m"><i style="width:${t.max ? Math.round(t.total / t.max * 100) : 0}%"></i></div>
+        <small>vendedores ${t.seller} · Douglas ${t.owner} · marcas diferentes em ${t.differ} de ${t.people}${t.chosen ? ' · escolhido por ' + t.chosen : ''}</small></div>`).join('') : '<div class="empty">Ninguém fez ainda.</div>'}</div>`;
+  }
+  if (!TOKEN) out.innerHTML = '<div class="empty">Entre na conta do dono para ver o painel.</div>'; else load();
+})();
+</script>
+</body>
+</html>
