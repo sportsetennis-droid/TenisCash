@@ -507,6 +507,7 @@ app.use('/api/promos', promoRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/qr', qrRoutes);
 app.use('/api/seller', sellerRoutes);
+app.use('/api/crediario', require('./routes/crediario')); // Cartão Digital Sports & Tennis (crediário interno)
 app.use('/api/stores', storesRoutes);
 app.use('/api/messages', messagesRoutes);
 app.use('/api/sellers', sellersRoutes);
@@ -2609,6 +2610,14 @@ const server = app.listen(PORT, '0.0.0.0', () => {
 
   // Pulso do vendedor (dono 17/11/2026): mensagem 1 hora antes do expediente de cada vendedor.
   // Roda a cada 5 min (Fortaleza); 1 envio por vendedor por dia. PULSE_WHATSAPP=off desliga.
+  try {
+    const { prisma: credPrisma } = require('./middleware');
+    require('./services/crediario').syncSellers(credPrisma)
+      .then((n) => console.log('[crediario] ok, cartões novos de vendedor:', n))
+      .catch((e) => console.error('[crediario] erro:', e.message));
+  } catch (e) {
+    console.error('[crediario] falha ao iniciar:', e.message);
+  }
   try {
     const { prisma: pulsePrisma } = require('./middleware');
     const sellerPulse = require('./services/sellerPulse');
