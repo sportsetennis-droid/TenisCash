@@ -342,7 +342,7 @@ router.put('/profit-settings', async (req, res) => {
 router.get('/credito-fiscal', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
-    res.json(await require('../services/creditoFiscalLojas').report(prisma, { quarter: req.query.quarter, fresh: req.query.fresh === '1' }));
+    res.json(await require('../services/creditoFiscalLojas').report(prisma, { quarter: req.query.quarter, base: req.query.base, fresh: req.query.fresh === '1' }));
   } catch (err) { console.error('[financial/credito-fiscal]', err); res.status(500).json({ error: 'Erro ao levantar o crédito fiscal.' }); }
 });
 router.get('/credito-fiscal/sem-ligacao', async (_req, res) => {
@@ -352,7 +352,7 @@ router.get('/credito-fiscal/sem-ligacao', async (_req, res) => {
 router.get('/credito-fiscal/:storeId/itens', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
-    res.json(await require('../services/creditoFiscalLojas').storeItems(prisma, req.params.storeId));
+    res.json(await require('../services/creditoFiscalLojas').storeItems(prisma, req.params.storeId, { base: req.query.base }));
   } catch (err) { console.error('[financial/credito-fiscal/itens]', err); res.status(500).json({ error: 'Erro ao listar os produtos.' }); }
 });
 

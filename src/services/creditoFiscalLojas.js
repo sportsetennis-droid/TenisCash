@@ -120,13 +120,36 @@ async function ownTransfers(prisma, knownKeys) {
   }
   return out;
 }
-async function coverageData(prisma) {
-  const [moves, stock, sold, grupo] = await Promise.all([
-    noteMoves(prisma),
-    prisma.$queryRawUnsafe(`
+// "Bipado" = bipe aplicado das contagens de substituição não canceladas (a contagem nova de cada loja).
+// O que já saiu depois da contagem não conta: vale o menor entre o bipado e o que a loja tem hoje.
+const BIPADO = `(SELECT coalesce(b."storeId", r."storeId") AS "storeId", b."productSizeId", count(*)::float AS cnt
+  FROM "StocktakeBipe" b JOIN "StocktakeRound" r ON r.id = b."roundId"
+  WHERE r."operationType" = 'replacement' AND r.status NOT IN ('cancelled', 'canceled') AND b.applied = true AND b."excludedAt" IS NULL AND b."productSizeId" IS NOT NULL
+  GROUP BY 1, 2)`;
+async function countSummary(prisma) {
+  const [bip, tot] = await Promise.all([
+    prisma.$queryRawUnsafe(`SELECT x."storeId" AS store, sum(x.cnt)::float AS bipadas, sum(least(x.cnt, greatest(coalesce(ss.stock, 0), 0)))::float AS "naLoja"
+      FROM ${BIPADO} x LEFT JOIN "StoreStock" ss ON ss."storeId" = x."storeId" AND ss."productSizeId" = x."productSizeId" GROUP BY 1`),
+    prisma.$queryRawUnsafe(`SELECT "storeId" AS store, sum(stock)::float AS total FROM "StoreStock" WHERE stock > 0 GROUP BY 1`),
+  ]);
+  const out = {};
+  for (const r of tot) out[r.store] = { bipadas: 0, naLoja: 0, estoqueTotal: num(r.total) };
+  for (const r of bip) { const o = (out[r.store] = out[r.store] || { bipadas: 0, naLoja: 0, estoqueTotal: 0 }); o.bipadas = num(r.bipadas); o.naLoja = num(r.naLoja); }
+  for (const o of Object.values(out)) { o.jaSaiu = o.bipadas - o.naLoja; o.naoBipado = Math.max(0, o.estoqueTotal - o.naLoja); }
+  return out;
+}
+async function coverageData(prisma, base) {
+  const stockSql = base === 'tudo' ? `
       SELECT ss."storeId" AS store, ps."productId" AS pid, sum(ss.stock)::float AS qty, sum(ss.stock * coalesce(p.price, 0))::float AS venda
       FROM "StoreStock" ss JOIN "ProductSize" ps ON ps.id = ss."productSizeId" JOIN "Product" p ON p.id = ps."productId"
-      WHERE ss.stock > 0 GROUP BY 1, 2`),
+      WHERE ss.stock > 0 GROUP BY 1, 2` : `
+      SELECT x."storeId" AS store, ps."productId" AS pid, sum(least(x.cnt, ss.stock))::float AS qty, sum(least(x.cnt, ss.stock) * coalesce(p.price, 0))::float AS venda
+      FROM ${BIPADO} x JOIN "StoreStock" ss ON ss."storeId" = x."storeId" AND ss."productSizeId" = x."productSizeId"
+      JOIN "ProductSize" ps ON ps.id = x."productSizeId" JOIN "Product" p ON p.id = ps."productId"
+      WHERE ss.stock > 0 GROUP BY 1, 2`;
+  const [moves, stock, sold, grupo] = await Promise.all([
+    noteMoves(prisma),
+    prisma.$queryRawUnsafe(stockSql),
     prisma.$queryRawUnsafe(`
       SELECT sa."storeId" AS store, coalesce(ps."productId", si."productId") AS pid, sum(si.quantity)::float AS q
       FROM "SaleItem" si JOIN "Sale" sa ON sa.id = si."saleId" LEFT JOIN "ProductSize" ps ON ps.id = si."productSizeId"
@@ -231,16 +254,16 @@ function coverageRows(data, stores, cnpjByStore) {
   return { rows, semLigacao, via, naoTransferido };
 }
 
-async function build(prisma, { quarter } = {}) {
+async function build(prisma, { quarter, base } = {}) {
   const q = periodBounds(quarter) ? quarter : currentQuarter();
   const bounds = periodBounds(q);
-  const [stores, issuers, inAll, outAll, inQ, outQ, ownAll, ownQ, cov, semXml] = await Promise.all([
+  const [stores, issuers, inAll, outAll, inQ, outQ, ownAll, ownQ, cov, semXml, contagem] = await Promise.all([
     prisma.store.findMany({ where: { active: true }, select: { id: true, code: true, name: true, fiscalIssuerId: true }, orderBy: { code: 'asc' } }),
     prisma.fiscalIssuer.findMany({ select: { id: true, cnpj: true, fantasyName: true, companyName: true } }),
     xmlMoves(prisma, 'recipient', null), xmlMoves(prisma, 'issuer', null),
     xmlMoves(prisma, 'recipient', bounds), xmlMoves(prisma, 'issuer', bounds),
     ownEmissions(prisma, null), ownEmissions(prisma, bounds),
-    coverageData(prisma), missingXml(prisma),
+    coverageData(prisma, base), missingXml(prisma), countSummary(prisma),
   ]);
   const digits = (s) => String(s || '').replace(/\D/g, '');
   const issuerById = new Map(issuers.map((i) => [i.id, { ...i, cnpj: digits(i.cnpj) }]));
@@ -302,6 +325,7 @@ async function build(prisma, { quarter } = {}) {
     c.vendaEstoque = r2(c.vendaEstoque); c.vendaComNota = r2(c.vendaComNota);
     for (const k of ['icms', 'pis', 'cofins']) { c.creditoEmEstoque[k] = r2(c.creditoEmEstoque[k]); c.creditoEmOutroCnpj[k] = r2(c.creditoEmOutroCnpj[k]); }
     const nt = cnpj ? cv.naoTransferido[cnpj] : null;
+    c.contagem = contagem[s.id] || { bipadas: 0, naLoja: 0, jaSaiu: 0, naoBipado: 0, estoqueTotal: 0 };
     c.transferencias = {
       pecasRecebidas: nt ? nt.pecas : 0,
       icmsDaCompra: nt ? r2(nt.icmsDaCompra) : 0, icmsDestacado: nt ? r2(nt.icmsDestacado) : 0,
@@ -361,13 +385,14 @@ async function build(prisma, { quarter } = {}) {
       pecasEstoque: sum((l) => l.estoque.pecasEstoque), comNota: sum((l) => l.estoque.comNota),
       semNotaNestaLoja: sum((l) => l.estoque.semNotaNestaLoja), semNotaDeCompra: sum((l) => l.estoque.semNotaDeCompra), vendaEstoque: sum((l) => l.estoque.vendaEstoque),
       icmsQueNaoVeio: sumC((l) => l.estoque.transferencias.icmsQueNaoVeio),
+      contagem: { bipadas: sum((l) => l.estoque.contagem.bipadas), naLoja: sum((l) => l.estoque.contagem.naLoja), jaSaiu: sum((l) => l.estoque.contagem.jaSaiu), naoBipado: sum((l) => l.estoque.contagem.naoBipado) },
       ligacao: cv.via, transferenciasProprias: cov.ownTransferItems,
       creditoEmEstoque: { icms: sum((l) => l.estoque.creditoEmEstoque.icms), pis: sum((l) => l.estoque.creditoEmEstoque.pis), cofins: sum((l) => l.estoque.creditoEmEstoque.cofins) },
       creditoEmOutroCnpj: { icms: sum((l) => l.estoque.creditoEmOutroCnpj.icms), pis: sum((l) => l.estoque.creditoEmOutroCnpj.pis), cofins: sum((l) => l.estoque.creditoEmOutroCnpj.cofins) },
     },
   };
   for (const k of ['icms', 'pis', 'cofins']) geral.trimestre[`saldo_${k}`] = r2(geral.trimestre.credito[k] - geral.trimestre.debito[k]);
-  return { quarter: q, generatedAt: new Date().toISOString(), geral, lojas, semXml };
+  return { quarter: q, base: base === 'tudo' ? 'tudo' : 'bipado', generatedAt: new Date().toISOString(), geral, lojas, semXml };
 }
 
 // Notas que estão no sistema sem o XML guardado: os impostos delas não entram na conta.
@@ -383,11 +408,11 @@ async function missingXml(prisma) {
 }
 
 // Lista, de uma loja, os produtos que estão no estoque acima do saldo de notas do CNPJ dela.
-async function storeItems(prisma, storeId, { limit = 300 } = {}) {
+async function storeItems(prisma, storeId, { limit = 300, base } = {}) {
   const [stores, issuers, data] = await Promise.all([
     prisma.store.findMany({ where: { active: true }, select: { id: true, code: true, fiscalIssuerId: true }, orderBy: { code: 'asc' } }),
     prisma.fiscalIssuer.findMany({ select: { id: true, cnpj: true } }),
-    coverageData(prisma),
+    coverageData(prisma, base),
   ]);
   const cnpjOf = new Map(issuers.map((i) => [i.id, String(i.cnpj || '').replace(/\D/g, '')]));
   const cnpjByStore = new Map();
@@ -448,7 +473,7 @@ async function unlinkedTransfers(prisma) {
 
 let cache = { at: 0, key: '', value: null };
 async function report(prisma, opts = {}) {
-  const key = String(opts.quarter || '');
+  const key = String(opts.quarter || '') + '|' + (opts.base === 'tudo' ? 'tudo' : 'bipado');
   if (!opts.fresh && cache.value && cache.key === key && Date.now() - cache.at < 10 * 60000) return cache.value;
   const value = await build(prisma, opts);
   cache = { at: Date.now(), key, value };
