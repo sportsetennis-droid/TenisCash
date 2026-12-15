@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Cartão Digital — gestão</title>
+<style>
+  :root { --p: #E5571E; --text: #1d1d1f; --muted: #5f5f66; --border: #e5e5ea; --bg: #f5f5f7; --ok: #146c36; --bad: #c4160f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); }
+  header { background: #fff; border-bottom: 1px solid var(--border); padding: 14px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 18px; margin: 0; flex: 1; }
+  header a { color: var(--p); font-weight: 700; text-decoration: none; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; }
+  input, select, button { min-height: 44px; border-radius: 10px; font-size: 15px; }
+  input, select { border: 1px solid #d5d5da; padding: 0 12px; width: 100%; background: #fff; }
+  button { border: 0; background: var(--p); color: #fff; font-weight: 800; padding: 0 16px; cursor: pointer; }
+  button.sec { background: #fff; color: var(--p); border: 1px solid var(--p); }
+  button.mini { min-height: 36px; font-size: 13px; padding: 0 10px; }
+  label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin: 10px 0 4px; }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row > * { flex: 1; min-width: 120px; }
+  .sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 14px; }
+  .sum div { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+  .sum small { display: block; font-size: 12px; font-weight: 700; color: var(--muted); } .sum b { font-size: 18px; }
+  .item { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 12px 0; border-top: 1px solid #f0f0f3; cursor: pointer; }
+  .item:first-child { border-top: 0; }
+  .item .n { font-weight: 700; } .item .s { font-size: 12px; color: var(--muted); }
+  .item .v { text-align: right; font-size: 13px; white-space: nowrap; } .item .v b { display: block; font-size: 15px; }
+  .tag { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: #f0f0f3; color: #555; }
+  .tag.bad { background: #fff1f0; color: var(--bad); } .tag.ok { background: #e8f7ee; color: var(--ok); }
+  .par { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 14px; padding: 8px 0; border-top: 1px solid #f0f0f3; flex-wrap: wrap; }
+  #msg { padding: 10px 12px; border-radius: 10px; margin-bottom: 12px; font-size: 14px; display: none; }
+  #msg.err { display: block; background: #fff1f0; color: var(--bad); } #msg.ok { display: block; background: #e8f7ee; color: var(--ok); }
+  h2 { font-size: 16px; margin: 0 0 8px; } h3 { font-size: 14px; margin: 16px 0 6px; }
+  .chk { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-top: 10px; } .chk input { width: 22px; min-height: 22px; }
+</style>
+</head>
+<body>
+<header><h1>💳 Cartão Digital · gestão</h1><a href="/cartao.html">Ver como cliente</a><a href="/financeiro.html">Financeiro</a></header>
+<main>
+  <div id="msg"></div>
+  <div id="list">
+    <div class="sum" id="sum"></div>
+    <div class="card">
+      <h2>Liberar cartão para uma pessoa</h2>
+      <div class="row"><input id="q" placeholder="Nome ou WhatsApp (3 letras ou mais)"><button id="find" style="flex:0 0 auto">Buscar</button></div>
+      <div id="found"></div>
+    </div>
+    <div class="card"><h2>Cartões</h2><input id="filter" placeholder="Filtrar por nome"><div id="cards" style="margin-top:8px"></div></div>
+  </div>
+  <div id="detail" style="display:none"></div>
+</main>
+<script>
+(function () {
+  const TOKEN = localStorage.getItem('tc_admin_token');
+  if (!TOKEN) { location.href = '/admin.html'; return; }
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const brl = (c) => ((Number(c) || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const dmy = (s) => String(s || '').split('-').reverse().join('/');
+  const today = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  let DATA = { cards: [] }, CUR = null;
+  function say(text, ok) { const m = $('msg'); m.textContent = text || ''; m.className = text ? (ok ? 'ok' : 'err') : ''; if (text) window.scrollTo(0, 0); }
+  async function api(path, method, body) {
+    const r = await fetch('/api/crediario/admin' + path, { method: method || 'GET', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Erro ' + r.status);
+    return j;
+  }
+  function renderCards() {
+    const f = $('filter').value.trim().toLowerCase();
+    const rows = DATA.cards.filter((c) => !f || String(c.user.name).toLowerCase().includes(f));
+    $('cards').innerHTML = rows.map((c) => `<div class="item" data-open="${c.id}">
+      <div><div class="n">${esc(c.user.name)} ${c.status !== 'ACTIVE' ? '<span class="tag bad">Bloqueado</span>' : ''} ${c.overdueCents ? '<span class="tag bad">Vencido ' + brl(c.overdueCents) + '</span>' : ''}</div>
+        <div class="s">${esc(c.number)} · ${c.origin === 'vendedor' ? 'Vendedor' : 'Liberado pelo dono'}</div></div>
+      <div class="v">em aberto <b>${brl(c.usedCents)}</b>limite ${brl(c.limitCents)}</div></div>`).join('') || '<p class="s">Nenhum cartão.</p>';
+    const t = (k) => DATA.cards.reduce((s, c) => s + c[k], 0);
+    $('sum').innerHTML = `<div><small>Cartões</small><b>${DATA.cards.length}</b></div><div><small>Limite total</small><b>${brl(t('limitCents'))}</b></div>
+      <div><small>Em aberto</small><b>${brl(t('usedCents'))}</b></div><div><small>Vencido</small><b style="color:${t('overdueCents') ? 'var(--bad)' : 'inherit'}">${brl(t('overdueCents'))}</b></div>`;
+  }
+  async function load() { DATA = await api('/cards'); renderCards(); }
+  async function open(id) {
+    const d = await api('/cards/' + id); CUR = id; const s = d.summary, c = d.card;
+    $('list').style.display = 'none'; const el = $('detail'); el.style.display = 'block';
+    el.innerHTML = `<p><button class="sec" id="back">← Todos os cartões</button></p>
+      <div class="card"><h2>${esc(c.holder)}</h2><div class="s">${esc(c.number)} · ${esc(c.phone || 'sem telefone')}</div>
+        <div class="sum" style="margin-top:12px"><div><small>Limite</small><b>${brl(s.limitCents)}</b></div><div><small>Em aberto</small><b>${brl(s.usedCents)}</b></div><div><small>Disponível</small><b>${brl(s.availableCents)}</b></div><div><small>Vencido</small><b>${brl(s.overdueCents)}</b></div></div>
+        <label>Limite (R$)</label><div class="row"><input id="limit" inputmode="decimal" value="${(s.limitCents / 100).toFixed(2).replace('.', ',')}"><button id="saveLimit" style="flex:0 0 auto">Salvar limite</button></div>
+        <p><button class="sec" id="toggle">${c.status === 'ACTIVE' ? 'Bloquear cartão' : 'Desbloquear cartão'}</button></p></div>
+      <div class="card"><h2>Lançar compra</h2>
+        <label>O que foi comprado</label><input id="pDesc" maxlength="200" placeholder="Ex.: Tênis Olympikus 42">
+        <div class="row"><div><label>Valor total (R$)</label><input id="pTotal" inputmode="decimal" placeholder="0,00"></div>
+          <div><label>Parcelas</label><select id="pN">${Array.from({ length: DATA.maxInstallments || 12 }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></div></div>
+        <div class="row"><div><label>Data da compra</label><input id="pDate" type="date" value="${today()}"></div><div><label>1º vencimento</label><input id="pFirst" type="date"></div></div>
+        <div class="chk"><input id="pForce" type="checkbox"><label for="pForce" style="margin:0">Compra antiga: lançar mesmo acima do limite</label></div>
+        <p><button id="addBuy">Lançar no cartão</button></p><p class="s">Sem juros. Se o 1º vencimento ficar vazio, é 1 mês depois da compra.</p></div>
+      <div class="card"><h2>Compras</h2>${d.purchases.length ? d.purchases.map((p) => `<div style="padding:10px 0;border-top:1px solid #f0f0f3">
+        <div class="row" style="justify-content:space-between"><div><b>${esc(p.description)}</b> ${p.canceled ? '<span class="tag bad">Cancelada</span>' : ''}<div class="s">${dmy(p.purchaseDate)} · ${p.installments}x · ${brl(p.totalCents)}</div></div>
+          ${p.canceled ? '' : `<button class="sec mini" style="flex:0 0 auto" data-cancel="${p.id}">Cancelar compra</button>`}</div>
+        ${p.canceled ? '' : p.parcels.map((i) => `<div class="par"><span>${i.number}/${p.installments} · ${dmy(i.dueDate)} · ${brl(i.amountCents)} <span class="tag ${i.status === 'PAGA' ? 'ok' : i.status === 'VENCIDA' ? 'bad' : ''}">${i.status === 'PAGA' ? 'Paga' : i.status === 'VENCIDA' ? 'Vencida' : 'Em aberto'}${i.paidCents && i.status !== 'PAGA' ? ' · pago ' + brl(i.paidCents) : ''}</span></span>
+          <span>${i.paidCents > 0 ? `<button class="sec mini" data-undo="${i.id}">Estornar</button> ` : ''}${i.status === 'PAGA' ? '' : `<button class="mini" data-pay="${i.id}" data-open-value="${i.amountCents - i.paidCents}">Dar baixa</button>`}</span></div>`).join('')}</div>`).join('') : '<p class="s">Nenhuma compra lançada.</p>'}</div>`;
+  }
+  const run = async (fn, okText) => { try { say(''); await fn(); if (okText) say(okText, true); } catch (e) { say(e.message); } };
+  document.addEventListener('click', (ev) => {
+    const t = ev.target;
+    const o = t.closest('[data-open]'); if (o) return run(() => open(o.getAttribute('data-open')));
+    if (t.id === 'back') { $('detail').style.display = 'none'; $('list').style.display = 'block'; return run(load); }
+    if (t.id === 'find') return run(async () => {
+      const d = await api('/users?q=' + encodeURIComponent($('q').value.trim()));
+      const has = new Set(DATA.cards.map((c) => c.user.id));
+      $('found').innerHTML = d.users.length ? d.users.map((u) => `<div class="item" style="cursor:default"><div><div class="n">${esc(u.name)}</div><div class="s">${esc(u.phone || '')}</div></div>
+        ${has.has(u.id) ? '<span class="tag ok">Já tem cartão</span>' : `<button class="mini" data-give="${u.id}" data-name="${esc(u.name)}">Liberar cartão</button>`}</div>`).join('') : '<p class="s">Ninguém encontrado. A pessoa precisa ter cadastro no TenisCash ou no Club.</p>';
+    });
+    if (t.dataset.give) {
+      const v = prompt('Limite do cartão de ' + t.dataset.name + ' (R$):', ((DATA.defaultLimitCents || 50000) / 100).toFixed(2).replace('.', ','));
+      if (v == null) return;
+      return run(async () => { await api('/cards', 'POST', { userId: t.dataset.give, limit: v }); $('found').innerHTML = ''; $('q').value = ''; await load(); }, 'Cartão liberado.');
+    }
+    if (t.id === 'saveLimit') return run(async () => { await api('/cards/' + CUR, 'PATCH', { limit: $('limit').value }); await open(CUR); }, 'Limite salvo.');
+    if (t.id === 'toggle') return run(async () => { await api('/cards/' + CUR, 'PATCH', { status: t.textContent.startsWith('Bloquear') ? 'BLOCKED' : 'ACTIVE' }); await open(CUR); }, 'Situação alterada.');
+    if (t.id === 'addBuy') return run(async () => {
+      await api('/cards/' + CUR + '/purchases', 'POST', { description: $('pDesc').value, total: $('pTotal').value, installments: Number($('pN').value), purchaseDate: $('pDate').value, firstDueDate: $('pFirst').value || undefined, force: $('pForce').checked });
+      await open(CUR);
+    }, 'Compra lançada.');
+    if (t.dataset.cancel) { if (!confirm('Cancelar esta compra? As parcelas saem do cartão.')) return; return run(async () => { await api('/purchases/' + t.dataset.cancel + '/cancel', 'POST', {}); await open(CUR); }, 'Compra cancelada.'); }
+    if (t.dataset.pay) {
+      const v = prompt('Valor recebido (R$):', (Number(t.dataset.openValue) / 100).toFixed(2).replace('.', ','));
+      if (v == null) return;
+      return run(async () => { await api('/installments/' + t.dataset.pay + '/pay', 'POST', { amount: v }); await open(CUR); }, 'Baixa registrada.');
+    }
+    if (t.dataset.undo) { if (!confirm('Estornar o pagamento desta parcela?')) return; return run(async () => { await api('/installments/' + t.dataset.undo + '/pay', 'POST', { undo: true }); await open(CUR); }, 'Pagamento estornado.'); }
+  });
+  $('filter').addEventListener('input', renderCards);
+  $('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('find').click(); });
+  run(load);
+})();
+</script>
+</body>
+</html>

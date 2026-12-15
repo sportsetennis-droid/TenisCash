@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#E5571E">
+<link rel="manifest" href="/manifest.json">
+<title>Cartão Digital Sports & Tennis</title>
+<style>
+  :root { --p: #E5571E; --text: #1d1d1f; --muted: #5f5f66; --border: #e5e5ea; --bg: #f5f5f7; --ok: #146c36; --bad: #c4160f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 16px; }
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .top a { color: var(--p); font-weight: 700; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+  .top h1 { font-size: 18px; margin: 0; }
+  .plastic { border-radius: 18px; padding: 20px; color: #fff; background: linear-gradient(135deg, #1d1d1f 0%, #3a2a22 45%, #E5571E 100%); box-shadow: 0 10px 24px rgba(229, 87, 30, .28); aspect-ratio: 1.586; display: flex; flex-direction: column; justify-content: space-between; }
+  .plastic .brand { font-weight: 900; font-style: italic; font-size: 19px; letter-spacing: .02em; }
+  .plastic .kind { font-size: 12px; opacity: .85; margin-top: 2px; }
+  .plastic .num { font-size: 22px; letter-spacing: .12em; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .plastic .holder { font-size: 14px; font-weight: 700; text-transform: uppercase; }
+  .plastic .since { font-size: 11px; opacity: .8; }
+  .blocked { margin-top: 12px; background: #fff1f0; color: var(--bad); border-radius: 12px; padding: 12px; font-weight: 700; font-size: 14px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .box { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  .box small { display: block; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .box b { display: block; font-size: 19px; font-weight: 800; margin-top: 2px; }
+  .box.ok b { color: var(--ok); } .box.bad b { color: var(--bad); }
+  .bar { height: 8px; background: #e9e1dc; border-radius: 6px; overflow: hidden; margin-top: 14px; }
+  .bar i { display: block; height: 100%; background: var(--p); }
+  h2 { font-size: 15px; margin: 22px 0 8px; }
+  .buy { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .buy .h { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; font-size: 15px; }
+  .buy .d { font-size: 12px; color: var(--muted); margin: 2px 0 8px; }
+  .par { display: flex; justify-content: space-between; font-size: 14px; padding: 7px 0; border-top: 1px solid #f0f0f3; }
+  .tag { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: #f0f0f3; color: #555; margin-left: 6px; }
+  .tag.PAGA { background: #e8f7ee; color: var(--ok); } .tag.VENCIDA { background: #fff1f0; color: var(--bad); } .tag.ABERTA { background: #fff3ec; color: var(--p); }
+  .empty { text-align: center; color: var(--muted); padding: 30px 10px; font-size: 15px; line-height: 1.5; }
+  .foot { font-size: 12px; color: var(--muted); margin-top: 18px; line-height: 1.5; }
+  @media (min-width: 900px) { .wrap { margin-top: 24px; background: var(--bg); border-radius: 24px; box-shadow: 0 8px 40px rgba(0,0,0,.12); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>Cartão Digital</h1><a href="javascript:history.length>1?history.back():location.href='/'">Voltar</a></div>
+  <div id="out"><div class="empty">Carregando…</div></div>
+</div>
+<script>
+(function () {
+  const TOKEN = localStorage.getItem('tc_token') || localStorage.getItem('loja_token') || localStorage.getItem('tc_admin_token');
+  const out = document.getElementById('out');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const brl = (c) => ((Number(c) || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const dmy = (s) => String(s || '').split('-').reverse().join('/');
+  if (!TOKEN) { out.innerHTML = '<div class="empty">Entre na sua conta para ver o seu cartão.<br><br><a href="/" style="color:#E5571E;font-weight:700">Entrar</a></div>'; return; }
+  fetch('/api/crediario/me', { headers: { Authorization: 'Bearer ' + TOKEN } }).then(async (r) => {
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Não foi possível carregar o cartão.');
+    if (!d.card) { out.innerHTML = '<div class="empty">Você ainda não tem o Cartão Digital Sports & Tennis.<br>Ele é liberado pela loja. Fale com a gente em qualquer unidade.</div>'; return; }
+    const s = d.summary, c = d.card, pct = s.limitCents ? Math.min(100, Math.round(s.usedCents / s.limitCents * 100)) : 0;
+    const buys = d.purchases.filter((p) => !p.canceled);
+    out.innerHTML = `
+      <div class="plastic">
+        <div><div class="brand">SPORTS &amp; TENNIS</div><div class="kind">Cartão Digital · crediário da loja</div></div>
+        <div class="num">${esc(c.number)}</div>
+        <div><div class="holder">${esc(c.holder)}</div><div class="since">Cliente desde ${dmy(c.since)}</div></div>
+      </div>
+      ${c.status !== 'ACTIVE' ? '<div class="blocked">Cartão bloqueado para novas compras. Procure a loja.</div>' : ''}
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="grid">
+        <div class="box ok"><small>Disponível</small><b>${brl(s.availableCents)}</b></div>
+        <div class="box"><small>Limite</small><b>${brl(s.limitCents)}</b></div>
+        <div class="box"><small>Em aberto</small><b>${brl(s.usedCents)}</b></div>
+        <div class="box ${s.overdueCents ? 'bad' : ''}"><small>${s.overdueCents ? 'Vencido' : 'Próxima parcela'}</small><b>${s.overdueCents ? brl(s.overdueCents) : (s.nextDue ? brl(s.nextDue.amountCents) : '—')}</b>${!s.overdueCents && s.nextDue ? '<small>vence ' + dmy(s.nextDue.dueDate) + '</small>' : ''}</div>
+      </div>
+      <h2>Minhas compras</h2>
+      ${buys.length ? buys.map((p) => `<div class="buy"><div class="h"><span>${esc(p.description)}</span><span>${brl(p.totalCents)}</span></div>
+        <div class="d">${dmy(p.purchaseDate)} · ${p.installments}x</div>
+        ${p.parcels.map((i) => `<div class="par"><span>${i.number}/${p.installments} · ${dmy(i.dueDate)}<span class="tag ${i.status}">${i.status === 'PAGA' ? 'Paga' : i.status === 'VENCIDA' ? 'Vencida' : 'Em aberto'}</span></span><span>${brl(i.amountCents - (i.status === 'PAGA' ? 0 : i.paidCents))}</span></div>`).join('')}</div>`).join('') : '<div class="empty">Nenhuma compra no cartão ainda.</div>'}
+      <div class="foot">Crediário interno da Sports &amp; Tennis, sem juros. Vale só nas nossas lojas; o pagamento das parcelas é feito na loja.</div>`;
+  }).catch((e) => { out.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+})();
+</script>
+</body>
+</html>
