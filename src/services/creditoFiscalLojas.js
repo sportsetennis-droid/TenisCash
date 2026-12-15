@@ -76,13 +76,20 @@ async function ownEmissions(prisma, bounds) {
 // ---------- Estoque de hoje contra as notas do CNPJ da loja, PRODUTO a PRODUTO ----------
 // Cada item de nota é ligado a um produto por: código de barras do item; vínculo gravado na importação;
 // ou código do fornecedor que é o próprio código de barras. O que não liga a produto nenhum é contado à parte.
-const BC = `bc AS (SELECT barcode, min("productId") AS pid FROM "ProductSize" WHERE ${EAN_OK('barcode')} GROUP BY 1)`;
+const BC = `bc AS (SELECT barcode, min("productId") AS pid FROM "ProductSize" WHERE ${EAN_OK('barcode')} GROUP BY 1),
+  des AS (SELECT upper(trim(e.description)) AS k, min(coalesce(eb.pid, e."productId")) AS pid
+    FROM "XmlFiscalItem" e JOIN "XmlFiscalDocument" ed ON ed.id = e."fiscalDocumentId" LEFT JOIN bc eb ON eb.barcode = e.ean
+    WHERE coalesce(ed."docType", 'entrada') = 'entrada' AND coalesce(eb.pid, e."productId") IS NOT NULL AND length(trim(e.description)) >= 8
+    GROUP BY 1 HAVING count(DISTINCT coalesce(eb.pid, e."productId")) = 1)`;
 const PID_JOINS = `
   LEFT JOIN bc b1 ON b1.barcode = i.ean
   LEFT JOIN bc b2 ON b2.barcode = i."supplierCode"
-  LEFT JOIN bc b3 ON b3.barcode = ltrim(i."supplierCode", '0')`;
-const PID = `coalesce(b1.pid, i."productId", b2.pid, b3.pid)`;
-const VIA = `CASE WHEN b1.pid IS NOT NULL THEN 'codigo de barras' WHEN i."productId" IS NOT NULL THEN 'vinculo da importacao' WHEN b2.pid IS NOT NULL OR b3.pid IS NOT NULL THEN 'codigo do fornecedor' ELSE 'sem ligacao' END`;
+  LEFT JOIN bc b3 ON b3.barcode = ltrim(i."supplierCode", '0')
+  LEFT JOIN bc b4 ON b4.barcode = substring(i."supplierCode" from '-([0-9]{8,14})$')
+  LEFT JOIN des ON des.k = upper(trim(i.description))`;
+// A descrição só liga quando é idêntica à de nota de compra e essa descrição pertence a um único produto.
+const PID = `coalesce(b1.pid, i."productId", b2.pid, b3.pid, b4.pid, des.pid)`;
+const VIA = `CASE WHEN b1.pid IS NOT NULL THEN 'codigo de barras' WHEN i."productId" IS NOT NULL THEN 'vinculo da importacao' WHEN b2.pid IS NOT NULL OR b3.pid IS NOT NULL OR b4.pid IS NOT NULL THEN 'codigo do fornecedor' WHEN des.pid IS NOT NULL THEN 'descricao da compra' ELSE 'sem ligacao' END`;
 
 async function noteMoves(prisma) {
   const side = (col, tipos) => prisma.$queryRawUnsafe(`
@@ -137,11 +144,12 @@ async function coverageData(prisma) {
   for (const r of [...moves.inRows, ...moves.outRows]) for (const k of r.chaves || []) if (k) known.add(k);
   const own = await ownTransfers(prisma, known);
   if (own.length) {
-    const codes = [...new Set(own.flatMap((o) => [o.ean, o.code, String(o.code || '').replace(/^0+/, '')]).filter((c) => /^[0-9]{8,14}$/.test(c)))];
+    const tail = (c) => (/-([0-9]{8,14})$/.exec(String(c || '')) || [])[1] || '';
+    const codes = [...new Set(own.flatMap((o) => [o.ean, o.code, String(o.code || '').replace(/^0+/, ''), tail(o.code)]).filter((c) => /^[0-9]{8,14}$/.test(c)))];
     const sizes = codes.length ? await prisma.productSize.findMany({ where: { barcode: { in: codes } }, select: { barcode: true, productId: true } }) : [];
     const byCode = new Map(sizes.map((x) => [x.barcode, x.productId]));
     for (const o of own) {
-      const pid = byCode.get(o.ean) || byCode.get(o.code) || byCode.get(String(o.code || '').replace(/^0+/, '')) || null;
+      const pid = byCode.get(o.ean) || byCode.get(o.code) || byCode.get(String(o.code || '').replace(/^0+/, '')) || byCode.get(tail(o.code)) || null;
       const via = pid ? (byCode.get(o.ean) ? 'codigo de barras' : 'codigo do fornecedor') : 'sem ligacao';
       moves.outRows.push({ cnpj: o.from, tipo: 'transferencia', pid, via, q: o.q, icms: o.icms });
       if (o.to.startsWith(GROUP_ROOT)) moves.inRows.push({ cnpj: o.to, tipo: 'transferencia', pid, via, q: o.q, icms: o.icms });
