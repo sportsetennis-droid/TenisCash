@@ -397,26 +397,39 @@ async function storeItems(prisma, storeId, { limit = 300 } = {}) {
 }
 
 // Diagnóstico: itens de transferência que não ligaram a produto, e por onde daria para ligar.
+// Consultas simples e o cruzamento em memória (a versão toda em SQL estourava o tempo).
 async function unlinkedTransfers(prisma) {
-  const base = `FROM "XmlFiscalItem" i JOIN "XmlFiscalDocument" d ON d.id = i."fiscalDocumentId" ${PID_JOINS}
-    WHERE d."docType" = 'transferencia' AND i.quantity > 0 AND ${PID} IS NULL`;
-  const ent = `ent AS (SELECT DISTINCT ON (k) k, pid FROM (
-      SELECT upper(trim(e."supplierCode")) AS k, coalesce(eb.pid, e."productId") AS pid, 1 AS o FROM "XmlFiscalItem" e JOIN "XmlFiscalDocument" ed ON ed.id = e."fiscalDocumentId" LEFT JOIN bc eb ON eb.barcode = e.ean
-      WHERE coalesce(ed."docType", 'entrada') = 'entrada' AND coalesce(eb.pid, e."productId") IS NOT NULL AND coalesce(trim(e."supplierCode"), '') <> '') x ORDER BY k, o),
-    des AS (SELECT upper(trim(e.description)) AS k, min(coalesce(eb.pid, e."productId")) AS pid, count(DISTINCT coalesce(eb.pid, e."productId"))::int AS n FROM "XmlFiscalItem" e JOIN "XmlFiscalDocument" ed ON ed.id = e."fiscalDocumentId" LEFT JOIN bc eb ON eb.barcode = e.ean
-      WHERE coalesce(ed."docType", 'entrada') = 'entrada' AND coalesce(eb.pid, e."productId") IS NOT NULL GROUP BY 1)`;
-  const [tot] = await prisma.$queryRawUnsafe(`WITH ${BC}, ${ent}
-    SELECT count(*)::int AS itens, sum(i.quantity)::float AS pecas,
-      sum(i.quantity) FILTER (WHERE ${EAN_OK('i.ean')})::float AS "comEanValido",
-      sum(i.quantity) FILTER (WHERE EXISTS (SELECT 1 FROM ent WHERE ent.k = upper(trim(i."supplierCode"))))::float AS "porCodigoDaCompra",
-      sum(i.quantity) FILTER (WHERE EXISTS (SELECT 1 FROM des WHERE des.k = upper(trim(i.description)) AND des.n = 1))::float AS "porDescricaoIgual",
-      sum(i.quantity) FILTER (WHERE EXISTS (SELECT 1 FROM "Product" p WHERE upper(p.sku) = upper(trim(i."supplierCode"))))::float AS "porReferenciaDoCard",
-      sum(i.quantity) FILTER (WHERE EXISTS (SELECT 1 FROM "ProductSize" ps WHERE ps.barcode = i.ean))::float AS "eanEmTamanho"
-    ${base}`);
-  const amostra = await prisma.$queryRawUnsafe(`WITH ${BC}
-    SELECT i."supplierCode" AS codigo, i.ean, i.description AS descricao, sum(i.quantity)::float AS pecas, count(*)::int AS itens, min(d."issueDate") AS de, max(d."issueDate") AS ate
-    ${base} GROUP BY 1, 2, 3 ORDER BY 4 DESC LIMIT 40`);
-  return { total: tot, amostra };
+  const N = (v) => String(v || '').trim().toUpperCase();
+  const [grupos, compras, cards] = await Promise.all([
+    prisma.$queryRawUnsafe(`WITH ${BC}
+      SELECT i."supplierCode" AS codigo, i.ean, i.description AS descricao, sum(i.quantity)::float AS pecas, count(*)::int AS itens, min(d."issueDate") AS de, max(d."issueDate") AS ate
+      FROM "XmlFiscalItem" i JOIN "XmlFiscalDocument" d ON d.id = i."fiscalDocumentId" ${PID_JOINS}
+      WHERE d."docType" = 'transferencia' AND i.quantity > 0 AND ${PID} IS NULL
+      GROUP BY 1, 2, 3`),
+    prisma.$queryRawUnsafe(`WITH ${BC}
+      SELECT upper(trim(e."supplierCode")) AS codigo, upper(trim(e.description)) AS descricao, coalesce(eb.pid, e."productId") AS pid
+      FROM "XmlFiscalItem" e JOIN "XmlFiscalDocument" ed ON ed.id = e."fiscalDocumentId" LEFT JOIN bc eb ON eb.barcode = e.ean
+      WHERE coalesce(ed."docType", 'entrada') = 'entrada' AND coalesce(eb.pid, e."productId") IS NOT NULL
+      GROUP BY 1, 2, 3`),
+    prisma.$queryRawUnsafe(`SELECT upper(trim(sku)) AS sku, count(*)::int AS n FROM "Product" WHERE coalesce(trim(sku), '') <> '' GROUP BY 1`),
+  ]);
+  const byCode = new Map(), byDesc = new Map();
+  const add = (m, k, pid) => { if (!k) return; if (!m.has(k)) m.set(k, new Set()); m.get(k).add(pid); };
+  for (const c of compras) { add(byCode, c.codigo, c.pid); add(byDesc, c.descricao, c.pid); }
+  const skus = new Map(cards.map((c) => [c.sku, c.n]));
+  const total = { grupos: grupos.length, itens: 0, pecas: 0, comEanValido: 0, porCodigoDaCompra: 0, porCodigoDaCompraUnico: 0, porDescricaoIgual: 0, porDescricaoIgualUnica: 0, porReferenciaDoCard: 0, porAlgumCaminhoUnico: 0, semCaminho: 0 };
+  for (const g of grupos) {
+    const q = num(g.pecas); total.itens += g.itens; total.pecas += q;
+    if (/^[0-9]{8,14}$/.test(String(g.ean || ''))) total.comEanValido += q;
+    const c = byCode.get(N(g.codigo)), d = byDesc.get(N(g.descricao)), k = skus.get(N(g.codigo));
+    if (c) total.porCodigoDaCompra += q; if (c && c.size === 1) total.porCodigoDaCompraUnico += q;
+    if (d) total.porDescricaoIgual += q; if (d && d.size === 1) total.porDescricaoIgualUnica += q;
+    if (k) total.porReferenciaDoCard += q;
+    g.caminho = c && c.size === 1 ? 'codigo da compra' : d && d.size === 1 ? 'descricao igual' : k === 1 ? 'referencia do card' : null;
+    if (g.caminho) total.porAlgumCaminhoUnico += q; else total.semCaminho += q;
+  }
+  grupos.sort((x, y) => num(y.pecas) - num(x.pecas));
+  return { total, amostra: grupos.slice(0, 40), amostraSemCaminho: grupos.filter((g) => !g.caminho).slice(0, 40) };
 }
 
 let cache = { at: 0, key: '', value: null };
