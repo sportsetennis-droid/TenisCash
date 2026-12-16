@@ -46,14 +46,7 @@ const SWAPS = [
   // Textos de tela do cliente (marca no rodapé + nome do saldo).
   // Termos/Política NÃO mudam: o programa juridicamente segue sendo o TenisCash.
   ['TENISCASH v2.0', 'CLUB SPORTS &amp; TENNIS'],
-  [/Usar meu TenisCash na loja/g, 'Usar meu saldo na loja'],
-  ['Usar TenisCash na loja</p>', 'Usar meu saldo na loja</p>'],
-  ['usar seu TenisCash como desconto', 'usar seu saldo como desconto'],
-  ['ou o do TenisCash. Não acumulam.', 'ou o do seu saldo. Não acumulam.'],
-  ['>ENVIAR TENISCASH<', '>ENVIAR SALDO<'],
-  ['ganhe TenisCash grátis!', 'ganhe saldo grátis!'],
-  ['para aplicar o TenisCash<', 'para aplicar o seu saldo<'],
-  ['Os arquivos ficam privados no TenisCash.', 'Os arquivos ficam privados no sistema.'],
+  // Os demais textos do cliente já dizem "saldo"/"Club Sports & Tennis" no próprio index.html (dono 16/12/2026).
   // Clube = torneios, times, jogos e treinos oficiais. Depois do login o atleta
   // vai pro painel do clube (/torneios.html), não pra carteira do TenisCash.
   // Vendedor/parceiro/design seguem o fluxo normal.

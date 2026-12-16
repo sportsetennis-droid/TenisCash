@@ -6,7 +6,7 @@ const { prisma } = require('../middleware');
 // dos produtos (nao so os ~3% publicados na loja online), mostra fotos, preco
 // e ESTOQUE POR LOJA, e ja roda em prod. teniscash.com.br/p/<id> -> sempre 200.
 // ---------------------------------------------------------------------
-const PUBLIC_BASE = (process.env.PUBLIC_BASE_URL || 'https://teniscash.com.br').replace(/\/+$/, '');
+const PUBLIC_BASE = (process.env.PUBLIC_BASE_URL || 'https://clubsportsetennis.com.br').replace(/\/+$/, '');
 const STORE_BASE = (process.env.STORE_PUBLIC_URL || 'https://www.sportsetennis.com.br').replace(/\/+$/, '');
 
 function resolveProductLink(localProductId, name, prefix = '/p/') {

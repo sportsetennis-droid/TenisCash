@@ -12,6 +12,8 @@ const adminRouter = express.Router();
 const publicRouter = express.Router();
 
 const PUBLIC_BASE = (process.env.PUBLIC_BASE_URL || process.env.APP_PUBLIC_URL || 'https://teniscash.com.br').replace(/\/+$/, '');
+// Link que o CLIENTE abre (QR da oferta): domínio do Club Sports & Tennis (dono 16/12/2026).
+const CLIENT_BASE = (process.env.PUBLIC_BASE_URL || 'https://clubsportsetennis.com.br').replace(/\/+$/, '');
 const STORE_BASE = (process.env.NUVEMSHOP_STORE_URL || 'https://www.sportsetennis.com.br').replace(/\/+$/, '');
 const PLATE_COUNT = 12;
 const DEFAULT_DURATION_HOURS = 24;
@@ -140,7 +142,7 @@ function storeOfferUrl(code, couponCode) {
   return couponCode ? `${base}?coupon=${encodeURIComponent(couponCode)}` : base;
 }
 
-function fixedQrUrl(code) { return `${PUBLIC_BASE}/oferta/${code}`; }
+function fixedQrUrl(code) { return `${CLIENT_BASE}/oferta/${code}`; }
 
 function qrOfferTitle(number) {
   return `Oferta exclusiva da Placa ${String(number).padStart(2, '0')} — ${QR_OFFER_DISCOUNT_PCT}% OFF`;
@@ -1318,7 +1320,7 @@ adminRouter.get('/plates', async (_req, res) => {
       const qrUrl = fixedQrUrl(board.code);
       out.push({ number: board.number, code: board.code, label: board.label, fixedUrl: qrUrl, destinationUrl: qrUrl, qrSvgUrl: `/qr-ofertas/${board.code}?format=svg`, qrPngUrl: `/qr-ofertas/${board.code}?format=png`, qrDataUrl: await QRCode.toDataURL(qrUrl, { margin: 4, width: 1000, errorCorrectionLevel: 'H' }), current: current ? { id: current.id, title: current.title, status: offerState(current, now), startsAt: current.startsAt, endsAt: current.endsAt, discountPct: current.discountPct, couponCode: current.couponCode, products: current._count.products } : null });
     }
-    res.json({ boards: out, publicBase: PUBLIC_BASE, storeBase: STORE_BASE, qrDestination: 'exclusive-offer-page' });
+    res.json({ boards: out, publicBase: CLIENT_BASE, storeBase: STORE_BASE, qrDestination: 'exclusive-offer-page' });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -1605,7 +1607,7 @@ publicRouter.get('/qr-ofertas-folha-legacy', async (_req, res) => {
     const boards = await ensureBoards();
     const cards = [];
     for (const board of boards) {
-      const qrUrl = `${PUBLIC_BASE}/oferta/${board.code}`;
+      const qrUrl = `${CLIENT_BASE}/oferta/${board.code}`;
       const destinationUrl = fixedQrUrl(board.code);
       const qr = await QRCode.toDataURL(qrUrl, { margin: 1, width: 420 });
       cards.push(`<article><div class="head">OFERTA DE HOJE<br><small>PLACA ${String(board.number).padStart(2, '0')}</small></div><img src="${qr}" alt="QR ${board.code}"><strong>${destinationUrl}</strong><small class="fixed">QR fixo · vitrine exclusiva</small></article>`);
