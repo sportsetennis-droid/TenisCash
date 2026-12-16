@@ -404,7 +404,7 @@ async function main() {
       const claims = jwt.verify(token, publicKey.export({ type: 'spki', format: 'pem' }), { algorithms: ['RS256'], audience: 'google' });
       assert.strictEqual(claims.iss, sa.client_email);
       assert.strictEqual(claims.typ, 'savetowallet');
-      assert.deepStrictEqual(claims.origins, ['https://teniscash.test']);
+      assert.deepStrictEqual(claims.origins, ['https://teniscash.test', 'https://clubsportsetennis.com.br', 'https://teniscash.com.br']);
       assert.strictEqual(claims.payload.genericClasses[0].id, '3388000000012345678.teniscash_membro');
       const obj = claims.payload.genericObjects[0];
       assert.ok(obj.id.startsWith('3388000000012345678.tc_'));
