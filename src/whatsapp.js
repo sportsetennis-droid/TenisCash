@@ -256,7 +256,7 @@ async function sendMetaCode(phone, code) {
 
   return sendMetaText(
     formattedPhone,
-    `TenisCash - Sports & Tennis\n\nSeu codigo de verificacao e: ${code}\n\nEsse codigo expira em 10 minutos.`
+    `Club Sports & Tennis\n\nSeu codigo de verificacao e: ${code}\n\nEsse codigo expira em 10 minutos.`
   );
 }
 
@@ -305,7 +305,7 @@ async function sendCodeMessage(phone, code) {
       ? await sendMetaCode(formattedPhone, code)
       : await sendEvolutionText(
           formattedPhone,
-          `TenisCash - Sports & Tennis\n\nSeu codigo de verificacao e: ${code}\n\nEsse codigo expira em 10 minutos.`
+          `Club Sports & Tennis\n\nSeu codigo de verificacao e: ${code}\n\nEsse codigo expira em 10 minutos.`
         );
     if (result.ok) {
       return { success: true, message: 'Codigo enviado por WhatsApp', provider, messageId: result.messageId };

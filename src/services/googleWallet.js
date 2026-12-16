@@ -80,19 +80,19 @@ function buildGenericObject(cfg, user, now = new Date()) {
     id: objectIdFor(cfg, user.id),
     classId: cfg.classId,
     state: 'ACTIVE',
-    cardTitle: lv('TenisCash · Sports & Tennis'),
+    cardTitle: lv('Club Sports & Tennis'),
     subheader: lv('Membro'),
-    header: lv(String(user.name || 'Cliente TenisCash').slice(0, 60)),
+    header: lv(String(user.name || 'Cliente do Club').slice(0, 60)),
     hexBackgroundColor: '#E5571E',
     textModulesData: [
       { id: 'saldo', header: 'Saldo', body: `${fmtBalance(user.balance)} (em ${fmtWhen(now)})` },
-      { id: 'uso', header: 'Como usar', body: 'Na loja, abra o app TenisCash e mostre o QR Code para usar o saldo.' },
+      { id: 'uso', header: 'Como usar', body: 'Na loja, abra o app do Club e mostre o QR Code para usar o saldo.' },
     ],
     linksModuleData: {
-      uris: [{ id: 'app', uri: base + '/', description: 'Abrir o app TenisCash (QR da loja)' }],
+      uris: [{ id: 'app', uri: base + '/', description: 'Abrir o app do Club (QR da loja)' }],
     },
   };
-  if (cfg.logoUrl) obj.logo = { sourceUri: { uri: cfg.logoUrl }, contentDescription: lv('TenisCash') };
+  if (cfg.logoUrl) obj.logo = { sourceUri: { uri: cfg.logoUrl }, contentDescription: lv('Club Sports & Tennis') };
   return obj;
 }
 
