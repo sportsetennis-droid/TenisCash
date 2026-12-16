@@ -106,7 +106,7 @@ function buildSaveLink(user, { env = process.env, now = new Date() } = {}) {
     aud: 'google',
     typ: 'savetowallet',
     iat: Math.floor(now.getTime() / 1000),
-    origins: [publicBaseUrl()],
+    origins: [...new Set([publicBaseUrl(), 'https://clubsportsetennis.com.br', 'https://teniscash.com.br'])],
     payload: {
       genericClasses: [{ id: cfg.classId }],
       genericObjects: [object],

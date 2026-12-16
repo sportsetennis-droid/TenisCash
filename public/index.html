@@ -8,6 +8,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
+<script>/* Para o cliente o nome é Club Sports & Tennis (dono 16/12/2026): quem chega em teniscash.com.br sem estar logado vai para o Club. Logado (vendedor, parceiro, cliente antigo) fica. */(function(){try{var h=location.hostname,p=location.pathname;if((h==="teniscash.com.br"||h==="www.teniscash.com.br")&&(p==="/"||p==="/index.html")&&!localStorage.getItem("tc_token")){location.replace("https://clubsportsetennis.com.br/"+location.search+location.hash);}}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#E5571E">
@@ -381,7 +382,7 @@ input::placeholder{color:rgba(255,255,255,0.35)}
         <input id="reg-password" class="input-field" type="password" placeholder="Mínimo 4 caracteres">
         <div class="lgpd-check">
           <input type="checkbox" id="reg-lgpd">
-          <label for="reg-lgpd" style="font-size:12px;color:rgba(255,255,255,0.85);line-height:1.4">Li e aceito os <a href="#" onclick="showScreen('terms');return false" style="color:#fff;font-weight:700;text-decoration:underline">Termos de Uso</a> e a <a href="#" onclick="showScreen('privacy');return false" style="color:#fff;font-weight:700;text-decoration:underline">Política de Privacidade</a> do TenisCash conforme a LGPD.</label>
+          <label for="reg-lgpd" style="font-size:12px;color:rgba(255,255,255,0.85);line-height:1.4">Li e aceito os <a href="#" onclick="showScreen('terms');return false" style="color:#fff;font-weight:700;text-decoration:underline">Termos de Uso</a> e a <a href="#" onclick="showScreen('privacy');return false" style="color:#fff;font-weight:700;text-decoration:underline">Política de Privacidade</a> do Club Sports &amp; Tennis conforme a LGPD.</label>
         </div>
         <div id="reg-error"></div>
         <button class="btn-primary" onclick="doRegister()">CRIAR CONTA</button>
@@ -398,7 +399,7 @@ input::placeholder{color:rgba(255,255,255,0.35)}
   <div class="bonus-banner">
     <p style="font-size:13px;letter-spacing:2px;margin-bottom:8px">COMPLETE E GANHE</p>
     <p class="amount">T$ 100</p>
-    <p style="font-size:12px;color:rgba(255,255,255,0.6);margin-top:8px">Preencha seus dados e ganhe TenisCash grátis!</p>
+    <p style="font-size:12px;color:rgba(255,255,255,0.6);margin-top:8px">Preencha seus dados e ganhe saldo grátis!</p>
   </div>
 
   <p class="section-header">Dados Pessoais</p>
@@ -481,18 +482,18 @@ input::placeholder{color:rgba(255,255,255,0.35)}
 <div id="terms" class="screen">
   <div class="back-header"><span class="back-arrow" onclick="showScreen('auth')">←</span><p style="font-size:18px;font-weight:700">Termos de Uso</p></div>
   <div style="margin-top:16px;font-size:13px;line-height:1.8;color:rgba(255,255,255,0.85)">
-    <p><strong>TERMOS DE USO - TENISCASH</strong></p>
-    <p style="margin-top:10px">1. O TenisCash é um programa de benefícios da Sports & Tennis, operado por Meta Esportes LTDA, CNPJ 44.052.617/0001-26, com sede na Rua Treze de Maio, 249, Centro, João Pessoa/PB, CEP 58013-070.</p>
-    <p style="margin-top:10px">2. O TenisCash (T$) é uma moeda de benefício digital, sem valor monetário real, válida exclusivamente para abatimento em compras nas lojas Sports & Tennis.</p>
-    <p style="margin-top:10px">3. Cada R$ 1,00 pago em dinheiro gera 1 TenisCash (T$ 1,00).</p>
-    <p style="margin-top:10px">4. O saldo de TenisCash não expira e pode ser transferido livremente entre usuários cadastrados.</p>
-    <p style="margin-top:10px">5. O percentual máximo de abatimento com TenisCash varia por marca e produto, conforme regras vigentes na loja.</p>
-    <p style="margin-top:10px">6. O TenisCash não pode ser convertido em dinheiro, reembolsado ou trocado por valores monetários.</p>
+    <p><strong>TERMOS DE USO - CLUB SPORTS &amp; TENNIS</strong></p>
+    <p style="margin-top:10px">1. O Club Sports & Tennis é um programa de benefícios da Sports & Tennis, operado por Meta Esportes LTDA, CNPJ 44.052.617/0001-26, com sede na Rua Treze de Maio, 249, Centro, João Pessoa/PB, CEP 58013-070.</p>
+    <p style="margin-top:10px">2. O saldo do Club (T$) é uma moeda de benefício digital, sem valor monetário real, válida exclusivamente para abatimento em compras nas lojas Sports & Tennis.</p>
+    <p style="margin-top:10px">3. Cada R$ 1,00 pago em dinheiro gera T$ 1,00 de saldo no Club.</p>
+    <p style="margin-top:10px">4. O saldo do Club não expira e pode ser transferido livremente entre usuários cadastrados.</p>
+    <p style="margin-top:10px">5. O percentual máximo de abatimento com o saldo do Club varia por marca e produto, conforme regras vigentes na loja.</p>
+    <p style="margin-top:10px">6. O saldo do Club não pode ser convertido em dinheiro, reembolsado ou trocado por valores monetários.</p>
     <p style="margin-top:10px">7. A Sports & Tennis reserva-se o direito de alterar as regras do programa mediante aviso prévio aos usuários.</p>
     <p style="margin-top:10px">8. O uso indevido, fraude ou manipulação do sistema pode resultar no cancelamento da conta e perda do saldo.</p>
     <p style="margin-top:10px">9. O usuário pode solicitar a exclusão de sua conta e dados a qualquer momento, conforme a LGPD.</p>
-    <p style="margin-top:10px">10. Site oficial: https://teniscash.com.br/</p>
-    <p style="margin-top:10px">Última atualização: Maio/2026</p>
+    <p style="margin-top:10px">10. Site oficial: https://clubsportsetennis.com.br/</p>
+    <p style="margin-top:10px">Última atualização: Dezembro/2026</p>
   </div>
 </div>
 
@@ -500,17 +501,17 @@ input::placeholder{color:rgba(255,255,255,0.35)}
 <div id="privacy" class="screen">
   <div class="back-header"><span class="back-arrow" onclick="showScreen('auth')">←</span><p style="font-size:18px;font-weight:700">Política de Privacidade</p></div>
   <div style="margin-top:16px;font-size:13px;line-height:1.8;color:rgba(255,255,255,0.85)">
-    <p><strong>POLÍTICA DE PRIVACIDADE - TENISCASH</strong></p>
+    <p><strong>POLÍTICA DE PRIVACIDADE - CLUB SPORTS &amp; TENNIS</strong></p>
     <p style="margin-top:10px">Em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018):</p>
     <p style="margin-top:10px"><strong>Dados coletados:</strong> Nome, telefone, e-mail, CPF, endereço, data de nascimento, dados físicos (altura, peso, tamanho de roupa e calçado), preferências esportivas e de marcas.</p>
-    <p style="margin-top:10px"><strong>Finalidade:</strong> Os dados são utilizados exclusivamente para operação do programa TenisCash, personalização da experiência de compra e comunicação de promoções relevantes pela Sports & Tennis.</p>
+    <p style="margin-top:10px"><strong>Finalidade:</strong> Os dados são utilizados exclusivamente para operação do programa Club Sports & Tennis, personalização da experiência de compra e comunicação de promoções relevantes pela Sports & Tennis.</p>
     <p style="margin-top:10px"><strong>Compartilhamento:</strong> Seus dados NÃO são compartilhados, vendidos ou transferidos a terceiros em nenhuma circunstância.</p>
     <p style="margin-top:10px"><strong>Armazenamento:</strong> Os dados são armazenados em servidores seguros com criptografia.</p>
     <p style="margin-top:10px"><strong>Seus direitos (LGPD):</strong> Você pode a qualquer momento: acessar seus dados, corrigir informações, solicitar a exclusão completa de sua conta e dados, revogar o consentimento.</p>
     <p style="margin-top:10px"><strong>Controlador dos dados:</strong> Meta Esportes LTDA (Sports & Tennis), CNPJ 44.052.617/0001-26, Rua Treze de Maio, 249, Centro, João Pessoa/PB, CEP 58013-070.</p>
     <p style="margin-top:10px"><strong>Contato:</strong> <a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="a2d1d2cdd0d6d1c7d6c7cccccbd1e2c5cfc3cbce8cc1cdcf">[email&#160;protected]</a></p>
-    <p style="margin-top:10px"><strong>Site oficial:</strong> https://teniscash.com.br/</p>
-    <p style="margin-top:10px">Última atualização: Maio/2026</p>
+    <p style="margin-top:10px"><strong>Site oficial:</strong> https://clubsportsetennis.com.br/</p>
+    <p style="margin-top:10px">Última atualização: Dezembro/2026</p>
   </div>
 </div>
 
@@ -618,7 +619,7 @@ input::placeholder{color:rgba(255,255,255,0.35)}
   <div onclick="showScreen('teniscash-store')" style="margin-top:14px;background:linear-gradient(135deg,#FF8A33,#E5571E);border-radius:16px;padding:16px;display:flex;align-items:center;gap:12px;cursor:pointer;min-height:44px">
     <span style="font-size:26px">🛒</span>
     <div style="flex:1">
-      <p style="font-size:14px;font-weight:800;color:#fff;line-height:1.2">Usar meu TenisCash na loja</p>
+      <p style="font-size:14px;font-weight:800;color:#fff;line-height:1.2">Usar meu saldo na loja</p>
       <p style="font-size:11px;color:rgba(255,255,255,0.85);margin-top:3px">Gere um cupom e desconte no checkout do site</p>
     </div>
     <span style="font-size:20px;color:#fff">›</span>
@@ -640,7 +641,7 @@ input::placeholder{color:rgba(255,255,255,0.35)}
 
 <!-- USAR TENISCASH NA LOJA (cupom de resgate) -->
 <div id="teniscash-store" class="screen">
-  <div class="back-header"><span class="back-arrow" data-back="auto">←</span><p style="font-size:18px;font-weight:700">Usar TenisCash na loja</p></div>
+  <div class="back-header"><span class="back-arrow" data-back="auto">←</span><p style="font-size:18px;font-weight:700">Usar meu saldo na loja</p></div>
 
   <div class="balance-card" style="margin-top:12px">
     <p class="balance-label">SALDO DISPONÍVEL</p>
@@ -654,12 +655,12 @@ input::placeholder{color:rgba(255,255,255,0.35)}
   <!-- ESTADO 1: sem cupom ativo -->
   <div id="tcs-empty" style="display:none;margin-top:18px">
     <p style="font-size:13px;color:rgba(255,255,255,0.75);line-height:1.5">
-      Gere um cupom pessoal pra usar seu TenisCash como desconto no checkout do site.
+      Gere um cupom pessoal pra usar seu saldo como desconto no checkout do site.
       O desconto é de <strong id="tcs-pct2">10</strong>% do valor do carrinho, limitado ao seu saldo (T$ <span id="tcs-balance2">0,00</span>).
       Você ainda ganha cashback nessa compra.
     </p>
     <p style="font-size:11px;color:rgba(255,255,255,0.5);margin-top:10px;line-height:1.4">
-      Importante: por compra você escolhe 1 cupom — ou o de Creation, ou o do TenisCash. Não acumulam.
+      Importante: por compra você escolhe 1 cupom — ou o de Creation, ou o do seu saldo. Não acumulam.
     </p>
 
     <label style="display:block;font-size:12px;letter-spacing:1px;color:rgba(255,255,255,0.7);margin-top:16px;font-weight:700">QUANTO QUER USAR? (T$)</label>
@@ -1089,7 +1090,7 @@ input::placeholder{color:rgba(255,255,255,0.35)}
       </div>
       <p style="color:rgba(255,255,255,0.25);font-size:12px;margin-top:8px" id="tf-balance"></p>
       <div id="tf-error"></div>
-      <button class="btn-primary" onclick="doTransfer()">ENVIAR TENISCASH</button>
+      <button class="btn-primary" onclick="doTransfer()">ENVIAR SALDO</button>
     </div>
   </div>
   <div id="transfer-success" style="display:none;text-align:center;margin-top:60px">
@@ -1107,7 +1108,7 @@ input::placeholder{color:rgba(255,255,255,0.35)}
     <p style="color:rgba(255,255,255,0.85);font-size:13px;letter-spacing:2px;margin-bottom:8px">MOSTRE NO CAIXA</p>
     <p style="font-family:'Orbitron';font-size:30px;font-weight:900;margin-bottom:20px" id="qr-balance"></p>
     <div class="qr-box"><img id="qr-img" class="qr-img" alt="QR Code"></div>
-    <p style="color:rgba(255,255,255,0.5);font-size:12px;margin-top:20px">O vendedor vai usar seu telefone para aplicar o TenisCash</p>
+    <p style="color:rgba(255,255,255,0.5);font-size:12px;margin-top:20px">O vendedor vai usar seu telefone para aplicar o seu saldo</p>
   </div>
 </div>
 
@@ -1423,7 +1424,7 @@ input::placeholder{color:rgba(255,255,255,0.35)}
   <div data-screen="teniscash-store" style="margin-bottom:10px;background:linear-gradient(135deg,#FF8A33,#E5571E);border-radius:14px;padding:14px;display:flex;align-items:center;gap:12px;cursor:pointer;min-height:44px">
     <span style="font-size:24px">🛒</span>
     <div style="flex:1">
-      <p style="font-size:13px;font-weight:800;color:#fff;line-height:1.2">Usar meu TenisCash na loja</p>
+      <p style="font-size:13px;font-weight:800;color:#fff;line-height:1.2">Usar meu saldo na loja</p>
       <p style="font-size:10px;color:rgba(255,255,255,0.85);margin-top:2px">Gere um cupom e desconte no checkout</p>
     </div>
     <span style="font-size:18px;color:#fff">›</span>
@@ -5487,7 +5488,7 @@ function openSellerRelationshipStage(stageKey) {
     ${requirement.publication ? `<label class="input-label">LINK DA PUBLICAÇÃO NO PERFIL DA LOJA</label><input id="src-stage-publication" class="input-field" type="url" value="${srcEscape(stage.publicationUrl || '')}" placeholder="https://instagram.com/...">` : ''}
     <label class="input-label">LINK DA EVIDÊNCIA (OPÇÃO AO UPLOAD)</label><input id="src-stage-evidence-url" class="input-field" type="url" value="${srcEscape(stage.evidenceUrl || '')}" placeholder="https://drive.google.com/... ou outro link acessível">
     <label class="input-label">FOTOS E VÍDEOS ${requirement.media ? '(ENVIE ARQUIVO OU LINK)' : '(OPCIONAL)'}</label><input id="src-stage-files" class="input-field" type="file" accept="${accept}" multiple style="padding:12px">
-    <p style="font-size:10px;color:rgba(255,255,255,.5);line-height:1.4;margin-top:5px">Até 5 fotos de 15 MB cada e 2 vídeos de 80 MB cada. Os arquivos ficam privados no TenisCash.</p>
+    <p style="font-size:10px;color:rgba(255,255,255,.5);line-height:1.4;margin-top:5px">Até 5 fotos de 15 MB cada e 2 vídeos de 80 MB cada. Os arquivos ficam privados no sistema.</p>
     ${requirement.consent ? '<label style="display:flex;gap:9px;align-items:flex-start;font-size:12px;margin-top:13px"><input id="src-stage-consent" type="checkbox" style="margin-top:2px"> O cliente autorizou o uso da imagem e voz.</label>' : ''}
     ${requirement.interaction ? '<label style="display:flex;gap:9px;align-items:flex-start;font-size:12px;margin-top:13px"><input id="src-stage-interaction" type="checkbox" style="margin-top:2px"> O cliente respondeu e interagiu no pós-venda.</label><label class="input-label">CANAL</label><select id="src-stage-channel" class="input-field"><option value="WHATSAPP">WhatsApp</option><option value="PHONE">Telefone</option><option value="INSTAGRAM">Instagram</option><option value="IN_STORE">Na loja</option><option value="OTHER">Outro</option></select>' : ''}
     ${requirement.referral ? '<div style="margin-top:14px;padding:12px;background:rgba(255,255,255,.08);border-radius:11px"><label class="input-label" style="margin-top:0">COMPRA DA PESSOA INDICADA</label><input id="src-referral-search" class="input-field" type="search" placeholder="Nome, valor ou item comprado" oninput="scheduleSellerReferralSearch()"><div id="src-referral-selected" style="font-size:11px;color:rgba(255,255,255,.55);margin-top:7px">Nenhuma compra selecionada.</div><div id="src-referral-results" style="display:grid;gap:6px;margin-top:8px"></div></div>' : ''}

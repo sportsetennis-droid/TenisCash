@@ -2,8 +2,8 @@
 // URL pública do sistema — fonte única da verdade.
 // ---------------------------------------------------------------------
 // PUBLIC_BASE_URL define o domínio público (links em páginas, e-mails,
-// QR, bots). Default = teniscash.com.br (não quebra nada até o dono
-// apontar o domínio novo e setar a env no Railway).
+// QR, bots). Default = clubsportsetennis.com.br: para o cliente o nome é
+// Club Sports & Tennis; TenisCash é só interno (dono 16/12/2026).
 //
 // Migração pra domínio novo (ex: clubsportsetennis.com.br):
 //   1) DNS/Railway: domínio novo servindo o app.
@@ -15,7 +15,7 @@
 // =====================================================================
 
 function publicBaseUrl() {
-  return (process.env.PUBLIC_BASE_URL || 'https://teniscash.com.br').replace(/\/+$/, '');
+  return (process.env.PUBLIC_BASE_URL || 'https://clubsportsetennis.com.br').replace(/\/+$/, '');
 }
 
 // Só o host (sem protocolo, sem barra final) — pra rodapé "clubsportsetennis.com.br".

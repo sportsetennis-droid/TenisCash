@@ -8,7 +8,7 @@
 const { sendEvolutionMedia, sendCustomMessage } = require('../whatsapp');
 
 function baseUrl() {
-  return (process.env.PUBLIC_BASE_URL || 'https://teniscash.com.br').replace(/\/+$/, '');
+  return (process.env.PUBLIC_BASE_URL || 'https://clubsportsetennis.com.br').replace(/\/+$/, '');
 }
 
 function buildCaption(doc) {
