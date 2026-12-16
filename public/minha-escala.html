@@ -87,7 +87,7 @@ input[type=time]{width:100%;min-height:44px;border:1px solid var(--line);border-
   }
   function gate(text) {
     $('#bar').style.display = 'none';
-    $('#app').innerHTML = '<div class="gate"><h1>Minha escala</h1><p class="sub" style="margin-top:10px">' + esc(text) + '</p><a href="/">Entrar no app TenisCash</a></div>';
+    $('#app').innerHTML = '<div class="gate"><h1>Minha escala</h1><p class="sub" style="margin-top:10px">' + esc(text) + '</p><a href="/?equipe=1">Entrar no app TenisCash</a></div>';
   }
   function monthKey(offset) { const [y, m] = S.today.slice(0, 7).split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + offset, 1)); return d.toISOString().slice(0, 7); }
   function monthLabel(mk) { const [y, m] = mk.split('-').map(Number); return MES[m - 1].replace(/^./, (c) => c.toUpperCase()) + (y !== Number(S.today.slice(0, 4)) ? ' ' + y : ''); }

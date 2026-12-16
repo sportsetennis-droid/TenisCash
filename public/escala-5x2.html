@@ -83,7 +83,7 @@ h1{font-size:22px;font-weight:800}
     if (!r.ok) { const e = new Error(j.error || 'Erro'); e.status = r.status; throw e; }
     return j;
   }
-  function gate(t) { $('#app').innerHTML = '<div class="gate"><h1>Agenda Escala 5x2</h1><p class="sub" style="margin-top:10px">' + esc(t) + '</p><a href="/">Abrir o app TenisCash</a></div>'; }
+  function gate(t) { $('#app').innerHTML = '<div class="gate"><h1>Agenda Escala 5x2</h1><p class="sub" style="margin-top:10px">' + esc(t) + '</p><a href="/?equipe=1">Abrir o app TenisCash</a></div>'; }
 
   async function load() {
     try {

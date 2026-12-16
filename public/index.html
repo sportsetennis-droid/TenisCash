@@ -8,7 +8,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<script>/* Para o cliente o nome é Club Sports & Tennis (dono 16/12/2026): quem chega em teniscash.com.br sem estar logado vai para o Club. Logado (vendedor, parceiro, cliente antigo) fica. */(function(){try{var h=location.hostname,p=location.pathname;if((h==="teniscash.com.br"||h==="www.teniscash.com.br")&&(p==="/"||p==="/index.html")&&!localStorage.getItem("tc_token")){location.replace("https://clubsportsetennis.com.br/"+location.search+location.hash);}}catch(e){}})();</script>
+<script>/* Para o cliente o nome é Club Sports & Tennis (dono 16/12/2026): quem chega em teniscash.com.br sem estar logado vai para o Club. Logado (vendedor, parceiro, cliente antigo) fica. Equipe entra por /?equipe=1 e o aparelho fica marcado. */(function(){try{var h=location.hostname,p=location.pathname;if(/[?&]equipe=1/.test(location.search))localStorage.setItem("tc_equipe","1");if((h==="teniscash.com.br"||h==="www.teniscash.com.br")&&(p==="/"||p==="/index.html")&&!localStorage.getItem("tc_token")&&!localStorage.getItem("tc_equipe")&&!localStorage.getItem("tc_admin_token")){location.replace("https://clubsportsetennis.com.br/"+location.search+location.hash);}}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#E5571E">
@@ -1619,6 +1619,8 @@ function isPartner() {
 }
 
 function goHomeByRole() {
+  // Aparelho da equipe: não é mandado ao Club depois de sair da conta (dono 16/12/2026).
+  try { if (user && ['seller', 'partner', 'design', 'design_view', 'admin', 'superadmin', 'manager'].includes(user.role)) localStorage.setItem('tc_equipe', '1'); } catch (e) {}
   if (user && ['design', 'design_view'].includes(user.role)) {
     if (token) localStorage.setItem('tc_admin_token', token);
     window.location.replace('/admin.html');

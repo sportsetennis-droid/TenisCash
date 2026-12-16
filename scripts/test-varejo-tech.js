@@ -412,7 +412,7 @@ async function main() {
       assert.strictEqual(obj.classId, '3388000000012345678.teniscash_membro');
       assert.strictEqual(obj.state, 'ACTIVE');
       assert.strictEqual(obj.header.defaultValue.value, 'Cliente Fiel Souza');
-      assert.ok(obj.cardTitle.defaultValue.value.includes('TenisCash'));
+      assert.ok(obj.cardTitle.defaultValue.value.includes('Club Sports & Tennis'));
       const saldo = obj.textModulesData.find((t) => t.id === 'saldo');
       assert.ok(/^T\$ 50,00 \(em \d{2}\/\d{2}\/\d{4}/.test(saldo.body), saldo.body);
       assert.strictEqual(obj.barcode, undefined, 'não inventa formato de QR');

@@ -16,7 +16,7 @@ const { publicBaseUrl, publicDomain } = require('../config/publicUrl');
 const BASE = publicBaseUrl();
 
 const BRAND = {
-  name: 'TenisCash',
+  name: 'Club Sports & Tennis',
   tagline: 'Sports & Tennis · Loyalty Esportivo',
   color: '#FF6A1F',
   colorSoft: '#FFEBDC',
@@ -99,7 +99,7 @@ function shell({ subject, preheader = '', body, ctaText, ctaUrl, footerText }) {
                 <a href="${BRAND.storeUrl}" style="color:${BRAND.color};text-decoration:none;">Loja online</a>
               </div>
               <div style="margin-top:16px;font-size:11px;color:#a8a8ad;line-height:1.5;">
-                Esta mensagem foi enviada pra você porque você tem cadastro no TenisCash.
+                Esta mensagem foi enviada pra você porque você tem cadastro no Club Sports & Tennis.
                 Dúvidas? Responde esse email ou fala com a gente em <a href="mailto:${BRAND.supportEmail}" style="color:${BRAND.text2};">${BRAND.supportEmail}</a>.
                 <br><a href="${BRAND.privacyUrl}" style="color:#a8a8ad;text-decoration:underline;">Política de privacidade</a>
               </div>
@@ -129,7 +129,7 @@ function esc(s) {
 /** Código de verificação (login / cadastro) */
 function renderVerificationCode({ code, expiresMinutes = 10 }) {
   return shell({
-    subject: `Seu código TenisCash: ${code}`,
+    subject: `Seu código do Club Sports & Tennis: ${code}`,
     preheader: `Código de verificação: ${code} (expira em ${expiresMinutes} min)`,
     body: `
       <p style="font-size:16px;line-height:1.5;margin:0 0 18px;color:${BRAND.text};">Use o código abaixo pra entrar:</p>
@@ -146,12 +146,12 @@ function renderVerificationCode({ code, expiresMinutes = 10 }) {
 /** Boas-vindas — depois do cadastro */
 function renderWelcome({ name, balance = 0, appUrl = BRAND.appUrl }) {
   return shell({
-    subject: `Bem-vindo ao TenisCash, ${name?.split(' ')[0] || 'atleta'}!`,
-    preheader: `Você ganhou ${balance > 0 ? `R$ ${balance.toFixed(2)} de TenisCash. ` : ''}Aproveita.`,
+    subject: `Bem-vindo ao Club Sports & Tennis, ${name?.split(' ')[0] || 'atleta'}!`,
+    preheader: `Você ganhou ${balance > 0 ? `R$ ${balance.toFixed(2)} de saldo no Club. ` : ''}Aproveita.`,
     body: `
       <h1 style="font-size:24px;font-weight:800;letter-spacing:-0.02em;margin:0 0 16px;color:${BRAND.text};">E aí, ${esc(name?.split(' ')[0] || 'atleta')}! 👟</h1>
       <p style="font-size:16px;line-height:1.55;margin:0 0 16px;color:${BRAND.text};">
-        Cadastro feito. Agora você faz parte do TenisCash — o programa de cashback das lojas Sports & Tennis.
+        Cadastro feito. Agora você faz parte do Club Sports & Tennis — o programa de cashback das lojas Sports & Tennis.
       </p>
       ${balance > 0 ? `
       <div style="background:${BRAND.colorSoft};border-radius:14px;padding:18px 22px;margin:20px 0;">
@@ -160,9 +160,9 @@ function renderWelcome({ name, balance = 0, appUrl = BRAND.appUrl }) {
       </div>` : ''}
       <p style="font-size:15px;line-height:1.55;margin:16px 0;color:${BRAND.text};">
         Como funciona:<br>
-        • Toda compra na loja → vira <strong>TenisCash</strong> na sua conta<br>
+        • Toda compra na loja → vira <strong>saldo</strong> na sua conta<br>
         • Usa em qualquer próxima compra (sem expirar)<br>
-        • Treina no app APEX → ganha badge → mais TenisCash
+        • Treina no app APEX → ganha badge → mais saldo
       </p>
     `,
     ctaText: 'Abrir o app',
@@ -173,7 +173,7 @@ function renderWelcome({ name, balance = 0, appUrl = BRAND.appUrl }) {
 /** Cashback creditado depois de venda */
 function renderCashbackEarned({ name, amount, balance, saleDescription }) {
   return shell({
-    subject: `🎉 +R$ ${amount.toFixed(2)} de TenisCash`,
+    subject: `🎉 +R$ ${amount.toFixed(2)} de saldo no Club`,
     preheader: `Você ganhou R$ ${amount.toFixed(2)} de cashback. Saldo: R$ ${balance.toFixed(2)}`,
     body: `
       <p style="font-size:16px;line-height:1.5;margin:0 0 20px;color:${BRAND.text};">Oi ${esc(name?.split(' ')[0] || '')}! 🎉</p>
@@ -202,7 +202,7 @@ function renderCashbackEarned({ name, amount, balance, saleDescription }) {
 /** Reset de senha (PIN) */
 function renderPasswordReset({ name, resetUrl, expiresMinutes = 30 }) {
   return shell({
-    subject: 'Redefinir seu PIN TenisCash',
+    subject: 'Redefinir seu PIN do Club Sports & Tennis',
     preheader: `Link válido por ${expiresMinutes} minutos.`,
     body: `
       <p style="font-size:16px;line-height:1.5;margin:0 0 16px;color:${BRAND.text};">
