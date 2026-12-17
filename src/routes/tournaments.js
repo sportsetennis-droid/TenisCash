@@ -728,6 +728,8 @@ function categoryRulesData(b = {}) {
       if (Number.isFinite(r) && r >= 1) fc.rounds = Math.min(30, Math.round(r));
       if (b.formatConfig.reset !== undefined) fc.reset = !!b.formatConfig.reset;
       if (['SUPER8', 'SUPER12', 'AMERICANO'].includes(b.formatConfig.variant)) fc.variant = b.formatConfig.variant;
+      // ordem dos jogos da fase de grupos na tela (organizador escolhe; 17/12)
+      if (['INTERLEAVED', 'BLOCKS', 'BY_GROUP'].includes(b.formatConfig.matchOrder)) fc.matchOrder = b.formatConfig.matchOrder;
       data.formatConfig = fc;
     } else return { error: 'formatConfig inválido' };
   }
