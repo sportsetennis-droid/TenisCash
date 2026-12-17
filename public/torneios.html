@@ -300,6 +300,7 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 .mrow .ms{font-size:26px;min-width:24px;text-align:right}
 .mrow.lose{opacity:.62}
 .mrow.win .mt::after{content:"";display:inline-block;width:6px;height:6px;margin-left:8px;border-radius:50%;background:#fff;vertical-align:middle}
+.mgrp{font-size:10.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin-bottom:6px}
 .mnote{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;font-weight:700;color:var(--mut);letter-spacing:.02em}
 .mnote svg{width:14px;height:14px}
 .match .meta{margin-top:8px;font-size:12.5px}
@@ -2258,9 +2259,10 @@ async function renderCatPanel(tab){
       const leagueM=matches.filter(m=>m.stage==='LEAGUE'||m.stage==='SWISS'||m.stage==='AMERICANO');
       const koM=matches.filter(m=>m.stage!=='GROUP'&&m.stage!=='LEAGUE'&&m.stage!=='SWISS'&&m.stage!=='AMERICANO'&&!(m.stage==='FINAL_RESET'&&m.status==='CANCELED'));
       if(groupM.length){
-        const byG={};groupM.forEach(m=>{(byG[m.groupName||'?']=byG[m.groupName||'?']||[]).push(m);});
-        Object.keys(byG).sort().forEach(g=>{
-          body+='<div class="grp">Grupo '+esc(g)+'</div>'+renderMatchRounds(byG[g]);});
+        // Rodada por rodada, intercalando os grupos (1º jogo do A, do B, do C, 2º do A...):
+        // assim nenhum time joga duas vezes seguidas (pedido do organizador 17/12).
+        const nG=new Set(groupM.map(m=>m.groupName||'?')).size;
+        body+='<div class="grp">Fase de grupos</div>'+renderMatchRounds(interleaveGroups(groupM),{showGroup:nG>1});
         if(fmt==='GROUPS_KNOCKOUT'){
           if(koM.length)body+='<div class="grp">Mata-mata</div>'+renderMatchRounds(koM);
           else{
@@ -2508,18 +2510,23 @@ async function dupDo(id){
   try{const r=await api('/'+id+'/duplicate',{method:'POST',body:nm?{name:nm}:{}});closeSheet();toast('Nova edição criada: '+r.tournament.name);go('t/'+r.tournament.id);}catch(e){toast(e.message);}
 }
 // renderiza partidas agrupadas por rodada (com súmula set-a-set quando concluída)
-function renderMatchRounds(arr){
+// ordena a fase de grupos: rodada → posição do jogo no grupo → grupo (A, B, C, A, B, C...)
+function interleaveGroups(arr){
+  return arr.slice().sort((x,y)=>(x.round-y.round)||((x.ordering||0)-(y.ordering||0))||String(x.groupName||'').localeCompare(String(y.groupName||'')));
+}
+function renderMatchRounds(arr,opt){
+  opt=opt||{};
   let h='';
   const rounds={};arr.forEach(m=>{(rounds[m.round]=rounds[m.round]||[]).push(m);});
   const lbR=arr.filter(m=>m.stage==='LB').map(m=>m.round);const lbBase=lbR.length?Math.min.apply(null,lbR)-1:0;
   Object.keys(rounds).sort((a,b)=>a-b).forEach(r=>{
     const lbl=rounds[r][0].stage;
     h+='<div class="rlbl">'+esc(stageName(lbl,lbl==='LB'?r-lbBase:r))+'</div>';
-    rounds[r].forEach(m=>{h+=matchCard(m);});
+    rounds[r].forEach(m=>{h+=matchCard(m,opt.showGroup);});
   });
   return h;
 }
-function matchCard(m){
+function matchCard(m,showGroup){
   const hw=m.winnerEntryId&&m.homeEntry&&m.winnerEntryId===m.homeEntry.id;
   const aw=m.winnerEntryId&&m.awayEntry&&m.winnerEntryId===m.awayEntry.id;
   const done=m.status==='FINISHED'||m.status==='WALKOVER';
@@ -2531,6 +2538,7 @@ function matchCard(m){
   const sumula=(done&&m.games&&m.games.length)?m.games.map(s=>s.homeGames+'-'+s.awayGames).join('  '):'';
   const hn=m.homeEntry?m.homeEntry.name:(m.homeSourceLabel||'—'),an=m.awayEntry?m.awayEntry.name:(m.awaySourceLabel||'—');
   return '<div class="match'+(isLive?' live':'')+'">'+
+    (showGroup&&m.groupName?'<div class="mgrp">Grupo '+esc(m.groupName)+'</div>':'')+
     '<div class="mrow '+(hw?'win':done?'lose':'')+'"><span class="mt">'+esc(hn)+'</span><b class="ms num">'+(done?(m.homeScore==null?'-':m.homeScore):'')+'</b></div>'+
     '<div class="mrow '+(aw?'win':done?'lose':'')+'"><span class="mt">'+esc(an)+'</span><b class="ms num">'+(done?(m.awayScore==null?'-':m.awayScore):'')+'</b></div>'+
     (sumula?'<div class="mnote">'+I.clip+esc(sumula)+'</div>':(m.status==='WALKOVER'?'<div class="mnote">W.O.</div>':''))+
