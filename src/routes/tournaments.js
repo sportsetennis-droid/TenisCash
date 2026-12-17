@@ -1715,7 +1715,8 @@ router.post('/:id/categories/:catId/generate', authMiddleware, async (req, res) 
 
     const g = await regenGuard(req, res, t, { categoryId: cat.id });
     if (!g) return;
-    const r = await engine.generateFixtures(cat.id, { groupCount: req.body?.groupCount });
+    // redraw:true = sortear grupos de novo; sem ele, grupos já definidos (manual/sorteio anterior) são respeitados
+    const r = await engine.generateFixtures(cat.id, { groupCount: req.body?.groupCount, forceRedraw: req.body?.redraw === true });
     if (!r.ok) return res.status(400).json(r);
     await audit.record({
       tournamentId: t.id, userId: req.userId, action: 'bracket.generate', entity: 'TournamentCategory', entityId: cat.id,

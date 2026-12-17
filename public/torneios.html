@@ -853,7 +853,9 @@ on('PUT',rx('\\/(t\\d+)\\/cash-rules'),b=>({ok:true,rules:b.rules,warnings:[]}))
 on('GET',rx('\\/entries\\/(\\w+)\\/uniform-quote'),()=>({team:{name:'Unipê',crestUrl:null,colors:'azul / branco',athleteCount:12},tournament:{name:'II Futsal Master Cup 2026'},contact:{phoneMasked:'8399••••00'},recent:null,dedupeHours:24}));
 on('POST',rx('\\/entries\\/(\\w+)\\/uniform-quote'),()=>({ok:true,duplicate:false,message:'Pedido enviado para a Meta Fardamentos. A equipe vai falar com você.'}));
 // Liga F1 (mock): regerar chave pede confirmação; com jogo encerrado, a frase do fundador
+on('POST',rx('\\/entries\\/(\\w+)\\/group'),(b,m)=>{const e=ENTRIES.find(x=>x.id===m[1]);if(e)e.groupName=b.groupName||null;return e||{};});
 on('POST',rx('\\/(t\\d+)\\/categories\\/(\\w+)\\/(generate|knockout)'),b=>{
+  window.__lastGen=Object.assign({},b);
   if(!b.confirm)return {__status:409,code:'CONFIRM_REQUIRED',existingMatches:11,finishedMatches:3,error:'isso apaga os 11 jogo(s) já gerados — confirme para gerar de novo'};
   if(b.confirm===true)return {__status:409,code:'HAS_RESULTS',existingMatches:11,finishedMatches:3,error:'já existem 3 jogo(s) encerrado(s)'};
   return {ok:true,matchesCreated:12,groupCount:2,qualifiers:4};});
@@ -2239,14 +2241,32 @@ async function renderCatPanel(tab){
     else confirmed.forEach((e,i)=>{
       const who=(e.members||[]).map(m=>'@'+(m.user.username||m.user.name||'?')).join(' & ');
       const av=e.logoUrl?'<img class="av" src="'+esc(e.logoUrl)+'" alt="">':'<div class="av">'+(i+1)+'</div>';
-      body+='<div class="listitem">'+av+'<div class="grow"><div class="nm">'+esc(e.name)+'</div><div class="sub">'+(e.groupName?'Grupo '+esc(e.groupName)+(who?' · ':''):'')+esc(who)+'</div></div>'+
+      // nome inteiro em cima; grupo + ações embaixo (no celular os ícones espremiam o nome)
+      body+='<div class="listitem" style="align-items:flex-start">'+av+'<div class="grow"><div class="nm wrap2">'+esc(e.name)+'</div>'+
+        ((e.groupName&&!isGroups)||who?'<div class="sub">'+(e.groupName&&!isGroups?'Grupo '+esc(e.groupName)+(who?' · ':''):'')+esc(who)+'</div>':'')+
+        '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px">'+
+        (isGroups?'<button class="btn sm '+(e.groupName?'':'gho')+'" data-act="set-group" data-eid="'+e.id+'" data-name="'+esc(e.name)+'" data-g="'+esc(e.groupName||'')+'" aria-label="Grupo do time">'+(e.groupName?'Grupo '+esc(e.groupName):'Escolher grupo')+'</button>':'')+
         '<button class="btn icon gho" data-act="team-logo" data-eid="'+e.id+'" title="escudo" aria-label="Escudo">'+I.img+'</button>'+
         (!(e.members||[]).length?'<button class="btn icon gho" data-act="team-link" data-eid="'+e.id+'" data-name="'+esc(e.name)+'" title="link do time" aria-label="Link do time para o elenco">'+I.link+'</button>':'')+
         (!(e.members||[]).length?'<button class="btn icon gho" data-act="uni-quote" data-eid="'+e.id+'" title="orçamento de uniforme" aria-label="Pedir orçamento de uniforme" data-testid="uni-btn">'+I.shirt+'</button>':'')+
-        '<button class="btn icon gho" aria-label="Remover inscrição" data-act="del-entry" data-eid="'+e.id+'">'+I.x+'</button></div>';});
+        '<button class="btn icon gho" aria-label="Remover inscrição" data-act="del-entry" data-eid="'+e.id+'">'+I.x+'</button></div></div></div>';});
     body+='<div class="sp16"></div>';
-    if(isGroups)body+='<button class="btn" data-act="gen-groups" data-tid="'+tid+'" data-cid="'+cid+'">'+I.bolt+'Sortear grupos + gerar jogos</button>'+
-      '<p class="muted" style="margin-top:10px">Distribui os confirmados em grupos (serpentina por seed) e cria a fase de grupos. Depois, na aba "Chave", avance pro mata-mata.</p>';
+    if(isGroups){
+      // Grupos do sorteio de vocês: toque em "Grupo" de cada time e gere os jogos (17/12)
+      const semG=confirmed.filter(e=>!e.groupName).length;
+      const cnt={};confirmed.forEach(e=>{if(e.groupName)cnt[e.groupName]=(cnt[e.groupName]||0)+1;});
+      const resumo=Object.keys(cnt).sort().map(g=>'Grupo '+esc(g)+': '+cnt[g]).join(' · ');
+      if(confirmed.length&&!semG){
+        body+='<div class="alert info" style="margin-bottom:10px">'+I.check+(resumo||'Grupos definidos')+'</div>'+
+          '<button class="btn" data-act="gen-keep" data-tid="'+tid+'" data-cid="'+cid+'">'+I.bolt+'Gerar jogos com estes grupos</button>'+
+          '<div class="sp8"></div><button class="btn gho" data-act="gen-groups" data-tid="'+tid+'" data-cid="'+cid+'">'+I.bolt+'Sortear grupos de novo</button>'+
+          '<p class="muted" style="margin-top:10px">Para usar o sorteio de vocês, toque no grupo de cada time e escolha a letra. Depois toque em "Gerar jogos com estes grupos".</p>';
+      }else{
+        if(confirmed.length&&semG<confirmed.length)body+='<div class="alert warn" style="margin-bottom:10px">'+I.warn+semG+' time(s) sem grupo'+(resumo?' · '+resumo:'')+'</div>';
+        body+='<button class="btn" data-act="gen-groups" data-tid="'+tid+'" data-cid="'+cid+'">'+I.bolt+'Sortear grupos + gerar jogos</button>'+
+          '<p class="muted" style="margin-top:10px">Já sortearam os grupos? Toque em "Escolher grupo" em cada time e escolha a letra. Com todos no grupo, aparece "Gerar jogos com estes grupos". Sem isso, o sistema sorteia sozinho.</p>';
+      }
+    }
     else body+='<button class="btn" data-act="gen" data-tid="'+tid+'" data-cid="'+cid+'">'+I.bolt+(fmt==='SWISS'?'Gerar 1ª rodada (suíço)':(fmt==='AMERICANO'?'Gerar rodadas do Americano':'Gerar chave'))+'</button>'+
       '<p class="muted" style="margin-top:10px">'+(fmt==='AMERICANO'?'Americano: cada inscrito é um atleta; nº múltiplo de 4 (Super 8 = 8, Super 12 = 12). Parceiro muda a cada rodada e o ranking é por games.':(fmt==='DOUBLE_ELIM'?'Dupla eliminação: quem perde cai na chave dos perdedores; só sai com 2 derrotas.':'Atletas precisam ter conta no Club Sports &amp; Tennis (@username). Só inscritos confirmados entram na chave.'))+'</p>';
   }
@@ -2700,6 +2720,18 @@ async function walkover(mid,winnerId){
 }
 
 // ---------- grupos / mata-mata / aprovação ----------
+// grupo de um time, escolhido à mão (sorteio feito fora do app)
+function sheetSetGroup(eid,name,cur){
+  const L=['A','B','C','D','E','F','G','H'];
+  openSheet('<h3>Grupo · '+esc(name)+'</h3><p class="muted">Escolha o grupo que saiu no sorteio.</p>'+
+    '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px">'+
+    L.map(g=>'<button class="btn '+(g===cur?'':'gho')+'" data-act="save-group" data-eid="'+eid+'" data-g="'+g+'">'+g+'</button>').join('')+'</div>'+
+    '<div class="sp12"></div><button class="btn gho" data-act="save-group" data-eid="'+eid+'" data-g="">Sem grupo</button>');
+}
+async function saveGroup(eid,g){
+  try{await api('/entries/'+eid+'/group',{method:'POST',body:{groupName:g||null}});closeSheet();toast(g?'Grupo '+g:'Sem grupo');renderCatPanel('inscritos');}
+  catch(e){toast(e.message);}
+}
 function sheetGenGroups(tid,cid){
   openSheet('<h3>Sortear grupos</h3><p class="muted">Quantos grupos? Vazio = automático (~4 por grupo). Distribuição serpentina por seed.</p>'+
     '<label for="gg-n">Nº de grupos (opcional)</label><input id="gg-n" type="number" inputmode="numeric" placeholder="auto">'+
@@ -2707,7 +2739,7 @@ function sheetGenGroups(tid,cid){
 }
 async function doGenGroups(tid,cid){
   const n=document.getElementById('gg-n').value;
-  const body={};if(n)body.groupCount=Number(n);
+  const body={redraw:true};if(n)body.groupCount=Number(n);
   genRun(tid,cid,'generate',body,r=>{toast((r.groupCount||'?')+' grupos · '+(r.matchesCreated||0)+' jogos');renderCatPanel('chave');});
 }
 function sheetPromote(tid,cid){
@@ -3262,6 +3294,9 @@ document.addEventListener('click',async(ev)=>{
   if(a==='unc-prep'){uncLoad(el.dataset.mid,true);return;}
   if(a==='unc-copy'){uncCopy(Number(el.dataset.i));return;}
   if(a==='team-logo'){pickTeamLogo(el.dataset.eid);return;}
+  if(a==='set-group'){sheetSetGroup(el.dataset.eid,el.dataset.name,el.dataset.g);return;}
+  if(a==='save-group'){saveGroup(el.dataset.eid,el.dataset.g);return;}
+  if(a==='gen-keep'){genRun(el.dataset.tid,el.dataset.cid,'generate',{},r=>{toast((r.groupCount||'?')+' grupos · '+(r.matchesCreated||0)+' jogos');renderCatPanel('chave');});return;}
   if(a==='sum-officials'){sumOfficials(el.dataset.mid);return;}
   if(a==='fz-go'){sumFinalizeGo(el.dataset.mid);return;}
   if(a==='import-futsal'){if(confirm('Importar o II Futsal Master Cup 2026 (times + 65 jogos da tabela oficial)? Pode rodar de novo sem duplicar.')){toast('Importando...');try{const r=await api('/import/futsal-master-cup',{method:'POST'});toast('Pronto: '+r.teams+' times · '+r.matchesCreated+' jogos'+(r.matchesTBD?' ('+r.matchesTBD+' a confirmar)':''));go('t/'+r.tournamentId);}catch(e){toast(e.message);}}return;}
