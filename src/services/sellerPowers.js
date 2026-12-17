@@ -164,13 +164,19 @@ async function storeScoreboard(prisma, seller) {
     prisma.sale.aggregate({ where: { storeId: seller.storeId, sellerId: seller.id, createdAt: { gte: start }, status: { not: 'canceled' } }, _sum: { totalAmount: true }, _count: { _all: true } }),
     prisma.clockIn.findMany({ where: { storeId: seller.storeId, type: 'entry', timestamp: { gte: start } }, distinct: ['userId'], select: { userId: true } }),
   ]);
-  const dailyGoal = Number(process.env.PULSE_DAILY_GOAL || 1000);
-  const people = Math.max(1, working.length);
-  const total = Number(agg._sum.totalAmount || 0), goal = dailyGoal * people;
+  // Meta do dia de cada um = meta do mês ÷ dias de trabalho no mês (dono 17/12/2026); a da loja soma quem bateu ponto.
+  const pulse = require('./sellerPulse');
+  const month = day.slice(0, 7);
+  const goalOf = async (id) => (await pulse.dayGoalFor(prisma, id, month).catch(() => null))?.amount || Number(process.env.PULSE_DAILY_GOAL || 1000);
+  const dailyGoal = await goalOf(seller.id);
+  const ids = working.map((w) => w.userId);
+  const people = Math.max(1, ids.length);
+  const total = Number(agg._sum.totalAmount || 0);
+  const goal = ids.length ? Math.round((await Promise.all(ids.map(goalOf))).reduce((a, b) => a + b, 0) * 100) / 100 : dailyGoal;
   return {
     loja: store ? store.name : null, hoje: day,
     lojaHoje: { vendas: agg._count._all, valor: total, ticketMedio: agg._count._all ? total / agg._count._all : 0 },
-    metaDaLojaHoje: { valor: goal, conta: `${people} pessoa(s) com ponto hoje × ${brl(dailyGoal)}`, percentual: goal ? Math.round((total / goal) * 100) : 0, falta: Math.max(0, goal - total) },
+    metaDaLojaHoje: { valor: goal, conta: `soma da meta do dia de ${people} pessoa(s) com ponto hoje`, percentual: goal ? Math.round((total / goal) * 100) : 0, falta: Math.max(0, goal - total) },
     voceHoje: { vendas: mine._count._all, valor: Number(mine._sum.totalAmount || 0), metaDoDia: dailyGoal },
     observacao: 'Placar da loja é o total; não informe valores de colegas.',
   };
