@@ -135,12 +135,19 @@ async function scheduledToday(prisma, list, ymd) {
 }
 
 // ---------- WhatsApp ----------
-function whatsappOn() { return String(process.env.ROLETA_WHATSAPP || '1') !== '0'; }
+// Nenhum WhatsApp (dono 17/12/2026: "Não vai pro WhatsApp de ninguém"): ele posta o link no grupo e o resultado fica na página.
+function whatsappOn() { return String(process.env.ROLETA_WHATSAPP || '0') === '1'; }
 function baseUrl() { return String(process.env.ROLETA_BASE_URL || 'https://teniscash.com.br').replace(/\/+$/, ''); }
 function linkFor(sellerId, days = 2) {
   const k = require('./payroll/crypto').signLink('rol-' + sellerId, Date.now() + days * 86400000);
   return `${baseUrl()}/roleta.html?k=${encodeURIComponent(k)}`;
 }
+// Link fixo do grupo de WhatsApp: abre a roleta sem login (ver, girar valendo 1x/dia, girar por diversão).
+function groupLink() {
+  const g = require('./payroll/crypto').signLink('rol-grupo', 4102444800000);
+  return `${baseUrl()}/roleta.html?g=${encodeURIComponent(g)}`;
+}
+function isGroupKey(g) { return require('./payroll/crypto').verifyLink(g) === 'rol-grupo'; }
 function sellerFromLink(k) {
   const id = require('./payroll/crypto').verifyLink(k);
   return id && id.startsWith('rol-') ? id.slice(4) : null;
@@ -164,7 +171,7 @@ const first = (name) => { const w = String(name || '').trim().split(/\s+/)[0] ||
 async function draw(prisma, ymd, { notify = true } = {}) {
   const all = await sellers(prisma);
   const scheduled = await scheduledToday(prisma, all, ymd);
-  const pool = (scheduled.length ? scheduled : all).filter((s) => require('./sellerPulse').validPhone(s.phone));
+  const pool = scheduled.length ? scheduled : all;
   const cfg = await config(prisma);
   const cutoffAt = at(ymd, cfg.cutoff || '22:00');
   if (!pool.length) {
@@ -273,4 +280,4 @@ async function comparison(prisma) {
 }
 
 module.exports = { ensureSchema, config, slices, getDay, scoreboard, salesInWindow, liveBoard, describe, draw, spin, close, tick,
-  comparison, linkFor, sellerFromLink, isPair, ymdOf, MAX_PRIZE_CENTS, DEFAULT_SLICES };
+  comparison, linkFor, sellerFromLink, groupLink, isGroupKey, isPair, ymdOf, MAX_PRIZE_CENTS, DEFAULT_SLICES };

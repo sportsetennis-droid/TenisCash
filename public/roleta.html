@@ -23,6 +23,7 @@
   .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; border: 0; border-radius: 14px; background: var(--o);
     color: #fff; font-size: 18px; font-weight: 900; letter-spacing: .02em; cursor: pointer; text-decoration: none; }
   .btn:disabled { opacity: .5; }
+  .btn.sec { background: #1d1d1f; font-size: 15px; min-height: 46px; }
   .chal { font-size: 20px; font-weight: 900; line-height: 1.25; }
   .prize { margin-top: 8px; font-size: 16px; font-weight: 700; color: var(--od); }
   .meta { margin-top: 8px; font-size: 13px; color: var(--m); }
@@ -53,8 +54,12 @@
 (function () {
   var params = new URLSearchParams(location.search);
   var k = params.get('k');
+  // Link do grupo (dono 17/12/2026): guardado no aparelho para abrir de novo sem o link.
+  var g = params.get('g') || localStorage.getItem('roleta_g');
+  if (params.get('g')) localStorage.setItem('roleta_g', params.get('g'));
   var headers = {};
-  if (k) headers['x-roleta-key'] = k;
+  if (g && !k && !localStorage.getItem('tc_token')) headers['x-roleta-group'] = g;
+  else if (k) headers['x-roleta-key'] = k;
   else if (localStorage.getItem('tc_token')) headers['Authorization'] = 'Bearer ' + localStorage.getItem('tc_token');
   var ICON = { pares: '👟', valor: '💰', pecas: '🛍️', meias: '🧦' };
   var SHORT = { pares: 'Mais pares', valor: 'Maior venda', pecas: 'Mais peças', meias: 'Mais meias' };
@@ -65,7 +70,7 @@
       return '<div class="row"><div class="pos" style="color:' + COLORS[i % COLORS.length] + '">' + (ICON[f.key] || '🎯') + '</div><div class="who"><b style="white-space:normal">' + esc(f.challenge) + '</b><small>🎁 ' + esc(f.prize) + '</small></div></div>';
     }).join('') + '</div>';
   }
-  var state = null, timer = null, spinning = false, rotation = 0;
+  var state = null, timer = null, spinning = false, rotation = 0, funUntil = 0;
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function hm(iso) { return iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Fortaleza' }) : ''; }
@@ -91,21 +96,21 @@
     if (!d.ativo) { app.innerHTML = '<div class="card empty">A roleta está desligada no momento.</div>'; return; }
     var dia = d.dia, html = '';
     var fatias = d.fatias || [];
-    if (!dia) {
-      html += '<div class="card"><div class="wheel-box"><div class="pointer"></div>' + wheelSvg(fatias) + '</div><div class="empty">O embaixador de hoje é sorteado às 08h. Ele recebe o link pelo WhatsApp e gira a roleta.</div>' + legend(fatias) + '</div>';
-    } else if (dia.status === 'sem-vendedor') {
-      html += '<div class="card empty">Hoje não houve vendedor para sortear.</div>';
-    } else if (dia.status === 'sorteado') {
-      html += '<div class="card"><div class="wheel-box"><div class="pointer"></div>' + wheelSvg(fatias) + '</div>';
-      if (d.podeGirar) html += '<button class="btn" id="spin">GIRAR A ROLETA</button><div class="meta" style="text-align:center">' + (d.souEmbaixador ? 'Você é o embaixador de hoje! ' : '') + 'O desafio vale para todas as lojas até as ' + esc(d.cutoff) + '.</div>';
-      else html += '<div class="empty">Embaixador de hoje: <b>' + esc(dia.embaixador && dia.embaixador.name) + '</b>' + (dia.embaixador && dia.embaixador.store ? ' (' + esc(dia.embaixador.store) + ')' : '') + '. Esperando o giro.</div>';
-      html += '<div id="spinErr" class="err"></div>' + legend(fatias) + '</div>';
-    } else {
+    var valendo = dia && dia.spunAt;
+    if (valendo && !spinning && Date.now() > funUntil) {
       var idx = fatias.findIndex(function (f) { return f.key === dia.sliceKey; });
-      if (idx >= 0 && !spinning) rotation = 360 - (idx + 0.5) * (360 / (fatias.length || 1));
-      html += '<div class="card"><div class="wheel-box"><div class="pointer"></div>' + wheelSvg(fatias) + '</div></div>';
-      html += '<div class="card"><div class="chal">' + (ICON[dia.sliceKey] || '🎯') + ' ' + esc(dia.challenge) + '</div><div class="prize">🎁 Prêmio: ' + esc(dia.prize) + '</div>' +
-        '<div class="meta">' + (dia.spunBy === 'automatico' ? 'Girada pelo sistema' : dia.spunBy === 'admin' ? 'Girada pelo Douglas' : 'Girada por ' + esc(dia.embaixador && dia.embaixador.name)) + ' às ' + hm(dia.spunAt) + ' · vale até as ' + hm(dia.cutoffAt) + ' · todas as lojas</div>';
+      if (idx >= 0) rotation = 360 - (idx + 0.5) * (360 / (fatias.length || 1));
+    }
+    // Roleta + botões: valendo (1 vez por dia) e por diversão (à vontade, não vale nada).
+    html += '<div class="card"><div class="wheel-box"><div class="pointer"></div>' + wheelSvg(fatias) + '</div>';
+    if (d.podeGirar) html += '<button class="btn" id="spin">GIRAR VALENDO</button><div class="meta" style="text-align:center">Só 1 giro valendo por dia. O desafio vale para todas as lojas até as ' + esc(d.cutoff) + '.</div>';
+    html += '<button class="btn sec" id="fun" style="margin-top:10px">Girar só por diversão</button><div id="funMsg" class="meta" style="text-align:center"></div><div id="spinErr" class="err"></div>';
+    if (!valendo) html += '<div class="empty">Hoje ainda ninguém girou valendo.</div>' + legend(fatias);
+    html += '</div>';
+    if (valendo) {
+      var quem = dia.spunBy === 'automatico' ? 'pelo sistema' : dia.spunBy === 'admin' ? 'pelo Douglas' : dia.spunBy === 'grupo' ? 'no grupo' : dia.spunBy === 'embaixador' ? 'por ' + esc(dia.embaixador && dia.embaixador.name) : 'por um vendedor';
+      html += '<div class="card"><div class="meta" style="margin:0 0 6px;font-weight:800;color:#1d1d1f">DESAFIO DE HOJE · VALENDO</div><div class="chal">' + (ICON[dia.sliceKey] || '🎯') + ' ' + esc(dia.challenge) + '</div><div class="prize">🎁 Prêmio: ' + esc(dia.prize) + '</div>' +
+        '<div class="meta">Girada ' + quem + ' às ' + hm(dia.spunAt) + ' · vale até as ' + hm(dia.cutoffAt) + ' · todas as lojas</div>';
       if (!dia.closedAt && d.falta) html += '<div class="falta">' + esc(d.falta.texto) + '</div>';
       if (!dia.closedAt && d.eu && d.eu.posicao === 1) html += '<div class="falta">Você está em 1º! Continue oferecendo.</div>';
       html += '</div>';
@@ -122,15 +127,17 @@
       html += '</div>';
     }
     app.innerHTML = html;
-    var b = $('spin');
-    if (b) b.onclick = doSpin;
+    var b = $('spin'); if (b) b.onclick = function () { doSpin(false); };
+    var fb = $('fun'); if (fb) fb.onclick = function () { doSpin(true); };
   }
 
-  function doSpin() {
+  function doSpin(fun) {
     if (spinning) return;
+    if (!fun && !confirm('Girar VALENDO? Só existe 1 giro valendo por dia.')) return;
     spinning = true;
-    var b = $('spin'); b.disabled = true; b.textContent = 'GIRANDO…';
-    fetch('/api/roleta/girar', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, headers), body: '{}' })
+    var b = $(fun ? 'fun' : 'spin'), label = b.textContent; b.disabled = true; b.textContent = 'GIRANDO…';
+    $('spinErr').textContent = ''; $('funMsg').textContent = '';
+    fetch(fun ? '/api/roleta/girar-diversao' : '/api/roleta/girar', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, headers), body: '{}' })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Erro'); return j; }); })
       .then(function (j) {
         var fatias = state.fatias || [], n = fatias.length || 1;
@@ -138,14 +145,18 @@
         var center = (i + 0.5) * (360 / n);
         rotation = rotation - (rotation % 360) + 360 * 7 + (360 - center);
         var w = $('wheel'); w.style.transform = 'rotate(' + rotation + 'deg)';
-        setTimeout(function () { spinning = false; load(); }, 5800);
+        setTimeout(function () {
+          spinning = false;
+          if (fun) { funUntil = Date.now() + 60000; b.disabled = false; b.textContent = label; $('funMsg').textContent = 'Diversão: saiu ' + j.challenge + ' (' + j.prize + '). Não vale.'; }
+          else { funUntil = 0; load(); }
+        }, 5800);
       })
-      .catch(function (e) { spinning = false; $('spinErr').textContent = e.message; b.disabled = false; b.textContent = 'GIRAR A ROLETA'; });
+      .catch(function (e) { spinning = false; $('spinErr').textContent = e.message; b.disabled = false; b.textContent = label; });
   }
 
   function load() {
-    if (!headers['x-roleta-key'] && !headers.Authorization) {
-      $('app').innerHTML = '<div class="card empty">Abra pelo link do WhatsApp ou entre no app.<br><br><a class="btn" href="/?equipe=1">Entrar</a></div>'; return;
+    if (!headers['x-roleta-key'] && !headers.Authorization && !headers['x-roleta-group']) {
+      $('app').innerHTML = '<div class="card empty">Abra pelo link do grupo de WhatsApp ou entre no app.<br><br><a class="btn" href="/?equipe=1">Entrar</a></div>'; return;
     }
     if (spinning) return;
     fetch('/api/roleta/hoje', { headers: headers, cache: 'no-store' })

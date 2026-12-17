@@ -29,7 +29,7 @@
 <body>
 <div class="wrap">
   <h1>🎡 Roleta do dia</h1>
-  <div class="muted" style="margin-bottom:12px">Uma roleta para todas as lojas. Embaixador sorteado às 08h e ele gira; fecha às 22h.</div>
+  <div class="muted" style="margin-bottom:12px">Uma roleta para todas as lojas. Poste o link do grupo no WhatsApp. Gira valendo 1 vez por dia (ou por diversão, sem valer). Fecha às 22h. O sistema não manda mensagem para ninguém.</div>
   <div id="app"><div class="card">Carregando…</div></div>
 </div>
 <script>
@@ -50,13 +50,14 @@
     h += '<div class="card switch"><b>Roleta ' + (d.config.ativo ? 'LIGADA' : 'DESLIGADA') + '</b><button class="btn ' + (d.config.ativo ? 'sec' : '') + '" id="tog">' + (d.config.ativo ? 'Desligar' : 'Ligar') + '</button>' +
       '<span class="muted">Corte: ' + esc(d.config.cutoff) + ' · sorteio ' + esc(d.config.drawAt) + '</span>' +
       '<span style="flex:1"></span><input type="month" id="mon" value="' + esc(d.month) + '"></div>';
+    h += '<div class="card"><h2>Link para o grupo de WhatsApp</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><input type="text" id="lg" readonly style="flex:1;min-width:220px" value="' + esc(d.linkGrupo) + '"><button class="btn" id="cp">Copiar link</button></div><div class="muted" style="margin-top:6px">Quem abrir vê a roleta, o desafio, o placar e o vencedor do dia.</div></div>';
     h += '<div class="card"><h2>Custo da roleta no mês</h2><div class="kpi"><div><small>Prêmios com vencedor</small><b>' + d.dias.filter(function (x) { return x.vencedor; }).length + '</b></div>' +
       '<div><small>Custo do mês</small><b>' + brl(d.custoMes) + '</b></div>' + (d.premiosSemCusto ? '<div><small>Prêmios sem custo cadastrado</small><b>' + d.premiosSemCusto + '</b></div>' : '') + '</div></div>';
     h += '<div class="card"><h2>Dias</h2><table><thead><tr><th>Dia</th><th>Embaixador</th><th>Desafio</th><th>Prêmio</th><th>Vencedor</th><th>Entregue</th></tr></thead><tbody>';
     if (!d.dias.length) h += '<tr><td colspan="6" class="muted">Nenhuma rodada neste mês.</td></tr>';
     d.dias.forEach(function (x) {
       h += '<tr><td><b>' + x.day.split('-').reverse().slice(0, 2).join('/') + '</b><div class="muted">' + esc(STATUS[x.status] || x.status) + '</div></td>' +
-        '<td>' + esc(x.embaixador || '—') + (x.status !== 'sem-vendedor' && x.status !== 'sorteado' ? ' <button class="btn sec" data-zero="' + x.day + '">zerar giro</button>' : '') + (x.giradoPor === 'automatico' ? '<div class="muted">girou: sistema</div>' : '') + '</td>' +
+        '<td>' + esc(x.embaixador || '—') + (x.status !== 'sem-vendedor' && x.status !== 'sorteado' ? ' <button class="btn sec" data-zero="' + x.day + '">zerar giro</button>' : '') + (x.giradoPor === 'automatico' ? '<div class="muted">girou: sistema</div>' : x.giradoPor === 'grupo' ? '<div class="muted">girou: no grupo</div>' : '') + '</td>' +
         '<td>' + esc(x.desafio || '—') + '</td><td>' + esc(x.premio || '—') + '<div class="muted">' + brl(x.custo) + '</div></td>' +
         '<td>' + (x.vencedor ? '<b>' + esc(x.vencedor.name) + '</b><div class="muted">' + esc(x.vencedor.store || '') + ' · ' + esc(x.vencedor.label) + '</div>' : (x.status === 'fechado' ? 'Ninguém pontuou' : '—')) + '</td>' +
         '<td>' + (x.vencedor ? (x.entregue ? '✅ ' + new Date(x.entregue.at).toLocaleDateString('pt-BR') + ' <button class="btn sec" data-undo="' + x.day + '">desfazer</button>' : '<button class="btn" data-del="' + x.day + '">Marcar entregue</button>') : '—') + '</td></tr>';
@@ -85,6 +86,7 @@
     }
     h += '</div><div class="card"><a href="/roleta.html" class="btn" style="text-decoration:none;display:inline-block">Ver a roleta de hoje</a></div>';
     $('app').innerHTML = h;
+    $('cp').onclick = function () { var i = $('lg'); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(function () { $('cp').textContent = 'Copiado!'; }).catch(function () { document.execCommand('copy'); $('cp').textContent = 'Copiado!'; }); };
     $('tog').onclick = function () { api('/admin/config', { method: 'PUT', body: JSON.stringify({ ativo: !d.config.ativo }) }).then(load).catch(function (e) { alert(e.message); }); };
     $('mon').onchange = function () { month = this.value; load(); };
     document.querySelectorAll('[data-save]').forEach(function (b) {
