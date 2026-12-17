@@ -2259,10 +2259,16 @@ async function renderCatPanel(tab){
       const leagueM=matches.filter(m=>m.stage==='LEAGUE'||m.stage==='SWISS'||m.stage==='AMERICANO');
       const koM=matches.filter(m=>m.stage!=='GROUP'&&m.stage!=='LEAGUE'&&m.stage!=='SWISS'&&m.stage!=='AMERICANO'&&!(m.stage==='FINAL_RESET'&&m.status==='CANCELED'));
       if(groupM.length){
-        // Rodada por rodada, intercalando os grupos (1º jogo do A, do B, do C, 2º do A...):
-        // assim nenhum time joga duas vezes seguidas (pedido do organizador 17/12).
-        const nG=new Set(groupM.map(m=>m.groupName||'?')).size;
-        body+='<div class="grp">Fase de grupos</div>'+renderMatchRounds(interleaveGroups(groupM),{showGroup:nG>1});
+        // Ordem escolhida em Regras (17/12). Padrão: rodada por rodada intercalando os grupos
+        // (1º jogo do A, do B, do C, 2º do A...), assim nenhum time joga duas vezes seguidas.
+        const mo=((CATS_CACHE[cid]||{}).formatConfig||{}).matchOrder||'INTERLEAVED';
+        if(mo==='BY_GROUP'){
+          const byG={};groupM.forEach(m=>{(byG[m.groupName||'?']=byG[m.groupName||'?']||[]).push(m);});
+          Object.keys(byG).sort().forEach(g=>{body+='<div class="grp">Grupo '+esc(g)+'</div>'+renderMatchRounds(byG[g]);});
+        }else{
+          const nG=new Set(groupM.map(m=>m.groupName||'?')).size;
+          body+='<div class="grp">Fase de grupos</div>'+renderMatchRounds(interleaveGroups(groupM,mo==='BLOCKS'),{showGroup:nG>1});
+        }
         if(fmt==='GROUPS_KNOCKOUT'){
           if(koM.length)body+='<div class="grp">Mata-mata</div>'+renderMatchRounds(koM);
           else{
@@ -2351,6 +2357,7 @@ function sheetCatRules(){
   RULES={order:cur.concat(TB_KEYS.map(k=>k[0]).filter(k=>cur.indexOf(k)<0)),on:new Set(cur)};
   let h='<h3>Regras · '+esc(CURCAT.cname)+'</h3><p class="muted">Formato e ida/volta valem ao (re)gerar a chave. Desempate recalcula a tabela na hora.</p>'+
     '<label for="cr-fmt">Formato</label><select id="cr-fmt">'+FORMATS.map(f=>'<option value="'+f[0]+'"'+(f[0]===fmt?' selected':'')+'>'+f[1]+'</option>').join('')+'</select>'+
+    '<label for="cr-order">Ordem dos jogos (fase de grupos)</label><select id="cr-order">'+MATCH_ORDERS.map(o=>'<option value="'+o[0]+'"'+(o[0]===(fc.matchOrder||'INTERLEAVED')?' selected':'')+'>'+esc(o[1])+'</option>').join('')+'</select>'+
     '<div class="checks"><label class="chk"><input type="checkbox" id="cr-dbl"'+(c.doubleRound?' checked':'')+'> Ida e volta (pontos corridos / grupos)</label>'+
     '<label class="chk"><input type="checkbox" id="cr-reset"'+(fc.reset===false?'':' checked')+'> Dupla eliminação: jogo extra (reset) se o finalista dos perdedores vencer</label></div>'+
     '<div class="row"><div><label for="cr-rounds">Rodadas do suíço</label><input id="cr-rounds" type="number" inputmode="numeric" min="1" max="30" value="'+esc(fc.rounds||'')+'" placeholder="auto"></div>'+
@@ -2386,7 +2393,7 @@ async function saveCatRules(){
   const gRules=readGameRules();if(gRules&&gRules.error)return toast(gRules.error);
   const body={format:v('cr-fmt').value,doubleRound:v('cr-dbl').checked,tiebreakers,pointsWin:Number(v('cr-pw').value||3),
     pointsDraw:(v('cr-pd')&&v('cr-pd').value!=='')?Number(v('cr-pd').value):1,pointsLoss:(v('cr-pl')&&v('cr-pl').value!=='')?Number(v('cr-pl').value):0,
-    formatConfig:{reset:v('cr-reset').checked,rounds:rounds?Number(rounds):undefined},
+    formatConfig:{reset:v('cr-reset').checked,rounds:rounds?Number(rounds):undefined,matchOrder:v('cr-order').value,variant:(CATS_CACHE[CURCAT.cid]&&CATS_CACHE[CURCAT.cid].formatConfig||{}).variant},
     suspensionRule:{enabled:v('cr-s-on').checked,doubleYellowIsRed:v('cr-s-2y').checked,yellowLimit:Number(v('cr-s-yl').value||3),yellowBan:Number(v('cr-s-yb').value||0),redBan:Number(v('cr-s-rb').value||0)}};
   if(gRules&&JSON.stringify(gRules)!==RULES.gInit)body.gameRules=gRules;
   try{
@@ -2511,8 +2518,11 @@ async function dupDo(id){
 }
 // renderiza partidas agrupadas por rodada (com súmula set-a-set quando concluída)
 // ordena a fase de grupos: rodada → posição do jogo no grupo → grupo (A, B, C, A, B, C...)
-function interleaveGroups(arr){
-  return arr.slice().sort((x,y)=>(x.round-y.round)||((x.ordering||0)-(y.ordering||0))||String(x.groupName||'').localeCompare(String(y.groupName||'')));
+// blocks=true: rodada → grupo → posição (A, A, B, B, C, C...)
+const MATCH_ORDERS=[['INTERLEAVED','Rodada por rodada, intercalando os grupos (A, B, C, A, B, C)'],['BLOCKS','Rodada por rodada, grupo junto (A, A, B, B, C, C)'],['BY_GROUP','Grupo inteiro (todo o A, depois o B, depois o C)']];
+function interleaveGroups(arr,blocks){
+  const g=m=>String(m.groupName||''),o=m=>m.ordering||0;
+  return arr.slice().sort(blocks?((x,y)=>(x.round-y.round)||g(x).localeCompare(g(y))||(o(x)-o(y))):((x,y)=>(x.round-y.round)||(o(x)-o(y))||g(x).localeCompare(g(y))));
 }
 function renderMatchRounds(arr,opt){
   opt=opt||{};

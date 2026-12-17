@@ -1517,6 +1517,7 @@ app.get('/t/:slug', async (req, res) => {
 
     const catData = t.categories.map((c) => ({
       id: c.id, name: c.name, entries: c._count.entries,
+      matchOrder: (c.formatConfig && c.formatConfig.matchOrder) || null,
     }));
     const catJson = JSON.stringify(catData).replace(/</g, '\\u003c');
 
@@ -1871,11 +1872,23 @@ app.get('/t/:slug', async (req, res) => {
     var leagueM=reg.filter(function(m){return m.stage!=='GROUP';});
     var html='';
     if(groupM.length){
-      // Rodada por rodada, intercalando os grupos (A, B, C, A, B, C...): nenhum time joga duas seguidas (17/12).
-      var gset={};groupM.forEach(function(m){gset[m.groupName||'?']=1;});
-      var multi=Object.keys(gset).length>1;
-      var sortedG=groupM.slice().sort(function(x,y){return (x.round-y.round)||((x.ordering||0)-(y.ordering||0))||String(x.groupName||'').localeCompare(String(y.groupName||''));});
-      html+=renderRoundBlocks(sortedG,multi);
+      // Ordem escolhida pelo organizador (Regras da categoria, 17/12):
+      // INTERLEAVED (padrão) = rodada por rodada, A,B,C,A,B,C · BLOCKS = rodada por rodada, A,A,B,B,C,C · BY_GROUP = grupo inteiro
+      var order=(curCat().matchOrder)||'INTERLEAVED';
+      var gn=function(m){return String(m.groupName||'');};
+      if(order==='BY_GROUP'){
+        var byG={},go=[];
+        groupM.forEach(function(m){var g=m.groupName||'?';if(!byG[g]){byG[g]=[];go.push(g);}byG[g].push(m);});
+        go.sort();
+        go.forEach(function(g){html+='<div class="grp-h">Grupo '+esc(g)+'</div>'+renderRoundBlocks(byG[g]);});
+      }else{
+        var gset={};groupM.forEach(function(m){gset[m.groupName||'?']=1;});
+        var multi=Object.keys(gset).length>1;
+        var sortedG=groupM.slice().sort(order==='BLOCKS'
+          ?function(x,y){return (x.round-y.round)||gn(x).localeCompare(gn(y))||((x.ordering||0)-(y.ordering||0));}
+          :function(x,y){return (x.round-y.round)||((x.ordering||0)-(y.ordering||0))||gn(x).localeCompare(gn(y));});
+        html+=renderRoundBlocks(sortedG,multi);
+      }
     }
     if(leagueM.length) html+=renderRoundBlocks(leagueM);
     return html;
