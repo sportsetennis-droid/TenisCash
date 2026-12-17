@@ -72,7 +72,9 @@ router.post('/girar', async (req, res) => {
     const day = await roleta.getDay(prisma, today);
     if (!day || day.status !== 'sorteado') return res.status(409).json({ error: day && day.spunAt ? 'A roleta de hoje já foi girada.' : 'A roleta de hoje ainda não foi sorteada.' });
     if (!u || (day.ambassadorId !== u.id && !isAdmin(u))) return res.status(403).json({ error: 'Só o embaixador do dia gira a roleta.' });
-    const r = await roleta.spin(prisma, today, { by: isAdmin(u) && day.ambassadorId !== u.id ? 'admin' : 'embaixador' });
+    // Giro do dono é teste: não manda WhatsApp para a equipe (dono 17/12/2026: "Pq estás mandando aviso?").
+    const byAdmin = isAdmin(u) && day.ambassadorId !== u.id;
+    const r = await roleta.spin(prisma, today, { by: byAdmin ? 'admin' : 'embaixador', notify: !byAdmin });
     if (!r.ok) return res.status(409).json({ error: 'A roleta de hoje já foi girada.' });
     res.json({ ok: true, sliceKey: r.day.sliceKey, challenge: r.day.challenge, prize: r.day.prize });
   } catch (err) { console.error('[roleta/girar]', err); res.status(500).json({ error: 'Não foi possível girar.' }); }
