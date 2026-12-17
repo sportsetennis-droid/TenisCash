@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Roleta do dia · painel</title>
+<style>
+  :root { --o: #E5571E; --t: #1d1d1f; --m: #6e6e73; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f7; color: var(--t); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 18px 14px 40px; }
+  h1 { font-size: 24px; margin: 4px 0 4px; } h2 { font-size: 17px; margin: 0 0 10px; }
+  .card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 6px rgba(0,0,0,.05); overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #eee; vertical-align: top; }
+  th { color: var(--m); font-weight: 700; font-size: 12px; }
+  .btn { border: 0; border-radius: 10px; background: var(--o); color: #fff; font-weight: 800; padding: 9px 14px; cursor: pointer; min-height: 38px; }
+  .btn.sec { background: #e8e8ed; color: var(--t); }
+  input[type=text], input[type=number], input[type=month] { border: 1px solid #ddd; border-radius: 8px; padding: 8px; font-size: 14px; }
+  .kpi { display: flex; gap: 12px; flex-wrap: wrap; }
+  .kpi div { background: #fff7f2; border-radius: 12px; padding: 10px 14px; min-width: 160px; }
+  .kpi small { color: var(--m); display: block; } .kpi b { font-size: 20px; }
+  .up { color: #146c36; font-weight: 700; } .down { color: #b3261e; font-weight: 700; }
+  .muted { color: var(--m); font-size: 12px; }
+  .switch { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎡 Roleta do dia</h1>
+  <div class="muted" style="margin-bottom:12px">Uma roleta para todas as lojas. Embaixador sorteado às 08h; se ninguém girar, o sistema gira ao meio-dia; fecha às 22h.</div>
+  <div id="app"><div class="card">Carregando…</div></div>
+</div>
+<script>
+(function () {
+  var token = localStorage.getItem('tc_admin_token') || localStorage.getItem('tc_token');
+  var H = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token };
+  var month = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 7);
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var brl = function (v) { return v == null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); };
+  var num = function (v) { return Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 }); };
+  function api(path, opt) { return fetch('/api/roleta' + path, Object.assign({ headers: H, cache: 'no-store' }, opt || {})).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Erro'); return j; }); }); }
+  function diff(a, b) { if (!a) return ''; var p = Math.round((b - a) / a * 100); return ' <span class="' + (p >= 0 ? 'up' : 'down') + '">' + (p >= 0 ? '+' : '') + p + '%</span>'; }
+  var STATUS = { sorteado: 'Esperando o giro', girado: 'Em disputa', fechado: 'Fechado', 'sem-vendedor': 'Sem vendedor' };
+
+  function render(d) {
+    var h = '';
+    h += '<div class="card switch"><b>Roleta ' + (d.config.ativo ? 'LIGADA' : 'DESLIGADA') + '</b><button class="btn ' + (d.config.ativo ? 'sec' : '') + '" id="tog">' + (d.config.ativo ? 'Desligar' : 'Ligar') + '</button>' +
+      '<span class="muted">Corte: ' + esc(d.config.cutoff) + ' · sorteio ' + esc(d.config.drawAt) + ' · giro automático ' + esc(d.config.autoSpinAt) + '</span>' +
+      '<span style="flex:1"></span><input type="month" id="mon" value="' + esc(d.month) + '"></div>';
+    h += '<div class="card"><h2>Custo da roleta no mês</h2><div class="kpi"><div><small>Prêmios com vencedor</small><b>' + d.dias.filter(function (x) { return x.vencedor; }).length + '</b></div>' +
+      '<div><small>Custo do mês</small><b>' + brl(d.custoMes) + '</b></div>' + (d.premiosSemCusto ? '<div><small>Prêmios sem custo cadastrado</small><b>' + d.premiosSemCusto + '</b></div>' : '') + '</div></div>';
+    h += '<div class="card"><h2>Dias</h2><table><thead><tr><th>Dia</th><th>Embaixador</th><th>Desafio</th><th>Prêmio</th><th>Vencedor</th><th>Entregue</th></tr></thead><tbody>';
+    if (!d.dias.length) h += '<tr><td colspan="6" class="muted">Nenhuma rodada neste mês.</td></tr>';
+    d.dias.forEach(function (x) {
+      h += '<tr><td><b>' + x.day.split('-').reverse().slice(0, 2).join('/') + '</b><div class="muted">' + esc(STATUS[x.status] || x.status) + '</div></td>' +
+        '<td>' + esc(x.embaixador || '—') + (x.giradoPor === 'automatico' ? '<div class="muted">girou: sistema</div>' : '') + '</td>' +
+        '<td>' + esc(x.desafio || '—') + '</td><td>' + esc(x.premio || '—') + '<div class="muted">' + brl(x.custo) + '</div></td>' +
+        '<td>' + (x.vencedor ? '<b>' + esc(x.vencedor.name) + '</b><div class="muted">' + esc(x.vencedor.store || '') + ' · ' + esc(x.vencedor.label) + '</div>' : (x.status === 'fechado' ? 'Ninguém pontuou' : '—')) + '</td>' +
+        '<td>' + (x.vencedor ? (x.entregue ? '✅ ' + new Date(x.entregue.at).toLocaleDateString('pt-BR') + ' <button class="btn sec" data-undo="' + x.day + '">desfazer</button>' : '<button class="btn" data-del="' + x.day + '">Marcar entregue</button>') : '—') + '</td></tr>';
+    });
+    h += '</tbody></table></div>';
+    h += '<div class="card"><h2>Fatias, prêmios e custo</h2><div class="muted" style="margin-bottom:8px">Prêmio até R$ 10,00. Fatia desligada não sai na roleta.</div><table><thead><tr><th>Desafio</th><th>Prêmio</th><th>Custo (R$)</th><th>Ativa</th><th></th></tr></thead><tbody>';
+    d.fatias.forEach(function (f) {
+      h += '<tr><td><input type="text" style="width:100%" id="c-' + f.key + '" value="' + esc(f.challenge) + '"></td><td><input type="text" id="p-' + f.key + '" value="' + esc(f.prize) + '"></td>' +
+        '<td><input type="number" step="0.01" min="0" max="10" style="width:90px" id="v-' + f.key + '" value="' + (f.custo == null ? '' : f.custo) + '"></td>' +
+        '<td><input type="checkbox" id="a-' + f.key + '"' + (f.active ? ' checked' : '') + '></td><td><button class="btn" data-save="' + f.key + '">Salvar</button></td></tr>';
+    });
+    h += '</tbody></table><div id="msg" class="muted"></div></div>';
+    var c = d.comparativo;
+    h += '<div class="card"><h2>Vendas: dias com roleta × 30 dias antes</h2>';
+    if (!c) h += '<div class="muted">Aparece depois do primeiro dia com roleta.</div>';
+    else {
+      h += '<div class="muted" style="margin-bottom:8px">' + c.diasComRoleta + ' dia(s) com roleta · base: ' + c.base.de.split('-').reverse().join('/') + ' a ' + c.base.ate.split('-').reverse().join('/') + '</div>' +
+        '<table><thead><tr><th>Loja</th><th>Vendido por dia</th><th>Peças por venda</th><th>Meias por venda</th><th>Pares tênis/chuteira por venda</th></tr></thead><tbody>';
+      c.lojas.forEach(function (l) {
+        h += '<tr><td><b>' + esc(l.loja) + '</b></td><td>' + brl(l.antes.valorPorDia) + ' → ' + brl(l.roleta.valorPorDia) + diff(l.antes.valorPorDia, l.roleta.valorPorDia) + '</td>' +
+          '<td>' + num(l.antes.pecasPorVenda) + ' → ' + num(l.roleta.pecasPorVenda) + diff(l.antes.pecasPorVenda, l.roleta.pecasPorVenda) + '</td>' +
+          '<td>' + num(l.antes.meiasPorVenda) + ' → ' + num(l.roleta.meiasPorVenda) + diff(l.antes.meiasPorVenda, l.roleta.meiasPorVenda) + '</td>' +
+          '<td>' + num(l.antes.paresPorVenda) + ' → ' + num(l.roleta.paresPorVenda) + diff(l.antes.paresPorVenda, l.roleta.paresPorVenda) + '</td></tr>';
+      });
+      h += '</tbody></table>';
+    }
+    h += '</div><div class="card"><a href="/roleta.html" class="btn" style="text-decoration:none;display:inline-block">Ver a roleta de hoje</a></div>';
+    $('app').innerHTML = h;
+    $('tog').onclick = function () { api('/admin/config', { method: 'PUT', body: JSON.stringify({ ativo: !d.config.ativo }) }).then(load).catch(function (e) { alert(e.message); }); };
+    $('mon').onchange = function () { month = this.value; load(); };
+    document.querySelectorAll('[data-save]').forEach(function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute('data-save');
+        api('/admin/fatias/' + k, { method: 'PUT', body: JSON.stringify({ challenge: $('c-' + k).value, prize: $('p-' + k).value, custo: $('v-' + k).value, active: $('a-' + k).checked }) })
+          .then(function () { $('msg').textContent = 'Salvo.'; load(); }).catch(function (e) { $('msg').textContent = e.message; });
+      };
+    });
+    document.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { api('/admin/dias/' + b.getAttribute('data-del') + '/entregue', { method: 'POST', body: '{}' }).then(load).catch(function (e) { alert(e.message); }); }; });
+    document.querySelectorAll('[data-undo]').forEach(function (b) { b.onclick = function () { api('/admin/dias/' + b.getAttribute('data-undo') + '/entregue', { method: 'POST', body: JSON.stringify({ desfazer: true }) }).then(load).catch(function (e) { alert(e.message); }); }; });
+  }
+  function load() {
+    if (!token) { $('app').innerHTML = '<div class="card">Entre no admin primeiro.</div>'; return; }
+    api('/admin?month=' + month).then(render).catch(function (e) { $('app').innerHTML = '<div class="card" style="color:#b3261e">' + esc(e.message) + '</div>'; });
+  }
+  load();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,278 @@
+// Roleta do dia (dono 17/12/2026). Uma rodada por dia para TODAS as lojas (Baratão incluído):
+// - às 08:00 o sistema sorteia ao acaso um vendedor escalado (o embaixador) e manda o link da roleta;
+// - o embaixador gira; o desafio sai ao acaso (pode repetir) e vai pelo WhatsApp para todos os vendedores;
+// - valem as vendas do giro até as 22h; o sistema calcula o vencedor sozinho e avisa todos.
+// Sem giro até o meio-dia, o sistema gira sozinho (a disputa do dia não se perde).
+// Só conta venda paga (status completed): cancelada, Pix não pago, troca e venda devolvida no dia ficam fora.
+const crypto = require('crypto');
+const { isSock } = require('./rankingCommission');
+
+const TZ = 3 * 3600000; // America/Fortaleza (UTC-3)
+const ymdOf = (ms) => new Date(ms - TZ).toISOString().slice(0, 10);
+const at = (ymd, hhmm) => new Date(`${ymd}T${hhmm}:00-03:00`);
+const fold = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+const DEFAULT_SLICES = [
+  { key: 'pares', position: 1, challenge: 'Mais tênis e chuteira em uma única venda', prize: 'Refrigerante 2 litros' },
+  { key: 'valor', position: 2, challenge: 'Maior valor em uma única venda', prize: 'Energético 250 ml' },
+  { key: 'pecas', position: 3, challenge: 'Mais peças em uma única venda', prize: 'Barra de chocolate 80 g' },
+  { key: 'meias', position: 4, challenge: 'Mais meias vendidas no dia', prize: 'Salgadinho 68 g' },
+];
+const MAX_PRIZE_CENTS = 1000; // nenhum prêmio acima de R$ 10 (dono 17/12/2026)
+
+let schemaReady = null;
+function ensureSchema(prisma) {
+  if (!schemaReady) schemaReady = (async () => {
+    await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "RouletteConfig" ("id" TEXT PRIMARY KEY, "ativo" BOOLEAN NOT NULL DEFAULT FALSE,
+      "drawAt" TEXT NOT NULL DEFAULT '08:00', "autoSpinAt" TEXT NOT NULL DEFAULT '12:00', "cutoff" TEXT NOT NULL DEFAULT '22:00', "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+    await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "RouletteSlice" ("key" TEXT PRIMARY KEY, "position" INT NOT NULL, "challenge" TEXT NOT NULL,
+      "prize" TEXT NOT NULL, "costCents" INT, "active" BOOLEAN NOT NULL DEFAULT TRUE, "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+    await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "RouletteDay" ("day" TEXT PRIMARY KEY, "ambassadorId" TEXT, "status" TEXT NOT NULL,
+      "sliceKey" TEXT, "challenge" TEXT, "prize" TEXT, "costCents" INT, "spunAt" TIMESTAMPTZ, "spunBy" TEXT, "cutoffAt" TIMESTAMPTZ,
+      "closedAt" TIMESTAMPTZ, "winnerSellerId" TEXT, "winnerStoreId" TEXT, "winnerSaleId" TEXT, "winnerValue" DOUBLE PRECISION,
+      "winnerAt" TIMESTAMPTZ, "deliveredAt" TIMESTAMPTZ, "deliveredById" TEXT, "notes" JSONB, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+    await prisma.$executeRawUnsafe(`INSERT INTO "RouletteConfig" ("id") VALUES ('main') ON CONFLICT DO NOTHING`);
+    for (const s of DEFAULT_SLICES) {
+      await prisma.$executeRaw`INSERT INTO "RouletteSlice" ("key","position","challenge","prize") VALUES (${s.key}, ${s.position}, ${s.challenge}, ${s.prize}) ON CONFLICT DO NOTHING`;
+    }
+  })().catch((e) => { schemaReady = null; throw e; });
+  return schemaReady;
+}
+
+async function config(prisma) { await ensureSchema(prisma); return (await prisma.$queryRaw`SELECT * FROM "RouletteConfig" WHERE "id" = 'main'`)[0]; }
+async function slices(prisma, { all = false } = {}) {
+  await ensureSchema(prisma);
+  const rows = await prisma.$queryRaw`SELECT * FROM "RouletteSlice" ORDER BY "position"`;
+  return all ? rows : rows.filter((r) => r.active);
+}
+async function getDay(prisma, ymd) { await ensureSchema(prisma); return (await prisma.$queryRaw`SELECT * FROM "RouletteDay" WHERE "day" = ${ymd}`)[0] || null; }
+
+// ---------- contagem ----------
+function isPair(item) {
+  const c = fold(item.category || item.product?.category);
+  if (c) return /^(tenis|chuteira|chuteiras)$/.test(c);
+  return /^(tenis|chuteira)/.test(fold(item.productName));
+}
+const countable = (item) => fold(item.category) !== 'insumo';
+const qty = (items, fn) => items.filter(fn).reduce((s, i) => s + Math.max(0, Number(i.quantity) || 0), 0);
+
+// Placar de um desafio. sales: [{ id, sellerId, storeId, createdAt, totalAmount, items }], já filtradas.
+// Devolve uma linha por vendedor com pontuação > 0, do melhor para o pior. Empate: quem vendeu primeiro.
+function scoreboard(sales, sliceKey) {
+  const best = new Map();
+  const ordered = [...sales].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+  if (sliceKey === 'meias') {
+    for (const s of ordered) {
+      const n = qty(s.items || [], isSock);
+      if (!n) continue;
+      const cur = best.get(s.sellerId) || { sellerId: s.sellerId, storeId: s.storeId, value: 0, at: null, saleId: null };
+      cur.value += n; cur.at = new Date(s.createdAt); cur.saleId = s.id; cur.storeId = s.storeId; // "chegou primeiro ao total"
+      best.set(s.sellerId, cur);
+    }
+  } else {
+    for (const s of ordered) {
+      const items = (s.items || []).filter(countable);
+      const v = sliceKey === 'pares' ? qty(items, isPair) : sliceKey === 'pecas' ? qty(items, () => true) : Math.round(Number(s.totalAmount || 0) * 100) / 100;
+      if (!(v > 0)) continue;
+      const cur = best.get(s.sellerId);
+      if (!cur || v > cur.value) best.set(s.sellerId, { sellerId: s.sellerId, storeId: s.storeId, value: v, at: new Date(s.createdAt), saleId: s.id });
+    }
+  }
+  return [...best.values()].sort((a, b) => b.value - a.value || a.at - b.at);
+}
+
+// Vendas que valem na janela: pagas, sem troca, sem devolução no dia.
+async function salesInWindow(prisma, from, to) {
+  const sales = await prisma.sale.findMany({
+    where: { createdAt: { gte: from, lt: to }, status: 'completed' },
+    select: { id: true, sellerId: true, storeId: true, createdAt: true, totalAmount: true, note: true,
+      items: { select: { productName: true, category: true, quantity: true, totalPrice: true, product: { select: { name: true, category: true } } } } },
+  });
+  const dayStart = at(ymdOf(from.getTime()), '00:00');
+  const returns = await prisma.fiscalDocument.findMany({
+    where: { docType: 'NFE', status: { in: ['authorized', 'processing'] }, createdAt: { gte: dayStart, lt: new Date(to.getTime() + 2 * 3600000) } },
+    select: { response: true },
+  }).catch(() => []);
+  const returned = new Set(returns.map((d) => d.response && d.response.troca && d.response.troca.originalSaleId).filter(Boolean));
+  return sales.filter((s) => !/^TROCA/i.test(s.note || '') && !returned.has(s.id));
+}
+
+function describe(sliceKey, value) {
+  if (sliceKey === 'valor') return brl(value) + ' numa venda';
+  if (sliceKey === 'pares') return `${value} ${value === 1 ? 'par' : 'pares'} de tênis/chuteira numa venda`;
+  if (sliceKey === 'pecas') return `${value} ${value === 1 ? 'peça' : 'peças'} numa venda`;
+  return `${value} ${value === 1 ? 'meia' : 'meias'} no dia`;
+}
+
+async function namesFor(prisma, rows) {
+  const users = rows.length ? await prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.sellerId))] } }, select: { id: true, name: true } }) : [];
+  const stores = await prisma.store.findMany({ select: { id: true, name: true } });
+  const u = new Map(users.map((x) => [x.id, x.name])), st = new Map(stores.map((x) => [x.id, x.name]));
+  return rows.map((r, i) => ({ position: i + 1, sellerId: r.sellerId, name: u.get(r.sellerId) || '—', store: st.get(r.storeId) || null,
+    value: r.value, at: r.at, saleId: r.saleId }));
+}
+
+async function liveBoard(prisma, day) {
+  if (!day || !day.spunAt) return [];
+  const to = new Date(Math.min(new Date(day.cutoffAt).getTime(), Date.now() + 1000));
+  const rows = scoreboard(await salesInWindow(prisma, new Date(day.spunAt), to), day.sliceKey);
+  return (await namesFor(prisma, rows)).map((r) => ({ ...r, label: describe(day.sliceKey, r.value) }));
+}
+
+// ---------- vendedores ----------
+async function sellers(prisma) {
+  return prisma.user.findMany({ where: { role: 'seller', active: true }, select: { id: true, name: true, phone: true, store: { select: { name: true } } } });
+}
+async function scheduledToday(prisma, list, ymd) {
+  const pulse = require('./sellerPulse');
+  const out = [];
+  for (const s of list) {
+    const [d] = await pulse.shiftsBetween(prisma, s.id, ymd, ymd).catch(() => []);
+    if (d && d.start) out.push(s);
+  }
+  return out;
+}
+
+// ---------- WhatsApp ----------
+function whatsappOn() { return String(process.env.ROLETA_WHATSAPP || '1') !== '0'; }
+function baseUrl() { return String(process.env.ROLETA_BASE_URL || 'https://teniscash.com.br').replace(/\/+$/, ''); }
+function linkFor(sellerId, days = 2) {
+  const k = require('./payroll/crypto').signLink('rol-' + sellerId, Date.now() + days * 86400000);
+  return `${baseUrl()}/roleta.html?k=${encodeURIComponent(k)}`;
+}
+function sellerFromLink(k) {
+  const id = require('./payroll/crypto').verifyLink(k);
+  return id && id.startsWith('rol-') ? id.slice(4) : null;
+}
+async function send(list, build) {
+  if (!whatsappOn()) return { sent: 0, skipped: list.length, off: true };
+  const { validPhone } = require('./sellerPulse');
+  const wa = require('../whatsapp');
+  let sent = 0, failed = 0;
+  for (const s of list) {
+    const phone = validPhone(s.phone);
+    if (!phone) { failed++; continue; }
+    const r = await wa.sendCustomMessage(phone, build(s)).catch((e) => ({ ok: false, error: e.message }));
+    if (r && r.ok) sent++; else failed++;
+  }
+  return { sent, failed };
+}
+const first = (name) => { const w = String(name || '').trim().split(/\s+/)[0] || ''; return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); };
+
+// ---------- ciclo do dia ----------
+async function draw(prisma, ymd, { notify = true } = {}) {
+  const all = await sellers(prisma);
+  const scheduled = await scheduledToday(prisma, all, ymd);
+  const pool = (scheduled.length ? scheduled : all).filter((s) => require('./sellerPulse').validPhone(s.phone));
+  const cfg = await config(prisma);
+  const cutoffAt = at(ymd, cfg.cutoff || '22:00');
+  if (!pool.length) {
+    await prisma.$executeRaw`INSERT INTO "RouletteDay" ("day","status","cutoffAt") VALUES (${ymd}, 'sem-vendedor', ${cutoffAt}) ON CONFLICT DO NOTHING`;
+    return { ymd, ambassador: null };
+  }
+  const amb = pool[crypto.randomInt(pool.length)];
+  const n = await prisma.$executeRaw`INSERT INTO "RouletteDay" ("day","ambassadorId","status","cutoffAt","notes")
+    VALUES (${ymd}, ${amb.id}, 'sorteado', ${cutoffAt}, ${JSON.stringify({ escalados: scheduled.length, base: scheduled.length ? 'escala' : 'todos' })}::jsonb) ON CONFLICT DO NOTHING`;
+  if (!n) return { ymd, ambassador: null, existed: true };
+  let msg = null;
+  if (notify) msg = await send([amb], () => `🎡 *Roleta do dia*\n\n${first(amb.name)}, você foi sorteado(a) embaixador(a) de hoje! Gire a roleta e descubra o desafio de todas as lojas:\n${linkFor(amb.id)}\n\nVale das vendas a partir do giro até as ${cfg.cutoff || '22:00'}.`);
+  return { ymd, ambassador: { id: amb.id, name: amb.name }, msg };
+}
+
+async function spin(prisma, ymd, { by = 'embaixador', notify = true } = {}) {
+  const list = await slices(prisma);
+  if (!list.length) throw new Error('Nenhuma fatia ativa na roleta.');
+  const s = list[crypto.randomInt(list.length)];
+  const rows = await prisma.$queryRaw`UPDATE "RouletteDay" SET "status" = 'girado', "sliceKey" = ${s.key}, "challenge" = ${s.challenge}, "prize" = ${s.prize},
+    "costCents" = ${s.costCents == null ? null : Number(s.costCents)}, "spunAt" = NOW(), "spunBy" = ${by}
+    WHERE "day" = ${ymd} AND "spunAt" IS NULL AND "status" = 'sorteado' RETURNING *`;
+  if (!rows.length) return { ok: false, day: await getDay(prisma, ymd) };
+  const day = rows[0];
+  const cfg = await config(prisma);
+  let msg = null;
+  if (notify) {
+    const amb = day.ambassadorId ? await prisma.user.findUnique({ where: { id: day.ambassadorId }, select: { name: true } }) : null;
+    const hora = new Date(new Date(day.spunAt).getTime() - TZ).toISOString().slice(11, 16);
+    msg = await send(await sellers(prisma), (v) => `🎡 *Roleta do dia — todas as lojas*\n\n${by === 'automatico' ? 'O sistema girou a roleta' : `${first(amb && amb.name)} girou a roleta`} e saiu:\n\n🎯 *${day.challenge}*\n🎁 Prêmio: *${day.prize}*\n\nValem as vendas das ${hora} até as ${cfg.cutoff || '22:00'}. Um vencedor só, entre todas as lojas.\nPlacar ao vivo: ${linkFor(v.id)}`);
+  }
+  return { ok: true, day, msg };
+}
+
+async function close(prisma, ymd, { notify = true } = {}) {
+  const day = await getDay(prisma, ymd);
+  if (!day || !day.spunAt || day.closedAt) return { ok: false, day };
+  const board = scoreboard(await salesInWindow(prisma, new Date(day.spunAt), new Date(day.cutoffAt)), day.sliceKey);
+  const w = board[0] || null;
+  const rows = await prisma.$queryRaw`UPDATE "RouletteDay" SET "status" = 'fechado', "closedAt" = NOW(), "winnerSellerId" = ${w ? w.sellerId : null},
+    "winnerStoreId" = ${w ? w.storeId : null}, "winnerSaleId" = ${w ? w.saleId : null}, "winnerValue" = ${w ? w.value : null}, "winnerAt" = ${w ? w.at : null}
+    WHERE "day" = ${ymd} AND "closedAt" IS NULL RETURNING *`;
+  if (!rows.length) return { ok: false, day: await getDay(prisma, ymd) };
+  let msg = null;
+  if (notify) {
+    const named = w ? (await namesFor(prisma, [w]))[0] : null;
+    const text = named
+      ? `🏆 *Roleta do dia — resultado*\n\n🎯 ${day.challenge}\nVencedor(a): *${named.name}*${named.store ? ` (${named.store})` : ''} com ${describe(day.sliceKey, w.value)}.\n🎁 Prêmio: *${day.prize}*\n\nParabéns! Amanhã tem roleta de novo.`
+      : `🎡 *Roleta do dia — resultado*\n\n🎯 ${day.challenge}\nNinguém pontuou hoje, então o prêmio (${day.prize}) não sai. Amanhã tem roleta de novo.`;
+    msg = await send(await sellers(prisma), () => text);
+  }
+  return { ok: true, day: rows[0], winner: w, msg };
+}
+
+// Passo do relógio (a cada 5 min, fuso de Fortaleza). Idempotente: sobrevive a reinício.
+async function tick(prisma, nowMs = Date.now()) {
+  const cfg = await config(prisma);
+  if (!cfg || !cfg.ativo) return { off: true };
+  const ymd = ymdOf(nowMs);
+  const out = {};
+  // Fecha o dia de ontem que ficou aberto (servidor fora do ar às 22h).
+  const yesterday = ymdOf(nowMs - 86400000);
+  const yd = await getDay(prisma, yesterday);
+  if (yd && yd.spunAt && !yd.closedAt) out.ontem = await close(prisma, yesterday);
+  let day = await getDay(prisma, ymd);
+  const now = new Date(nowMs);
+  const cutoff = at(ymd, cfg.cutoff || '22:00');
+  // Sorteio só na manhã (do horário do sorteio até o giro automático): ligar a roleta à tarde começa no dia seguinte.
+  if (!day && now >= at(ymd, cfg.drawAt || '08:00') && now < at(ymd, cfg.autoSpinAt || '12:00')) { out.draw = await draw(prisma, ymd); day = await getDay(prisma, ymd); }
+  if (day && day.status === 'sorteado' && now >= at(ymd, cfg.autoSpinAt || '12:00') && now < cutoff) out.spin = await spin(prisma, ymd, { by: 'automatico' });
+  day = await getDay(prisma, ymd);
+  if (day && day.spunAt && !day.closedAt && now >= new Date(day.cutoffAt)) out.close = await close(prisma, ymd);
+  return out;
+}
+
+// ---------- painel do Douglas ----------
+function metrics(sales) {
+  const n = sales.length;
+  const pieces = sales.reduce((s, x) => s + qty((x.items || []).filter(countable), () => true), 0);
+  const socks = sales.reduce((s, x) => s + qty(x.items || [], isSock), 0);
+  const pairs = sales.reduce((s, x) => s + qty((x.items || []).filter(countable), isPair), 0);
+  const value = sales.reduce((s, x) => s + Number(x.totalAmount || 0), 0);
+  return { vendas: n, valor: Math.round(value * 100) / 100, pecasPorVenda: n ? Math.round(pieces / n * 100) / 100 : 0,
+    meiasPorVenda: n ? Math.round(socks / n * 100) / 100 : 0, paresPorVenda: n ? Math.round(pairs / n * 100) / 100 : 0 };
+}
+
+async function comparison(prisma) {
+  const days = await prisma.$queryRaw`SELECT "day" FROM "RouletteDay" WHERE "spunAt" IS NOT NULL ORDER BY "day"`;
+  if (!days.length) return null;
+  const rDays = days.map((d) => d.day);
+  const firstDay = rDays[0];
+  const baseFrom = at(ymdOf(at(firstDay, '12:00').getTime() - 30 * 86400000), '00:00'), baseTo = at(firstDay, '00:00');
+  const sel = { storeId: true, totalAmount: true, createdAt: true, items: { select: { productName: true, category: true, quantity: true, product: { select: { name: true, category: true } } } } };
+  const [base, after, stores] = await Promise.all([
+    prisma.sale.findMany({ where: { createdAt: { gte: baseFrom, lt: baseTo }, status: 'completed' }, select: sel }),
+    prisma.sale.findMany({ where: { createdAt: { gte: at(firstDay, '00:00'), lt: new Date(at(rDays[rDays.length - 1], '00:00').getTime() + 86400000) }, status: 'completed' }, select: sel }),
+    prisma.store.findMany({ select: { id: true, name: true, code: true }, orderBy: { code: 'asc' } }),
+  ]);
+  const rSet = new Set(rDays);
+  const afterR = after.filter((s) => rSet.has(ymdOf(new Date(s.createdAt).getTime())));
+  const lojas = stores.map((st) => {
+    const b = base.filter((s) => s.storeId === st.id), a = afterR.filter((s) => s.storeId === st.id);
+    if (!b.length && !a.length) return null;
+    const mb = metrics(b), ma = metrics(a);
+    return { loja: st.name, antes: { ...mb, valorPorDia: Math.round(mb.valor / 30 * 100) / 100 }, roleta: { ...ma, valorPorDia: Math.round(ma.valor / rDays.length * 100) / 100 } };
+  }).filter(Boolean);
+  return { diasComRoleta: rDays.length, base: { de: ymdOf(baseFrom.getTime()), ate: ymdOf(baseTo.getTime() - 1), dias: 30 }, lojas };
+}
+
+module.exports = { ensureSchema, config, slices, getDay, scoreboard, salesInWindow, liveBoard, describe, draw, spin, close, tick,
+  comparison, linkFor, sellerFromLink, isPair, ymdOf, MAX_PRIZE_CENTS, DEFAULT_SLICES };

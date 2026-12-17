@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#E5571E">
+<title>Roleta do dia · Sports & Tennis</title>
+<style>
+  :root { --o: #E5571E; --od: #B8410F; --bg: #fff7f2; --t: #1d1d1f; --m: #6e6e73; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--t);
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 16px 16px 40px; }
+  h1 { margin: 6px 0 2px; font-size: 24px; font-weight: 900; letter-spacing: -.02em; }
+  .sub { color: var(--m); font-size: 14px; margin: 0 0 14px; }
+  .card { background: #fff; border-radius: 18px; padding: 16px; box-shadow: 0 2px 10px rgba(0,0,0,.05); margin-bottom: 14px; }
+  .wheel-box { position: relative; width: 300px; height: 300px; margin: 6px auto 10px; }
+  .pointer { position: absolute; top: -6px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 16px solid transparent;
+    border-right: 16px solid transparent; border-top: 28px solid var(--t); z-index: 2; filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)); }
+  #wheel { width: 300px; height: 300px; transition: transform 5.5s cubic-bezier(.12,.8,.12,1); }
+  .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; border: 0; border-radius: 14px; background: var(--o);
+    color: #fff; font-size: 18px; font-weight: 900; letter-spacing: .02em; cursor: pointer; text-decoration: none; }
+  .btn:disabled { opacity: .5; }
+  .chal { font-size: 20px; font-weight: 900; line-height: 1.25; }
+  .prize { margin-top: 8px; font-size: 16px; font-weight: 700; color: var(--od); }
+  .meta { margin-top: 8px; font-size: 13px; color: var(--m); }
+  .falta { margin-top: 10px; padding: 10px 12px; background: #fff0e5; border-radius: 12px; font-weight: 700; font-size: 14px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #f2e4dc; }
+  .row:last-child { border-bottom: 0; }
+  .pos { width: 30px; font-weight: 900; color: var(--m); text-align: center; }
+  .row.me { background: #fff0e5; border-radius: 10px; padding-left: 6px; padding-right: 6px; }
+  .row.first .pos { color: var(--o); }
+  .who { flex: 1; min-width: 0; }
+  .who b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .who small { color: var(--m); font-size: 12px; }
+  .val { font-weight: 800; font-size: 14px; text-align: right; }
+  .win { text-align: center; }
+  .win .big { font-size: 46px; }
+  .empty { color: var(--m); text-align: center; padding: 14px 0; font-size: 14px; }
+  .err { color: #b3261e; font-weight: 700; }
+  @media (min-width: 900px) { body { padding-top: 24px; } .wrap { box-shadow: 0 10px 40px rgba(0,0,0,.12); border-radius: 28px; background: var(--bg); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎡 Roleta do dia</h1>
+  <p class="sub">Uma roleta para todas as lojas. Um vencedor por dia.</p>
+  <div id="app"><div class="card empty">Carregando…</div></div>
+</div>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var k = params.get('k');
+  var headers = {};
+  if (k) headers['x-roleta-key'] = k;
+  else if (localStorage.getItem('tc_token')) headers['Authorization'] = 'Bearer ' + localStorage.getItem('tc_token');
+  var ICON = { pares: '👟', valor: '💰', pecas: '🛍️', meias: '🧦' };
+  var SHORT = { pares: 'Mais pares', valor: 'Maior venda', pecas: 'Mais peças', meias: 'Mais meias' };
+  var COLORS = ['#E5571E', '#1d1d1f', '#F28A55', '#8A2E08'];
+  var state = null, timer = null, spinning = false, rotation = 0;
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function hm(iso) { return iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Fortaleza' }) : ''; }
+
+  function wheelSvg(fatias) {
+    var n = fatias.length || 1, r = 150, out = '';
+    fatias.forEach(function (f, i) {
+      var a0 = (i / n) * 2 * Math.PI - Math.PI / 2, a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2;
+      var x0 = r + r * Math.cos(a0), y0 = r + r * Math.sin(a0), x1 = r + r * Math.cos(a1), y1 = r + r * Math.sin(a1);
+      var mid = (a0 + a1) / 2, tx = r + r * 0.6 * Math.cos(mid), ty = r + r * 0.6 * Math.sin(mid);
+      var rot = (mid * 180 / Math.PI) + 90;
+      out += '<path d="M' + r + ',' + r + ' L' + x0 + ',' + y0 + ' A' + r + ',' + r + ' 0 ' + (n <= 2 ? 1 : 0) + ',1 ' + x1 + ',' + y1 + ' Z" fill="' + COLORS[i % COLORS.length] + '" stroke="#fff" stroke-width="3"/>';
+      out += '<g transform="translate(' + tx + ',' + ty + ') rotate(' + rot + ')"><text text-anchor="middle" y="-6" font-size="26">' + (ICON[f.key] || '🎁') + '</text>' +
+        '<text text-anchor="middle" y="18" font-size="13" font-weight="900" fill="#fff" font-family="sans-serif">' + esc(SHORT[f.key] || f.challenge.slice(0, 14)) + '</text></g>';
+    });
+    out += '<circle cx="150" cy="150" r="24" fill="#fff" stroke="#1d1d1f" stroke-width="3"/><text x="150" y="157" text-anchor="middle" font-size="20">🎡</text>';
+    return '<svg id="wheel" viewBox="0 0 300 300" style="transform:rotate(' + rotation + 'deg)">' + out + '</svg>';
+  }
+
+  function render() {
+    var d = state, app = $('app');
+    if (!d.ativo) { app.innerHTML = '<div class="card empty">A roleta está desligada no momento.</div>'; return; }
+    var dia = d.dia, html = '';
+    var fatias = d.fatias || [];
+    if (!dia) {
+      html += '<div class="card"><div class="wheel-box"><div class="pointer"></div>' + wheelSvg(fatias) + '</div><div class="empty">O embaixador de hoje é sorteado às 08h. Ele recebe o link pelo WhatsApp e gira a roleta.</div></div>';
+    } else if (dia.status === 'sem-vendedor') {
+      html += '<div class="card empty">Hoje não houve vendedor para sortear.</div>';
+    } else if (dia.status === 'sorteado') {
+      html += '<div class="card"><div class="wheel-box"><div class="pointer"></div>' + wheelSvg(fatias) + '</div>';
+      if (d.podeGirar) html += '<button class="btn" id="spin">GIRAR A ROLETA</button><div class="meta" style="text-align:center">' + (d.souEmbaixador ? 'Você é o embaixador de hoje! ' : '') + 'O desafio vale para todas as lojas até as ' + esc(d.cutoff) + '.</div>';
+      else html += '<div class="empty">Embaixador de hoje: <b>' + esc(dia.embaixador && dia.embaixador.name) + '</b>' + (dia.embaixador && dia.embaixador.store ? ' (' + esc(dia.embaixador.store) + ')' : '') + '. Esperando o giro. Se ninguém girar até as ' + esc(d.autoSpinAt) + ', o sistema gira.</div>';
+      html += '<div id="spinErr" class="err"></div></div>';
+    } else {
+      html += '<div class="card"><div class="chal">' + (ICON[dia.sliceKey] || '🎯') + ' ' + esc(dia.challenge) + '</div><div class="prize">🎁 Prêmio: ' + esc(dia.prize) + '</div>' +
+        '<div class="meta">' + (dia.spunBy === 'automatico' ? 'Girada pelo sistema' : 'Girada por ' + esc(dia.embaixador && dia.embaixador.name)) + ' às ' + hm(dia.spunAt) + ' · vale até as ' + hm(dia.cutoffAt) + ' · todas as lojas</div>';
+      if (!dia.closedAt && d.falta) html += '<div class="falta">' + esc(d.falta.texto) + '</div>';
+      if (!dia.closedAt && d.eu && d.eu.posicao === 1) html += '<div class="falta">Você está em 1º! Continue oferecendo.</div>';
+      html += '</div>';
+      if (dia.closedAt) {
+        html += '<div class="card win">' + (d.vencedor ? '<div class="big">🏆</div><div class="chal">' + esc(d.vencedor.name) + '</div><div class="meta">' + esc(d.vencedor.store || '') + ' · ' + esc(d.vencedor.label) + '</div><div class="prize">Leva: ' + esc(dia.prize) + '</div>'
+          : '<div class="big">🎡</div><div class="empty">Ninguém pontuou hoje. O prêmio não sai.</div>') + '</div>';
+      }
+      html += '<div class="card"><div style="font-weight:900;margin-bottom:4px">Placar · todas as lojas</div>';
+      if (!d.placar.length) html += '<div class="empty">Ainda ninguém pontuou. A primeira venda que valer entra aqui.</div>';
+      d.placar.forEach(function (r) {
+        html += '<div class="row' + (r.voce ? ' me' : '') + (r.position === 1 ? ' first' : '') + '"><div class="pos">' + (r.position === 1 ? '🥇' : r.position === 2 ? '🥈' : r.position === 3 ? '🥉' : r.position + 'º') + '</div>' +
+          '<div class="who"><b>' + esc(r.name) + (r.voce ? ' (você)' : '') + '</b><small>' + esc(r.store || '') + ' · ' + hm(r.at) + '</small></div><div class="val">' + esc(r.label) + '</div></div>';
+      });
+      html += '</div>';
+    }
+    app.innerHTML = html;
+    var b = $('spin');
+    if (b) b.onclick = doSpin;
+  }
+
+  function doSpin() {
+    if (spinning) return;
+    spinning = true;
+    var b = $('spin'); b.disabled = true; b.textContent = 'GIRANDO…';
+    fetch('/api/roleta/girar', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, headers), body: '{}' })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Erro'); return j; }); })
+      .then(function (j) {
+        var fatias = state.fatias || [], n = fatias.length || 1;
+        var i = Math.max(0, fatias.findIndex(function (f) { return f.key === j.sliceKey; }));
+        var center = (i + 0.5) * (360 / n);
+        rotation = rotation - (rotation % 360) + 360 * 7 + (360 - center);
+        var w = $('wheel'); w.style.transform = 'rotate(' + rotation + 'deg)';
+        setTimeout(function () { spinning = false; load(); }, 5800);
+      })
+      .catch(function (e) { spinning = false; $('spinErr').textContent = e.message; b.disabled = false; b.textContent = 'GIRAR A ROLETA'; });
+  }
+
+  function load() {
+    if (!headers['x-roleta-key'] && !headers.Authorization) {
+      $('app').innerHTML = '<div class="card empty">Abra pelo link do WhatsApp ou entre no app.<br><br><a class="btn" href="/?equipe=1">Entrar</a></div>'; return;
+    }
+    if (spinning) return;
+    fetch('/api/roleta/hoje', { headers: headers, cache: 'no-store' })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Erro'); return j; }); })
+      .then(function (j) { state = j; render(); })
+      .catch(function (e) { $('app').innerHTML = '<div class="card empty err">' + esc(e.message) + '</div>'; });
+  }
+  load();
+  timer = setInterval(function () { if (!document.hidden) load(); }, 30000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+})();
+</script>
+</body>
+</html>

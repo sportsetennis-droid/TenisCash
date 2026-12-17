@@ -507,6 +507,7 @@ app.use('/api/promos', promoRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/qr', qrRoutes);
 app.use('/api/seller', sellerRoutes);
+app.use('/api/roleta', require('./routes/roleta')); // Roleta do dia: uma para todas as lojas (dono 17/12/2026)
 app.use('/api/escola', require('./routes/escola')); // Escola: questionário invertido do vendedor
 app.use('/api/crediario', require('./routes/crediario')); // Cartão Digital Sports & Tennis (crediário interno)
 app.use('/api/stores', storesRoutes);
@@ -2638,6 +2639,21 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     }).catch((e) => console.error('[pulseSchema] erro:', e.message));
   } catch (e) {
     console.error('[pulso] falha ao iniciar:', e.message);
+  }
+
+  // Roleta do dia (dono 17/12/2026): sorteia o embaixador às 08h, gira sozinha ao meio-dia se ninguém girou,
+  // fecha às 22h e avisa o vencedor. Passo a cada 5 min, idempotente. Desliga pelo painel (/roleta-admin.html).
+  try {
+    const { prisma: rolPrisma } = require('./middleware');
+    const roleta = require('./services/roleta');
+    roleta.ensureSchema(rolPrisma).then(() => {
+      console.log('[roleta] ok');
+      require('node-cron').schedule('*/5 * * * *', () => roleta.tick(rolPrisma)
+        .then((r) => { if (r && (r.draw || r.spin || r.close || r.ontem)) console.log('[roleta]', JSON.stringify(r)); })
+        .catch((e) => console.error('[roleta] passo:', e.message)), { timezone: 'America/Fortaleza' });
+    }).catch((e) => console.error('[roleta] schema:', e.message));
+  } catch (e) {
+    console.error('[roleta] falha ao iniciar:', e.message);
   }
 
   // Contracheque: SQL aditivo + sementes legais no boot; prévia semanal pelo WhatsApp

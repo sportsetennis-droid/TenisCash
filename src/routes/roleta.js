@@ -1,0 +1,166 @@
+// /api/roleta — Roleta do dia (dono 17/12/2026), uma só para todas as lojas.
+// Vendedor: link pessoal assinado (?k=, pelo WhatsApp) OU login do app. Painel do Douglas: admin.
+const express = require('express');
+const { authMiddleware, prisma } = require('../middleware');
+const roleta = require('../services/roleta');
+
+const router = express.Router();
+const ADMIN = ['admin', 'superadmin'];
+
+async function identify(req, res, next) {
+  const k = req.query.k || req.get('x-roleta-key');
+  if (k) {
+    const id = roleta.sellerFromLink(k);
+    if (!id) return res.status(401).json({ error: 'Este link venceu. Entre pelo app TenisCash.' });
+    req.userId = id; req.viaLink = true; return next();
+  }
+  return authMiddleware(req, res, next);
+}
+router.use(identify);
+
+async function me(req) {
+  const u = await prisma.user.findUnique({ where: { id: req.userId }, select: { id: true, name: true, role: true, active: true } });
+  return u && u.active ? u : null;
+}
+const isAdmin = (u) => u && ADMIN.includes(u.role);
+const staff = (u) => u && (['seller', 'store', 'manager'].includes(u.role) || isAdmin(u));
+
+// Dia de hoje: desafio, prêmio, placar de todas as lojas e quanto falta para passar o primeiro.
+router.get('/hoje', async (req, res) => {
+  try {
+    const u = await me(req);
+    if (!staff(u)) return res.status(403).json({ error: 'A roleta é da equipe de vendas.' });
+    const cfg = await roleta.config(prisma);
+    const today = roleta.ymdOf(Date.now());
+    const day = await roleta.getDay(prisma, today);
+    const amb = day && day.ambassadorId ? await prisma.user.findUnique({ where: { id: day.ambassadorId }, select: { name: true, store: { select: { name: true } } } }) : null;
+    const board = day && day.spunAt ? await roleta.liveBoard(prisma, day) : [];
+    const mine = board.find((r) => r.sellerId === u.id) || null;
+    const leader = board[0] || null;
+    let falta = null;
+    if (day && day.spunAt && leader && leader.sellerId !== u.id) {
+      const myValue = mine ? mine.value : 0;
+      const gap = Math.round((leader.value - myValue) * 100) / 100;
+      // passar = superar (empate perde para quem vendeu antes)
+      falta = day.sliceKey === 'valor' ? { valor: Math.round((gap + 0.01) * 100) / 100, texto: `Venda única acima de ${roleta.describe('valor', leader.value).replace(' numa venda', '')} para passar o 1º` }
+        : { valor: gap + 1, texto: day.sliceKey === 'meias' ? `Mais ${gap + 1} meia(s) para passar o 1º` : `Uma venda com ${leader.value + 1} ${day.sliceKey === 'pares' ? 'pares' : 'peças'} para passar o 1º` };
+    }
+    let winner = null;
+    if (day && day.closedAt && day.winnerSellerId) {
+      const w = await prisma.user.findUnique({ where: { id: day.winnerSellerId }, select: { name: true } });
+      const st = day.winnerStoreId ? await prisma.store.findUnique({ where: { id: day.winnerStoreId }, select: { name: true } }) : null;
+      winner = { name: w && w.name, store: st && st.name, label: roleta.describe(day.sliceKey, day.winnerValue) };
+    }
+    res.json({
+      ativo: !!cfg.ativo, today, cutoff: cfg.cutoff, autoSpinAt: cfg.autoSpinAt,
+      fatias: (await roleta.slices(prisma)).map((s) => ({ key: s.key, challenge: s.challenge, prize: s.prize })),
+      dia: day ? { status: day.status, sliceKey: day.sliceKey, challenge: day.challenge, prize: day.prize, spunAt: day.spunAt, spunBy: day.spunBy,
+        cutoffAt: day.cutoffAt, closedAt: day.closedAt, embaixador: amb ? { name: amb.name, store: amb.store && amb.store.name } : null } : null,
+      podeGirar: !!(day && day.status === 'sorteado' && (day.ambassadorId === u.id || isAdmin(u))),
+      souEmbaixador: !!(day && day.ambassadorId === u.id),
+      eu: { id: u.id, name: u.name, posicao: mine ? mine.position : null, label: mine ? mine.label : null },
+      falta, vencedor: winner,
+      placar: board.map((r) => ({ position: r.position, name: r.name, store: r.store, value: r.value, label: r.label, voce: r.sellerId === u.id, at: r.at })),
+    });
+  } catch (err) { console.error('[roleta/hoje]', err); res.status(500).json({ error: 'Não foi possível carregar a roleta.' }); }
+});
+
+router.post('/girar', async (req, res) => {
+  try {
+    const u = await me(req);
+    const today = roleta.ymdOf(Date.now());
+    const day = await roleta.getDay(prisma, today);
+    if (!day || day.status !== 'sorteado') return res.status(409).json({ error: day && day.spunAt ? 'A roleta de hoje já foi girada.' : 'A roleta de hoje ainda não foi sorteada.' });
+    if (!u || (day.ambassadorId !== u.id && !isAdmin(u))) return res.status(403).json({ error: 'Só o embaixador do dia gira a roleta.' });
+    const r = await roleta.spin(prisma, today, { by: isAdmin(u) && day.ambassadorId !== u.id ? 'admin' : 'embaixador' });
+    if (!r.ok) return res.status(409).json({ error: 'A roleta de hoje já foi girada.' });
+    res.json({ ok: true, sliceKey: r.day.sliceKey, challenge: r.day.challenge, prize: r.day.prize });
+  } catch (err) { console.error('[roleta/girar]', err); res.status(500).json({ error: 'Não foi possível girar.' }); }
+});
+
+// ---------- painel do Douglas ----------
+async function adminOnly(req, res, next) {
+  if (req.viaLink) return res.status(403).json({ error: 'Acesso restrito ao administrador.' });
+  const u = await me(req);
+  if (!isAdmin(u)) return res.status(403).json({ error: 'Acesso restrito ao administrador.' });
+  req.admin = u; next();
+}
+
+router.get('/admin', adminOnly, async (req, res) => {
+  try {
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : roleta.ymdOf(Date.now()).slice(0, 7);
+    const cfg = await roleta.config(prisma);
+    const fatias = await roleta.slices(prisma, { all: true });
+    const days = await prisma.$queryRaw`SELECT * FROM "RouletteDay" WHERE "day" LIKE ${month + '-%'} ORDER BY "day" DESC`;
+    const ids = [...new Set(days.flatMap((d) => [d.ambassadorId, d.winnerSellerId, d.deliveredById]).filter(Boolean))];
+    const users = ids.length ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
+    const stores = await prisma.store.findMany({ select: { id: true, name: true } });
+    const un = new Map(users.map((x) => [x.id, x.name])), sn = new Map(stores.map((x) => [x.id, x.name]));
+    const dias = days.map((d) => ({ day: d.day, status: d.status, embaixador: un.get(d.ambassadorId) || null, giradoPor: d.spunBy, spunAt: d.spunAt,
+      desafio: d.challenge, premio: d.prize, custo: d.costCents == null ? null : d.costCents / 100,
+      vencedor: d.winnerSellerId ? { name: un.get(d.winnerSellerId), store: sn.get(d.winnerStoreId) || null, label: roleta.describe(d.sliceKey, d.winnerValue) } : null,
+      entregue: d.deliveredAt ? { at: d.deliveredAt, por: un.get(d.deliveredById) || null } : null }));
+    const comVencedor = dias.filter((d) => d.vencedor);
+    const custoMes = Math.round(comVencedor.reduce((s, d) => s + (d.custo || 0), 0) * 100) / 100;
+    const semCusto = comVencedor.filter((d) => d.custo == null).length;
+    const comparativo = await roleta.comparison(prisma).catch((e) => { console.error('[roleta/comparativo]', e.message); return null; });
+    res.json({ month, config: cfg, fatias: fatias.map((f) => ({ ...f, custo: f.costCents == null ? null : f.costCents / 100 })), dias, custoMes, premiosSemCusto: semCusto, comparativo });
+  } catch (err) { console.error('[roleta/admin]', err); res.status(500).json({ error: 'Não foi possível carregar o painel da roleta.' }); }
+});
+
+router.put('/admin/config', adminOnly, async (req, res) => {
+  try {
+    const hhmm = (v, d) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : d);
+    const cur = await roleta.config(prisma);
+    const ativo = typeof req.body.ativo === 'boolean' ? req.body.ativo : cur.ativo;
+    const cutoff = hhmm(req.body.cutoff, cur.cutoff), drawAt = hhmm(req.body.drawAt, cur.drawAt), autoSpinAt = hhmm(req.body.autoSpinAt, cur.autoSpinAt);
+    await prisma.$executeRaw`UPDATE "RouletteConfig" SET "ativo" = ${ativo}, "cutoff" = ${cutoff}, "drawAt" = ${drawAt}, "autoSpinAt" = ${autoSpinAt}, "updatedAt" = NOW() WHERE "id" = 'main'`;
+    res.json({ ok: true, config: await roleta.config(prisma) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.put('/admin/fatias/:key', adminOnly, async (req, res) => {
+  try {
+    const [cur] = await prisma.$queryRaw`SELECT * FROM "RouletteSlice" WHERE "key" = ${req.params.key}`;
+    if (!cur) return res.status(404).json({ error: 'Fatia não encontrada.' });
+    const challenge = String(req.body.challenge || cur.challenge).trim().slice(0, 120);
+    const prize = String(req.body.prize || cur.prize).trim().slice(0, 80);
+    let costCents = cur.costCents;
+    if (req.body.custo !== undefined) {
+      if (req.body.custo === null || req.body.custo === '') costCents = null;
+      else {
+        const v = Math.round(Number(String(req.body.custo).replace(',', '.')) * 100);
+        if (!Number.isFinite(v) || v < 0) return res.status(400).json({ error: 'Custo inválido.' });
+        if (v > roleta.MAX_PRIZE_CENTS) return res.status(400).json({ error: 'O prêmio não pode custar mais de R$ 10,00.' });
+        costCents = v;
+      }
+    }
+    const active = typeof req.body.active === 'boolean' ? req.body.active : cur.active;
+    await prisma.$executeRaw`UPDATE "RouletteSlice" SET "challenge" = ${challenge}, "prize" = ${prize}, "costCents" = ${costCents}, "active" = ${active}, "updatedAt" = NOW() WHERE "key" = ${req.params.key}`;
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.post('/admin/dias/:day/entregue', adminOnly, async (req, res) => {
+  try {
+    const undo = req.body && req.body.desfazer === true;
+    const n = undo
+      ? await prisma.$executeRaw`UPDATE "RouletteDay" SET "deliveredAt" = NULL, "deliveredById" = NULL WHERE "day" = ${req.params.day}`
+      : await prisma.$executeRaw`UPDATE "RouletteDay" SET "deliveredAt" = NOW(), "deliveredById" = ${req.admin.id} WHERE "day" = ${req.params.day} AND "winnerSellerId" IS NOT NULL`;
+    if (!n) return res.status(409).json({ error: 'Dia sem vencedor.' });
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// Placar de teste: calcula qualquer desafio sobre as vendas de um dia, sem gravar nem mandar nada.
+router.get('/admin/simular', adminOnly, async (req, res) => {
+  try {
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.day || '')) ? String(req.query.day) : roleta.ymdOf(Date.now());
+    const key = String(req.query.desafio || 'valor');
+    const from = new Date(`${day}T${req.query.de || '00:00'}:00-03:00`), to = new Date(`${day}T${req.query.ate || '22:00'}:00-03:00`);
+    const board = await roleta.liveBoard(prisma, { spunAt: from, cutoffAt: to, sliceKey: key });
+    res.json({ day, desafio: key, placar: board.slice(0, 15) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+module.exports = router;
