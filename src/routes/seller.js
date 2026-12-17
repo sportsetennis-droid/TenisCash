@@ -1795,6 +1795,21 @@ router.get('/rankings', sellerOnly, async (req, res) => {
       || (sellerMap.get(a.sellerId)?.name || '').localeCompare(sellerMap.get(b.sellerId)?.name || '', 'pt-BR')
       || String(a.sellerId).localeCompare(String(b.sellerId)));
 
+    // Meta do dia (dono 17/12/2026): meta do mês ÷ dias de trabalho do vendedor no mês (escala 5x2).
+    // Num dia só (hoje, ontem ou um dia escolhido), compara com o que o vendedor vendeu naquele dia
+    // em todas as lojas, como a meta do mês.
+    const oneDay = endUtc.getTime() - startUtc.getTime() === 86400000;
+    const dayYmd = new Date(startUtc.getTime() - 3 * 3600000).toISOString().slice(0, 10);
+    const workDaysBySeller = new Map(await Promise.all(sellerIds.map(async (id) => [id,
+      await pulse.monthWorkDays(prisma, id, goalMonth).catch((e) => { console.error('[ranking/meta-dia]', e.message); return null; })])));
+    const daySoldBySeller = new Map();
+    if (oneDay) {
+      const dayEnd = Math.min(endUtc.getTime(), now.getTime() + 1);
+      for (const sale of commissionSales) {
+        const at = new Date(sale.createdAt).getTime();
+        if (at >= startUtc.getTime() && at < dayEnd) daySoldBySeller.set(sale.sellerId, (daySoldBySeller.get(sale.sellerId) || 0) + Number(sale.totalAmount || 0));
+      }
+    }
     const ranking = salesAgg.map((s, i) => {
       const u = sellerMap.get(s.sellerId);
       const stores = [...(dailyStoreIdsBySeller.get(s.sellerId) || [])]
@@ -1824,7 +1839,19 @@ router.get('/rankings', sellerOnly, async (req, res) => {
           const amount = goalBySeller.get(s.sellerId) || pulse.MONTH_GOAL;
           const sold = (commission.months || []).find((m) => m.month === goalMonth)?.salesAmount || 0;
           return { month: goalMonth, amount, salesAmount: sold, pct: amount > 0 ? Math.floor(sold / amount * 100) : 0,
-            missing: Math.round(Math.max(0, amount - sold) * 100) / 100 };
+            missing: Math.round(Math.max(0, amount - sold) * 100) / 100,
+            day: (() => {
+              const wd = workDaysBySeller.get(s.sellerId);
+              if (!wd || !wd.days) return null;
+              const dayAmount = Math.round(amount / wd.days * 100) / 100;
+              const base = { amount: dayAmount, workDays: wd.days, source: wd.source };
+              if (!oneDay) return base;
+              const daySold = Math.round((daySoldBySeller.get(s.sellerId) || 0) * 100) / 100;
+              const status = wd.byDay.get(dayYmd) || null;
+              return { ...base, date: dayYmd, status: status === 'trabalho' ? null : status, salesAmount: daySold,
+                pct: dayAmount > 0 ? Math.floor(daySold / dayAmount * 100) : 0,
+                missing: Math.round(Math.max(0, dayAmount - daySold) * 100) / 100 };
+            })() };
         })(),
       };
     });

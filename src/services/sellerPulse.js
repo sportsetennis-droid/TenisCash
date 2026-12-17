@@ -215,6 +215,28 @@ async function shiftsBetween(prisma, sellerId, fromYmd, toYmd) {
   });
 }
 
+// Dias de trabalho do vendedor no mês (dono 17/12/2026: "se a meta do mês é 30 mil, você calcula a
+// quantidade de dias que a pessoa vai trabalhar na jornada 5x2 e dá a meta do dia"). Conta os dias com
+// turno na escala (5x2 escolhida, publicada ou fixa), sem folga/férias. Sem escala lançada no mês,
+// usa a própria jornada 5x2: 5 dias a cada 7 do mês. Cache de 10 min (o ranking atualiza sozinho).
+const workDaysCache = new Map();
+async function monthWorkDays(prisma, sellerId, month) {
+  const key = sellerId + '|' + month;
+  const hit = workDaysCache.get(key);
+  if (hit && hit.at > Date.now() - 600000) return hit.value;
+  const first = month + '-01';
+  const last = addDays(addDays(first, 40).slice(0, 7) + '-01', -1);
+  const total = Number(last.slice(8, 10));
+  const shifts = await shiftsBetween(prisma, sellerId, first, last).catch(() => []);
+  const worked = shifts.filter((s) => s.start);
+  const days = new Map(shifts.map((s) => [s.ymd, s.start ? 'trabalho' : (s.off || null)]));
+  const value = worked.length
+    ? { days: worked.length, source: 'escala', byDay: days }
+    : { days: Math.round(total * 5 / 7), source: '5x2', byDay: days };
+  workDaysCache.set(key, { at: Date.now(), value });
+  return value;
+}
+
 const GRATITUDE = [
   'Obrigado pelo seu trabalho. Cada cliente bem atendido leva o nome da Sports & Tennis pra casa.',
   'Valeu por estar com a gente. A loja funciona porque você está lá.',
@@ -261,6 +283,14 @@ function pick(list, ymd, sellerId, salt = 0) {
 }
 
 // Mensagem de 1 hora antes do expediente.
+// Meta do dia de um vendedor: meta do mês (cadastrada; senão a padrão) ÷ dias de trabalho no mês (dono 17/12/2026).
+async function dayGoalFor(prisma, sellerId, month) {
+  const [row] = (await getGoals(prisma, month).catch(() => [])).filter((g) => g.sellerId === sellerId);
+  const monthGoal = row ? Number(row.goalCents) / 100 : MONTH_GOAL;
+  const wd = await monthWorkDays(prisma, sellerId, month);
+  return { monthGoal, workDays: wd.days, source: wd.source, amount: wd.days ? Math.round(monthGoal / wd.days * 100) / 100 : DAILY_GOAL };
+}
+
 async function buildPreShift(prisma, sellerId, { nowMs = Date.now(), hint = null } = {}) {
   const p = await buildPulse(prisma, sellerId, { nowMs });
   const monthEnd = addDays(p.today.slice(0, 7) + '-01', 40).slice(0, 7) + '-01';
@@ -273,10 +303,13 @@ async function buildPreShift(prisma, sellerId, { nowMs = Date.now(), hint = null
   let goal = goalRow ? Number(goalRow.goalCents) / 100 : null, goalSource = goalRow ? 'cadastrada' : null, monthWorkDays = null;
   if (goal == null) { goal = MONTH_GOAL; goalSource = 'padrao'; }
   const missing = goal != null ? Math.max(0, goal - p.month.total) : null;
-  const yesterdayHit = p.yesterdayResult.revenue >= DAILY_GOAL;
+  const dg = await dayGoalFor(prisma, sellerId, p.today.slice(0, 7)).catch(() => null);
+  const dayGoal = dg ? dg.amount : DAILY_GOAL;
+  if (dg) monthWorkDays = dg.workDays;
+  const yesterdayHit = p.yesterdayResult.revenue >= dayGoal;
   // Recompra: quantos clientes da carteira estão no prazo de 60 dias.
   const recompra = await require('./recompra').wallet(prisma, sellerId, { now: new Date(nowMs) }).then((w) => ({ ...w.summary, pct: w.rule.pct })).catch(() => null);
-  return { ...p, recompra, shiftToday: today, workDaysLeft, goal, goalSource, monthWorkDays, goalMissing: missing, dayGoal: DAILY_GOAL, yesterdayHit };
+  return { ...p, recompra, shiftToday: today, workDaysLeft, goal, goalSource, monthWorkDays, goalMissing: missing, dayGoal, yesterdayHit };
 }
 
 function formatPreShift(p, { nowMs = Date.now() } = {}) {
@@ -415,4 +448,4 @@ async function notifyClock(prisma, { userId, storeName, type, at }, { send = def
   return send(u.phone, msg).catch((e) => ({ ok: false, error: e.message }));
 }
 
-module.exports = { MONTH_GOAL, typicalStart, validPhone, buildPulse, formatPulse, CLOSINGS, localYmd, ensurePulseSchema, getGoals, setGoal, shiftsBetween, buildPreShift, formatPreShift, runPreShift, notifyClock };
+module.exports = { MONTH_GOAL, monthWorkDays, dayGoalFor, typicalStart, validPhone, buildPulse, formatPulse, CLOSINGS, localYmd, ensurePulseSchema, getGoals, setGoal, shiftsBetween, buildPreShift, formatPreShift, runPreShift, notifyClock };
