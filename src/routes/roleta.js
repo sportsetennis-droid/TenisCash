@@ -152,6 +152,17 @@ router.post('/admin/dias/:day/entregue', adminOnly, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// Zerar o giro de um dia (teste do dono): volta para "esperando o giro" com o mesmo embaixador.
+router.post('/admin/dias/:day/zerar', adminOnly, async (req, res) => {
+  try {
+    const n = await prisma.$executeRaw`UPDATE "RouletteDay" SET "status" = 'sorteado', "sliceKey" = NULL, "challenge" = NULL, "prize" = NULL, "costCents" = NULL,
+      "spunAt" = NULL, "spunBy" = NULL, "closedAt" = NULL, "winnerSellerId" = NULL, "winnerStoreId" = NULL, "winnerSaleId" = NULL, "winnerValue" = NULL,
+      "winnerAt" = NULL, "deliveredAt" = NULL, "deliveredById" = NULL WHERE "day" = ${req.params.day} AND "ambassadorId" IS NOT NULL`;
+    if (!n) return res.status(404).json({ error: 'Dia sem roleta.' });
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // Placar de teste: calcula qualquer desafio sobre as vendas de um dia, sem gravar nem mandar nada.
 router.get('/admin/simular', adminOnly, async (req, res) => {
   try {
