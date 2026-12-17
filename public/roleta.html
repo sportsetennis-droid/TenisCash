@@ -59,6 +59,12 @@
   var ICON = { pares: '👟', valor: '💰', pecas: '🛍️', meias: '🧦' };
   var SHORT = { pares: 'Mais pares', valor: 'Maior venda', pecas: 'Mais peças', meias: 'Mais meias' };
   var COLORS = ['#E5571E', '#1d1d1f', '#F28A55', '#8A2E08'];
+  // O que pode sair: desafio e prêmio de cada fatia (dono 17/12/2026: "tem que estar junto já informando o prêmio").
+  function legend(fatias) {
+    return '<div style="margin-top:12px">' + fatias.map(function (f, i) {
+      return '<div class="row"><div class="pos" style="color:' + COLORS[i % COLORS.length] + '">' + (ICON[f.key] || '🎯') + '</div><div class="who"><b style="white-space:normal">' + esc(f.challenge) + '</b><small>🎁 ' + esc(f.prize) + '</small></div></div>';
+    }).join('') + '</div>';
+  }
   var state = null, timer = null, spinning = false, rotation = 0;
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -72,8 +78,9 @@
       var mid = (a0 + a1) / 2, tx = r + r * 0.6 * Math.cos(mid), ty = r + r * 0.6 * Math.sin(mid);
       var rot = (mid * 180 / Math.PI) + 90;
       out += '<path d="M' + r + ',' + r + ' L' + x0 + ',' + y0 + ' A' + r + ',' + r + ' 0 ' + (n <= 2 ? 1 : 0) + ',1 ' + x1 + ',' + y1 + ' Z" fill="' + COLORS[i % COLORS.length] + '" stroke="#fff" stroke-width="3"/>';
-      out += '<g transform="translate(' + tx + ',' + ty + ') rotate(' + rot + ')"><text text-anchor="middle" y="-6" font-size="26">' + (ICON[f.key] || '🎁') + '</text>' +
-        '<text text-anchor="middle" y="18" font-size="13" font-weight="900" fill="#fff" font-family="sans-serif">' + esc(SHORT[f.key] || f.challenge.slice(0, 14)) + '</text></g>';
+      out += '<g transform="translate(' + tx + ',' + ty + ') rotate(' + rot + ')"><text text-anchor="middle" y="-16" font-size="24">' + (ICON[f.key] || '🎁') + '</text>' +
+        '<text text-anchor="middle" y="6" font-size="13" font-weight="900" fill="#fff" font-family="sans-serif">' + esc(SHORT[f.key] || f.challenge.slice(0, 14)) + '</text>' +
+        '<text text-anchor="middle" y="22" font-size="10" font-weight="700" fill="#fff" font-family="sans-serif">🎁 ' + esc(f.prize) + '</text></g>';
     });
     out += '<circle cx="150" cy="150" r="24" fill="#fff" stroke="#1d1d1f" stroke-width="3"/><text x="150" y="157" text-anchor="middle" font-size="20">🎡</text>';
     return '<svg id="wheel" viewBox="0 0 300 300" style="transform:rotate(' + rotation + 'deg)">' + out + '</svg>';
@@ -85,15 +92,18 @@
     var dia = d.dia, html = '';
     var fatias = d.fatias || [];
     if (!dia) {
-      html += '<div class="card"><div class="wheel-box"><div class="pointer"></div>' + wheelSvg(fatias) + '</div><div class="empty">O embaixador de hoje é sorteado às 08h. Ele recebe o link pelo WhatsApp e gira a roleta.</div></div>';
+      html += '<div class="card"><div class="wheel-box"><div class="pointer"></div>' + wheelSvg(fatias) + '</div><div class="empty">O embaixador de hoje é sorteado às 08h. Ele recebe o link pelo WhatsApp e gira a roleta.</div>' + legend(fatias) + '</div>';
     } else if (dia.status === 'sem-vendedor') {
       html += '<div class="card empty">Hoje não houve vendedor para sortear.</div>';
     } else if (dia.status === 'sorteado') {
       html += '<div class="card"><div class="wheel-box"><div class="pointer"></div>' + wheelSvg(fatias) + '</div>';
       if (d.podeGirar) html += '<button class="btn" id="spin">GIRAR A ROLETA</button><div class="meta" style="text-align:center">' + (d.souEmbaixador ? 'Você é o embaixador de hoje! ' : '') + 'O desafio vale para todas as lojas até as ' + esc(d.cutoff) + '.</div>';
       else html += '<div class="empty">Embaixador de hoje: <b>' + esc(dia.embaixador && dia.embaixador.name) + '</b>' + (dia.embaixador && dia.embaixador.store ? ' (' + esc(dia.embaixador.store) + ')' : '') + '. Esperando o giro. Se ninguém girar até as ' + esc(d.autoSpinAt) + ', o sistema gira.</div>';
-      html += '<div id="spinErr" class="err"></div></div>';
+      html += '<div id="spinErr" class="err"></div>' + legend(fatias) + '</div>';
     } else {
+      var idx = fatias.findIndex(function (f) { return f.key === dia.sliceKey; });
+      if (idx >= 0 && !spinning) rotation = 360 - (idx + 0.5) * (360 / (fatias.length || 1));
+      html += '<div class="card"><div class="wheel-box"><div class="pointer"></div>' + wheelSvg(fatias) + '</div></div>';
       html += '<div class="card"><div class="chal">' + (ICON[dia.sliceKey] || '🎯') + ' ' + esc(dia.challenge) + '</div><div class="prize">🎁 Prêmio: ' + esc(dia.prize) + '</div>' +
         '<div class="meta">' + (dia.spunBy === 'automatico' ? 'Girada pelo sistema' : 'Girada por ' + esc(dia.embaixador && dia.embaixador.name)) + ' às ' + hm(dia.spunAt) + ' · vale até as ' + hm(dia.cutoffAt) + ' · todas as lojas</div>';
       if (!dia.closedAt && d.falta) html += '<div class="falta">' + esc(d.falta.texto) + '</div>';
