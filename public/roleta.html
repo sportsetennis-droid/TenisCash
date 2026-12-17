@@ -58,7 +58,7 @@
   else if (localStorage.getItem('tc_token')) headers['Authorization'] = 'Bearer ' + localStorage.getItem('tc_token');
   var ICON = { pares: '👟', valor: '💰', pecas: '🛍️', meias: '🧦' };
   var SHORT = { pares: 'Mais pares', valor: 'Maior venda', pecas: 'Mais peças', meias: 'Mais meias' };
-  var COLORS = ['#E5571E', '#1d1d1f', '#F28A55', '#8A2E08'];
+  var COLORS = ['#E5571E', '#1d1d1f', '#E5571E', '#1d1d1f']; // laranja da marca + preto (dono 17/12/2026)
   // O que pode sair: desafio e prêmio de cada fatia (dono 17/12/2026: "tem que estar junto já informando o prêmio").
   function legend(fatias) {
     return '<div style="margin-top:12px">' + fatias.map(function (f, i) {
