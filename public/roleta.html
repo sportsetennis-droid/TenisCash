@@ -105,7 +105,7 @@
       if (idx >= 0 && !spinning) rotation = 360 - (idx + 0.5) * (360 / (fatias.length || 1));
       html += '<div class="card"><div class="wheel-box"><div class="pointer"></div>' + wheelSvg(fatias) + '</div></div>';
       html += '<div class="card"><div class="chal">' + (ICON[dia.sliceKey] || '🎯') + ' ' + esc(dia.challenge) + '</div><div class="prize">🎁 Prêmio: ' + esc(dia.prize) + '</div>' +
-        '<div class="meta">' + (dia.spunBy === 'automatico' ? 'Girada pelo sistema' : 'Girada por ' + esc(dia.embaixador && dia.embaixador.name)) + ' às ' + hm(dia.spunAt) + ' · vale até as ' + hm(dia.cutoffAt) + ' · todas as lojas</div>';
+        '<div class="meta">' + (dia.spunBy === 'automatico' ? 'Girada pelo sistema' : dia.spunBy === 'admin' ? 'Girada pelo Douglas' : 'Girada por ' + esc(dia.embaixador && dia.embaixador.name)) + ' às ' + hm(dia.spunAt) + ' · vale até as ' + hm(dia.cutoffAt) + ' · todas as lojas</div>';
       if (!dia.closedAt && d.falta) html += '<div class="falta">' + esc(d.falta.texto) + '</div>';
       if (!dia.closedAt && d.eu && d.eu.posicao === 1) html += '<div class="falta">Você está em 1º! Continue oferecendo.</div>';
       html += '</div>';
