@@ -98,7 +98,7 @@
     } else if (dia.status === 'sorteado') {
       html += '<div class="card"><div class="wheel-box"><div class="pointer"></div>' + wheelSvg(fatias) + '</div>';
       if (d.podeGirar) html += '<button class="btn" id="spin">GIRAR A ROLETA</button><div class="meta" style="text-align:center">' + (d.souEmbaixador ? 'Você é o embaixador de hoje! ' : '') + 'O desafio vale para todas as lojas até as ' + esc(d.cutoff) + '.</div>';
-      else html += '<div class="empty">Embaixador de hoje: <b>' + esc(dia.embaixador && dia.embaixador.name) + '</b>' + (dia.embaixador && dia.embaixador.store ? ' (' + esc(dia.embaixador.store) + ')' : '') + '. Esperando o giro. Se ninguém girar até as ' + esc(d.autoSpinAt) + ', o sistema gira.</div>';
+      else html += '<div class="empty">Embaixador de hoje: <b>' + esc(dia.embaixador && dia.embaixador.name) + '</b>' + (dia.embaixador && dia.embaixador.store ? ' (' + esc(dia.embaixador.store) + ')' : '') + '. Esperando o giro.</div>';
       html += '<div id="spinErr" class="err"></div>' + legend(fatias) + '</div>';
     } else {
       var idx = fatias.findIndex(function (f) { return f.key === dia.sliceKey; });

@@ -29,7 +29,7 @@
 <body>
 <div class="wrap">
   <h1>🎡 Roleta do dia</h1>
-  <div class="muted" style="margin-bottom:12px">Uma roleta para todas as lojas. Embaixador sorteado às 08h; se ninguém girar, o sistema gira ao meio-dia; fecha às 22h.</div>
+  <div class="muted" style="margin-bottom:12px">Uma roleta para todas as lojas. Embaixador sorteado às 08h e ele gira; fecha às 22h.</div>
   <div id="app"><div class="card">Carregando…</div></div>
 </div>
 <script>
@@ -48,7 +48,7 @@
   function render(d) {
     var h = '';
     h += '<div class="card switch"><b>Roleta ' + (d.config.ativo ? 'LIGADA' : 'DESLIGADA') + '</b><button class="btn ' + (d.config.ativo ? 'sec' : '') + '" id="tog">' + (d.config.ativo ? 'Desligar' : 'Ligar') + '</button>' +
-      '<span class="muted">Corte: ' + esc(d.config.cutoff) + ' · sorteio ' + esc(d.config.drawAt) + ' · giro automático ' + esc(d.config.autoSpinAt) + '</span>' +
+      '<span class="muted">Corte: ' + esc(d.config.cutoff) + ' · sorteio ' + esc(d.config.drawAt) + '</span>' +
       '<span style="flex:1"></span><input type="month" id="mon" value="' + esc(d.month) + '"></div>';
     h += '<div class="card"><h2>Custo da roleta no mês</h2><div class="kpi"><div><small>Prêmios com vencedor</small><b>' + d.dias.filter(function (x) { return x.vencedor; }).length + '</b></div>' +
       '<div><small>Custo do mês</small><b>' + brl(d.custoMes) + '</b></div>' + (d.premiosSemCusto ? '<div><small>Prêmios sem custo cadastrado</small><b>' + d.premiosSemCusto + '</b></div>' : '') + '</div></div>';

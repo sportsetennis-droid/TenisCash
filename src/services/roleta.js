@@ -2,7 +2,7 @@
 // - às 08:00 o sistema sorteia ao acaso um vendedor escalado (o embaixador) e manda o link da roleta;
 // - o embaixador gira; o desafio sai ao acaso (pode repetir) e vai pelo WhatsApp para todos os vendedores;
 // - valem as vendas do giro até as 22h; o sistema calcula o vencedor sozinho e avisa todos.
-// Sem giro até o meio-dia, o sistema gira sozinho (a disputa do dia não se perde).
+// Sem giro automático (dono 17/12/2026: "Não coloque giro automático"): só o embaixador (ou o dono) gira.
 // Só conta venda paga (status completed): cancelada, Pix não pago, troca e venda devolvida no dia ficam fora.
 const crypto = require('crypto');
 const { isSock } = require('./rankingCommission');
@@ -232,9 +232,7 @@ async function tick(prisma, nowMs = Date.now()) {
   let day = await getDay(prisma, ymd);
   const now = new Date(nowMs);
   const cutoff = at(ymd, cfg.cutoff || '22:00');
-  // Sorteio só na manhã (do horário do sorteio até o giro automático): ligar a roleta à tarde começa no dia seguinte.
-  if (!day && now >= at(ymd, cfg.drawAt || '08:00') && now < at(ymd, cfg.autoSpinAt || '12:00')) { out.draw = await draw(prisma, ymd); day = await getDay(prisma, ymd); }
-  if (day && day.status === 'sorteado' && now >= at(ymd, cfg.autoSpinAt || '12:00') && now < cutoff) out.spin = await spin(prisma, ymd, { by: 'automatico' });
+  if (!day && now >= at(ymd, cfg.drawAt || '08:00') && now < cutoff) { out.draw = await draw(prisma, ymd); day = await getDay(prisma, ymd); }
   day = await getDay(prisma, ymd);
   if (day && day.spunAt && !day.closedAt && now >= new Date(day.cutoffAt)) out.close = await close(prisma, ymd);
   return out;
