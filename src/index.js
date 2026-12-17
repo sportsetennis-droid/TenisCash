@@ -1635,6 +1635,7 @@ app.get('/t/:slug', async (req, res) => {
   .stbar{margin:16px 0 4px}
   .stteam{width:100%;min-height:44px;background:var(--card);color:#fff;border:1px solid var(--line);border-radius:12px;padding:0 14px;font-family:'Chakra Petch',sans-serif;font-size:14px;font-weight:600;-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23c9a24a' stroke-width='3'><path d='M6 9l6 6 6-6'/></svg>");background-repeat:no-repeat;background-position:right 14px center}
   .rnd{margin-bottom:16px}
+  .mt-grp{font-size:10.5px;font-weight:800;color:var(--gold);text-transform:uppercase;letter-spacing:1.5px;margin:10px 2px 5px}
   .rnd-h{font-size:11px;font-weight:800;color:var(--mut);text-transform:uppercase;letter-spacing:1.5px;margin:0 2px 9px}
   /* MATCH CARD */
   .mt{background:linear-gradient(180deg,var(--card),#10141d);border:1px solid var(--line);border-radius:16px;padding:0;margin-bottom:11px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.3)}
@@ -1846,7 +1847,7 @@ app.get('/t/:slug', async (req, res) => {
       +acts
       +'</div>';
   }
-  function renderRoundBlocks(matches){
+  function renderRoundBlocks(matches,showGroup){
     var groups={},order=[];
     matches.forEach(function(m){var k=REG[m.stage]?('R'+m.round):((m.stage==='WB'||m.stage==='LB')?(m.stage+m.round):m.stage);if(!groups[k]){groups[k]=[];order.push(k);}groups[k].push(m);});
     var html='';
@@ -1856,7 +1857,7 @@ app.get('/t/:slug', async (req, res) => {
       if(ms[0].stage==='WB')label='Chave dos vencedores — rodada '+ms[0].round;
       if(ms[0].stage==='LB'){if(lbBase==null)lbBase=ms[0].round-1;label='Chave dos perdedores — rodada '+(ms[0].round-lbBase);}
       html+='<div class="rnd"><div class="rnd-h">'+esc(label)+'</div>';
-      ms.forEach(function(m){html+=matchHtml(m);});
+      ms.forEach(function(m){html+=(showGroup&&m.groupName?'<div class="mt-grp">Grupo '+esc(m.groupName)+'</div>':'')+matchHtml(m);});
       html+='</div>';
     });
     return html;
@@ -1870,10 +1871,11 @@ app.get('/t/:slug', async (req, res) => {
     var leagueM=reg.filter(function(m){return m.stage!=='GROUP';});
     var html='';
     if(groupM.length){
-      var byG={},go=[];
-      groupM.forEach(function(m){var g=m.groupName||'?';if(!byG[g]){byG[g]=[];go.push(g);}byG[g].push(m);});
-      go.sort();
-      go.forEach(function(g){html+='<div class="grp-h">Grupo '+esc(g)+'</div>'+renderRoundBlocks(byG[g]);});
+      // Rodada por rodada, intercalando os grupos (A, B, C, A, B, C...): nenhum time joga duas seguidas (17/12).
+      var gset={};groupM.forEach(function(m){gset[m.groupName||'?']=1;});
+      var multi=Object.keys(gset).length>1;
+      var sortedG=groupM.slice().sort(function(x,y){return (x.round-y.round)||((x.ordering||0)-(y.ordering||0))||String(x.groupName||'').localeCompare(String(y.groupName||''));});
+      html+=renderRoundBlocks(sortedG,multi);
     }
     if(leagueM.length) html+=renderRoundBlocks(leagueM);
     return html;
