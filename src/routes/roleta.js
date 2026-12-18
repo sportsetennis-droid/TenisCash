@@ -199,6 +199,27 @@ router.post('/admin/dias/:day/grupo', adminOnly, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// Restaurar um giro que foi zerado (dono 18/12/2026: o giro do Pedro foi zerado por engano).
+// body { sliceKey, spunAt }: volta o dia para "girado" com esse desafio e essa hora; o ranking conta desde então.
+router.post('/admin/dias/:day/restaurar-giro', adminOnly, async (req, res) => {
+  try {
+    const ymd = String(req.params.day);
+    const b = req.body || {};
+    const s = (await roleta.slices(prisma, { all: true })).find((f) => f.key === b.sliceKey);
+    if (!s) return res.status(400).json({ error: 'Fatia inválida.' });
+    const at = new Date(b.spunAt);
+    if (isNaN(at) || roleta.ymdOf(at.getTime()) !== ymd || at.getTime() > Date.now()) return res.status(400).json({ error: 'Hora do giro inválida.' });
+    const rows = await prisma.$queryRaw`UPDATE "RouletteDay" SET "status" = 'girado', "sliceKey" = ${s.key}, "challenge" = ${s.challenge}, "prize" = ${s.prize},
+      "costCents" = ${s.costCents == null ? null : Number(s.costCents)}, "spunAt" = ${at}, "spunBy" = ${String(b.spunBy || 'grupo')},
+      "notes" = COALESCE("notes", '{}'::jsonb) - 'rank' - 'rankErr' - 'grupo'
+      WHERE "day" = ${ymd} AND "closedAt" IS NULL AND "ambassadorId" IS NOT NULL AND ${at} < "cutoffAt" RETURNING "day"`;
+    if (!rows.length) return res.status(409).json({ error: 'Dia sem roleta ou já fechado.' });
+    await roleta.syncAgenda(prisma, ymd);
+    const rk = await roleta.postRankingIfChanged(prisma, ymd, { force: true }).catch((e) => ({ ok: false, error: e.message }));
+    res.json({ ok: true, ranking: rk });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // Zerar o giro de um dia (teste do dono): volta para "esperando o giro" com o mesmo embaixador.
 router.post('/admin/dias/:day/zerar', adminOnly, async (req, res) => {
   try {
