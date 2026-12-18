@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#E5571E">
+<meta name="robots" content="noindex">
+<title>Cadastro de admissão · Club Sports & Tennis</title>
+<style>
+  /* Fundo laranja da marca: base de toda tela da Sports & Tennis. */
+  :root { --o: #E5571E; --t: #1d1d1f; --m: #6e6e73; --line: #e2e2e7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--o); color: var(--t); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 16px 14px 40px; }
+  h1 { color: #fff; font-size: 26px; font-weight: 900; margin: 8px 0 2px; letter-spacing: -.02em; }
+  .sub { color: #fff; opacity: .95; font-size: 14px; margin: 0 0 12px; }
+  .card { background: #fff; border-radius: 18px; padding: 16px; margin-top: 12px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  label { display: block; font-size: 13px; font-weight: 700; margin-top: 12px; }
+  label small { font-weight: 500; color: var(--m); }
+  input, select, textarea { width: 100%; min-height: 46px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 16px; margin-top: 4px; background: #fff; font-family: inherit; }
+  textarea { min-height: 80px; }
+  .row { display: flex; gap: 10px; } .row > label { flex: 1; }
+  .btn { width: 100%; min-height: 52px; border: 0; border-radius: 14px; background: var(--o); color: #fff; font-size: 17px; font-weight: 900; margin-top: 16px; cursor: pointer; }
+  .btn:disabled { opacity: .5; }
+  .err { color: #b42318; font-weight: 700; margin-top: 10px; }
+  .muted { color: var(--m); font-size: 13px; }
+  .center { text-align: center; }
+  @media (min-width: 900px) { .wrap { margin-top: 24px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cadastro de admissão</h1>
+  <p class="sub">Club Sports & Tennis · seus dados para o registro na carteira de trabalho.</p>
+  <div id="app"><div class="card center muted">Carregando…</div></div>
+</div>
+<script>
+(function () {
+  var C = new URLSearchParams(location.search).get('c');
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function goDocs(link) { location.href = link + (link.indexOf('?') >= 0 ? '&' : '?') + 't=docs'; }
+  function sel(id, opts, ph) { return '<select id="' + id + '"><option value="">' + (ph || 'Escolha') + '</option>' + opts.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select>'; }
+  function field(id, label, type, extra) { return '<label>' + label + '<input id="' + id + '" type="' + (type || 'text') + '"' + (extra || '') + '></label>'; }
+
+  if (!C) { $('app').innerHTML = '<div class="card center">Link incompleto. Peça o link de novo ao RH.</div>'; return; }
+  fetch('/api/rh/public/cadastro?c=' + encodeURIComponent(C), { cache: 'no-store' })
+    .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Erro'); return j; }); })
+    .then(function (d) {
+      if (d.used) {
+        $('app').innerHTML = '<div class="card center"><h2>Seu cadastro já foi feito ✅</h2><div class="muted">Agora é só mandar os documentos.</div><button class="btn" id="docs">Mandar documentos</button></div>';
+        $('docs').onclick = function () { goDocs(d.docsLink); }; return;
+      }
+      var o = d.options;
+      $('app').innerHTML =
+        '<div class="card"><h2>Você</h2>' +
+          field('nome', 'Nome completo') + field('telefone', 'WhatsApp com DDD', 'tel', ' inputmode="tel" placeholder="83 9 9999-9999"') +
+          field('email', 'E-mail <small>(opcional)</small>', 'email') +
+          '<div class="row">' + field('cpf', 'CPF', 'text', ' inputmode="numeric" maxlength="14"') + field('nascimento', 'Nascimento', 'date') + '</div>' +
+          '<label>Sexo' + sel('sexo', o.sexo) + '</label>' +
+          field('nomeMae', 'Nome da mãe') + field('nomePai', 'Nome do pai <small>(opcional)</small>') +
+          '<div class="row">' + field('naturalidade', 'Cidade onde nasceu') + '<label style="flex:0 0 80px">UF<input id="naturalidadeUf" maxlength="2"></label></div>' +
+          '<label>Estado civil' + sel('estadoCivil', o.estadoCivil) + '</label>' +
+          '<label>Escolaridade' + sel('escolaridade', o.escolaridade) + '</label>' +
+          '<label>Cor/raça <small>(pedida pelo eSocial)</small>' + sel('racaCor', o.racaCor) + '</label>' +
+          field('pis', 'PIS / NIS <small>(se tiver)</small>', 'text', ' inputmode="numeric" maxlength="14"') +
+        '</div>' +
+        '<div class="card"><h2>Endereço</h2>' +
+          field('cep', 'CEP', 'text', ' inputmode="numeric" maxlength="9"') + field('endereco', 'Rua / avenida') +
+          '<div class="row">' + field('numero', 'Número') + field('complemento', 'Complemento <small>(opcional)</small>') + '</div>' +
+          field('bairro', 'Bairro') +
+          '<div class="row">' + field('cidade', 'Cidade') + '<label style="flex:0 0 80px">UF<input id="uf" maxlength="2"></label></div>' +
+        '</div>' +
+        '<div class="card"><h2>Trabalho</h2>' +
+          '<label>Loja onde trabalha<select id="storeId"><option value="">Escolha</option>' + d.stores.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('') + '</select></label>' +
+          field('inicio', 'Data em que começou', 'date') +
+          '<label>Filhos ou dependentes <small>(nome e nascimento de cada um; deixe em branco se não tiver)</small><textarea id="dependentes"></textarea></label>' +
+          '<label>Conta para receber o salário <small>(banco, agência, conta ou chave Pix)</small><input id="banco"></label>' +
+        '</div>' +
+        '<div class="card"><div class="muted">Seus dados ficam só com o RH da empresa, para o registro na carteira (eSocial).</div>' +
+          '<button class="btn" id="go">Enviar e ir para os documentos</button><div id="msg" class="err"></div></div>';
+      $('cep').onblur = function () {
+        var c = $('cep').value.replace(/\D/g, '');
+        if (c.length !== 8) return;
+        fetch('https://viacep.com.br/ws/' + c + '/json/').then(function (r) { return r.json(); }).then(function (v) {
+          if (v.erro) return;
+          if (!$('endereco').value) $('endereco').value = v.logradouro || '';
+          if (!$('bairro').value) $('bairro').value = v.bairro || '';
+          if (!$('cidade').value) $('cidade').value = v.localidade || '';
+          if (!$('uf').value) $('uf').value = v.uf || '';
+        }).catch(function () {});
+      };
+      $('go').onclick = function () {
+        var ids = ['nome', 'telefone', 'email', 'cpf', 'nascimento', 'sexo', 'nomeMae', 'nomePai', 'naturalidade', 'naturalidadeUf', 'estadoCivil', 'escolaridade', 'racaCor', 'pis',
+          'cep', 'endereco', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'storeId', 'inicio', 'dependentes', 'banco'];
+        var body = {}; ids.forEach(function (k) { body[k] = $(k).value; });
+        var b = $('go'); b.disabled = true; b.textContent = 'Enviando…'; $('msg').textContent = '';
+        fetch('/api/rh/public/cadastro?c=' + encodeURIComponent(C), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+          .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Erro'); return j; }); })
+          .then(function (j) { goDocs(j.docsLink); })
+          .catch(function (e) { $('msg').textContent = e.message; b.disabled = false; b.textContent = 'Enviar e ir para os documentos'; });
+      };
+    })
+    .catch(function (e) { $('app').innerHTML = '<div class="card center">' + esc(e.message) + '</div>'; });
+})();
+</script>
+</body>
+</html>

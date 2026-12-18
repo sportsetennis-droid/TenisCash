@@ -88,6 +88,14 @@ me.get('/documents/:id/file', async (req, res) => {
 me.post('/reviews/:id/self', (req, res) => send(res, rh.saveReview(prisma, req.params.id, req.body || {}, req.self.id, { self: true, selfUserId: req.self.id })));
 router.use('/me', me);
 
+// ───────── Público: cadastro direto de funcionário novo (link do RH, sem passar pelas vagas) ─────────
+const cadastro = require('../services/rh/cadastroDireto');
+const cadastroLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Muitas tentativas. Tente mais tarde.' } });
+const baseOf = (req) => req.protocol + '://' + req.get('host');
+router.get('/public/cadastro', cadastroLimiter, (req, res) => send(res, cadastro.getForm(prisma, req.query.c, baseOf(req), rh.signedLink)));
+router.post('/public/cadastro', cadastroLimiter, (req, res) => send(res, cadastro.submit(prisma, req.query.c, req.body || {}, { startChecklist: rh.startChecklist })
+  .then((r) => ({ ok: true, already: !!r.already, docsLink: rh.signedLink(r.userId, baseOf(req)) }))));
+
 // ───────── Admin ─────────
 const admin = express.Router();
 // Dados de RH (salário, documentos, currículos): só dono/administração, não gerente.
@@ -131,7 +139,8 @@ admin.delete('/candidates/:id', (req, res) => send(res, rh.deleteCandidate(prism
 admin.post('/candidates/:id/hire', (req, res) => send(res, rh.hire(prisma, req.params.id, req.rhRecrutamento ? acessoRecrutamento.dadosContratacao(req.body || {}) : (req.body || {}), req.userId)));
 // equipe e ficha
 admin.get('/team', (req, res) => send(res, rh.team(prisma)));
-admin.get('/employees/:id', (req, res) => send(res, rh.employeeFile(prisma, req.params.id)));
+admin.get('/employees/:id', (req, res) => send(res, Promise.all([rh.employeeFile(prisma, req.params.id), cadastro.personalData(prisma, req.params.id)]).then(([f, ficha]) => ({ ...f, ficha }))));
+admin.post('/admission-invite', (req, res) => { if (req.rhRecrutamento) return res.status(403).json({ error: 'Só o dono gera este link.' }); send(res, cadastro.createInvite(prisma, req.userId, baseOf(req))); });
 admin.post('/employees/:id/link', (req, res) => send(res, Promise.resolve({ link: rh.signedLink(req.params.id, (req.protocol + '://' + req.get('host'))) })));
 // férias
 admin.get('/vacations', (req, res) => send(res, rh.listVacations(prisma, { status: req.query.status || null })));

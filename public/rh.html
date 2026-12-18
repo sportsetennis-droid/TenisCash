@@ -167,11 +167,14 @@ const VIEWS = {
 
   async equipe() {
     const team = await api('/team');
-    $m().innerHTML = '<div class="card"><h2>Equipe (' + team.length + ')</h2><table><tr><th>Nome</th><th>Loja</th><th>Admissão</th><th>Férias disponíveis</th><th>Documentos</th></tr>' +
+    $m().innerHTML = '<div class="card so-dono"><h2>Funcionário novo que não veio pelas vagas</h2><div class="muted">Gere um link e mande para a pessoa: ela preenche a ficha de admissão e manda os documentos. Cada link vale para uma pessoa só, por 30 dias.</div><button class="btn" id="inv" style="margin-top:8px">Gerar link de cadastro</button><div class="msg" id="invm" style="word-break:break-all"></div></div>' +
+      '<div class="card"><h2>Equipe (' + team.length + ')</h2><table><tr><th>Nome</th><th>Loja</th><th>Admissão</th><th>Férias disponíveis</th><th>Documentos</th></tr>' +
       team.map((t) => '<tr class="click" data-id="' + t.id + '"><td><b>' + esc(t.name) + '</b></td><td>' + esc(t.store || '—') + '</td><td>' + (t.admissionDate ? br(t.admissionDate) : '<span class="pill p-warn">sem data</span>') + '</td><td>' +
         t.vacationAvailable + ' dias' + (t.vacationOverdue ? ' <span class="pill p-bad">vencidas</span>' : '') + '</td><td>' + (t.docsMissing ? '<span class="pill p-warn">faltam ' + t.docsMissing + '</span>' : '<span class="pill p-ok">completo</span>') +
         (t.docsExpired ? ' <span class="pill p-bad">' + t.docsExpired + ' vencido</span>' : '') + '</td></tr>').join('') + '</table></div>';
     document.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = () => employee(tr.dataset.id));
+    const inv = document.getElementById('inv');
+    if (inv) inv.onclick = async () => { const m = document.getElementById('invm'); try { const r = await api('/admission-invite', 'POST', {}); await navigator.clipboard.writeText(r.link).catch(() => {}); m.className = 'msg ok'; m.textContent = 'Link copiado: ' + r.link; } catch (e) { m.className = 'msg bad'; m.textContent = e.message; } };
   },
 
   async ferias() {
@@ -370,6 +373,15 @@ async function candidate(id) {
   };
 }
 
+// Ficha de admissão preenchida pela própria pessoa (link de cadastro).
+function fichaHtml(x) {
+  if (!x) return '';
+  const L = [['nome', 'Nome'], ['cpf', 'CPF'], ['nascimento', 'Nascimento'], ['sexo', 'Sexo'], ['nomeMae', 'Mãe'], ['nomePai', 'Pai'], ['naturalidade', 'Naturalidade'], ['naturalidadeUf', 'UF nasc.'],
+    ['estadoCivil', 'Estado civil'], ['escolaridade', 'Escolaridade'], ['racaCor', 'Cor/raça'], ['pis', 'PIS'], ['email', 'E-mail'], ['cep', 'CEP'], ['endereco', 'Endereço'], ['numero', 'Nº'], ['complemento', 'Compl.'],
+    ['bairro', 'Bairro'], ['cidade', 'Cidade'], ['uf', 'UF'], ['inicio', 'Começou em'], ['dependentes', 'Dependentes'], ['banco', 'Conta salário']];
+  return '<div style="margin-top:10px;padding-top:10px;border-top:1px solid #eee"><b>Ficha de admissão (preenchida por ela/ele)</b>' + L.filter(([k]) => x[k]).map(([k, l]) => '<div><span class="muted">' + l + ':</span> ' + esc(/^\d{4}-\d{2}-\d{2}$/.test(x[k]) ? br(x[k]) : x[k]) + '</div>').join('') + '</div>';
+}
+
 async function employee(id, tab = 'dados') {
   const f = await api('/employees/' + id);
   const u = f.user;
@@ -377,7 +389,7 @@ async function employee(id, tab = 'dados') {
   const body = {
     dados: '<div class="card"><div><b>Loja:</b> ' + esc(u.store || '—') + '</div><div><b>Cargo:</b> ' + esc(u.jobTitle || 'VENDEDOR') + '</div><div><b>Telefone:</b> ' + esc(u.phone) + '</div>' +
       '<div><b>Admissão:</b> ' + (f.vacation.admissionDate ? br(f.vacation.admissionDate) : '<span class="pill p-warn">sem data — preencha em Admin › Vendedores › Contrato e salário</span>') + '</div>' +
-      '<div><b>Salário:</b> ' + (f.profile && f.profile.baseSalaryCents ? brl(f.profile.baseSalaryCents / 100) : '—') + '</div><button class="btn g" style="margin-top:10px" id="lk">📲 Link do Meu RH (férias, documentos, autoavaliação)</button><div class="msg" id="lkm"></div></div>',
+      '<div><b>Salário:</b> ' + (f.profile && f.profile.baseSalaryCents ? brl(f.profile.baseSalaryCents / 100) : '—') + '</div>' + fichaHtml(f.ficha) + '<button class="btn g" style="margin-top:10px" id="lk">📲 Link do Meu RH (férias, documentos, autoavaliação)</button><div class="msg" id="lkm"></div></div>',
     ferias: (f.vacation.periods || []).slice().reverse().map((p) => '<div class="card"><b>' + br(p.periodStart) + ' a ' + br(p.periodEnd) + '</b> ' + (p.overdue ? '<span class="pill p-bad">vencidas</span>' : p.dueSoon ? '<span class="pill p-warn">vence em breve</span>' : !p.complete ? '<span class="pill p-mute">em andamento</span>' : '') +
       '<div>Direito ' + p.rightDays + ' · tiradas ' + p.usedDays + ' · pendentes ' + p.pendingDays + ' · <b>disponível ' + p.availableDays + '</b>' + (p.complete ? ' · tirar até ' + br(p.concessiveEnd) : '') + '</div>' + (p.adjustReason ? '<div class="muted">Ajuste: ' + esc(p.adjustReason) + '</div>' : '') +
       '<button class="btn g" style="margin-top:6px" data-adj="' + p.periodStart + '">Ajustar direito (faltas)</button></div>').join('') +
