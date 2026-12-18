@@ -1618,6 +1618,19 @@ function isPartner() {
   return user && user.role === 'partner';
 }
 
+// Pedido de troca de escala esperando resposta: aviso ao entrar, com link para /escala (dono 18/12/2026).
+function avisoTrocaEscala() {
+  if (!token || document.getElementById('avisoTrocaEscala')) return;
+  fetch('/api/escala/pendentes', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || !j.pendentes || document.getElementById('avisoTrocaEscala')) return;
+    const a = document.createElement('a');
+    a.id = 'avisoTrocaEscala'; a.href = '/escala';
+    a.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));max-width:456px;margin:0 auto;z-index:9999;background:#E5571E;color:#fff;border-radius:14px;padding:14px 16px;font-weight:700;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.25)';
+    a.textContent = (j.pendentes === 1 ? 'Um colega pediu' : j.pendentes + ' pedidos de') + ' troca de escala com você. Toque para aceitar ou recusar.';
+    document.body.appendChild(a);
+  }).catch(() => {});
+}
+
 function goHomeByRole() {
   // Aparelho da equipe: não é mandado ao Club depois de sair da conta (dono 16/12/2026).
   try { if (user && ['seller', 'partner', 'design', 'design_view', 'admin', 'superadmin', 'manager'].includes(user.role)) localStorage.setItem('tc_equipe', '1'); } catch (e) {}
@@ -1627,7 +1640,7 @@ function goHomeByRole() {
     return;
   }
   if (isPartner()) showScreen('partner-home');
-  else if (isSeller()) showScreen('seller-home');
+  else if (isSeller()) { showScreen('seller-home'); avisoTrocaEscala(); }
   else showScreen('home');
 }
 

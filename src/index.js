@@ -561,6 +561,7 @@ app.use('/api/print-jobs', require('./routes/printJobs'));
 app.use('/api/minha-escala', require('./routes/selfSchedule'));
 // Agenda Escala 5x2 (dono 14/12/2026): vendedor escolhe os dias da semana, a empresa confirma.
 app.use('/api/escala-5x2', require('./routes/escala5x2'));
+app.use('/api/escala', require('./routes/escala')); // escala publicada + troca entre colaboradores (dono 18/12/2026)
 // RH completo (dono 18/11/2026): recrutamento + vagas públicas, férias CLT, documentos, admissão/desligamento, avaliação.
 app.use('/api/rh', require('./routes/rh'));
 try { require('node-cron').schedule('40 3 * * *', () => require('./services/rh').purgeOldCandidates(require('./middleware').prisma).catch(() => {}), { timezone: 'America/Fortaleza' }); } catch (_) {}
@@ -937,6 +938,7 @@ require('./ai/rede/mcp/oauth').mount(app); // OAuth do MCP: o Claude conecta só
 require('./ai/rede/mcp/servidor').mount(app); // MCP da rede (/mcp) — só admin/dono via Bearer JWT
 
 app.get(['/pedidos','/pedidos/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/pedido-compra.html'),{cacheControl:false});}); // link curto do pedido de compra (dono 10/12/2026)
+app.get(['/escala','/escala/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/escala.html'),{cacheControl:false});}); // teniscash.com.br/escala (dono 18/12/2026)
 app.get(['/transferencia','/transferencia/'], (_req,res)=>{res.set('Cache-Control','no-store');res.sendFile(path.join(__dirname,'../public/transferencia.html'),{cacheControl:false});});
 app.use(express.static(path.join(__dirname, '../public'), {
   // ETag pro browser revalidar; imagens estáticas cacheiam normal,
