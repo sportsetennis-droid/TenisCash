@@ -63,6 +63,7 @@
         '<td>' + esc(x.desafio || '—') + '</td><td>' + esc(x.premio || '—') + '<div class="muted">' + brl(x.custo) + '</div></td>' +
         '<td>' + (x.vencedor ? '<b>' + esc(x.vencedor.name) + '</b><div class="muted">' + esc(x.vencedor.store || '') + ' · ' + esc(x.vencedor.label) + '</div>' : (x.status === 'fechado' ? 'Ninguém pontuou' : '—')) + '</td>' +
         '<td>' + (x.vencedor ? (x.entregue ? '✅ ' + new Date(x.entregue.at).toLocaleDateString('pt-BR') + ' <button class="btn sec" data-undo="' + x.day + '">desfazer</button>' : '<button class="btn" data-del="' + x.day + '">Marcar entregue</button>') : '—') +
+          (x.ranking ? '<div class="muted">ranking no grupo: ' + (x.ranking.enviados ? x.ranking.enviados + 'x, último ' + new Date(x.ranking.ultimo).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'nenhum') + (x.ranking.erro ? ' · falhou: ' + esc(x.ranking.erro.error || '') : '') + '</div>' : '') +
           (x.fechado ? '<div class="muted">' + (x.grupo && x.grupo.ok ? 'grupo: enviado ✓' : x.grupo ? 'grupo: falhou (' + esc(x.grupo.error || '') + ')' : 'grupo: não enviado') + ' <button class="btn sec" data-grp="' + x.day + '">' + (x.grupo && x.grupo.ok ? 'reenviar' : 'mandar no grupo') + '</button></div>' : '') + '</td></tr>';
     });
     h += '</tbody></table></div>';
