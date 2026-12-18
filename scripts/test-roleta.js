@@ -124,7 +124,7 @@ console.log(`PASS ${pass} testes da roleta`);
   };
   const sale = (id, sellerId, storeId, h, v) => ({ id, sellerId, storeId, createdAt: new Date(T(h)), totalAmount: v, note: null, items: [] });
   let r = await postRankingIfChanged(prisma, '2026-12-18', { nowMs: T('14:02') });
-  assert.ok(r.ok && sent.length === 1 && sent[0].includes('Ainda ninguém pontuou') && sent[0].includes('resultado sai às 22:00') && sent[0].includes('ranking das 14:02'));
+  assert.ok(!sent.join().includes("http") && r.ok && sent.length === 1 && sent[0].includes("Ainda ninguém pontuou") && sent[0].includes('resultado sai às 22:00') && sent[0].includes('ranking das 14:02'));
   console.log('  ok girou → desafio no grupo');
   r = await postRankingIfChanged(prisma, '2026-12-18', { nowMs: T('14:04') });
   assert.ok(r.skipped === 'igual' && sent.length === 1);
