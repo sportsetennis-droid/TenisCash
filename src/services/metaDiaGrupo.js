@@ -174,9 +174,9 @@ function bgFor(code) {
 }
 const h = (type, style, children) => ({ type, props: { style, children } });
 
-// Linguagem de lançamento (o vendedor é o nosso lançamento do dia): foto real da loja dele inteira,
-// nome grande embaixo, "atendendo até as 22h". Sem valor de venda (número interno), sem meta (palavra de
-// dentro). A parte de cima fica livre: é onde aparece a fachada/letreiro da loja.
+// Selo "META DO DIA BATIDA" (dono 18/12: "vc informa meta do dia batida"). Linguagem de lançamento (o vendedor é o nosso lançamento do dia): foto real da loja dele inteira,
+// nome grande embaixo, "atendendo até as 22h". Sem valor de venda (número interno).
+// A parte de cima fica livre: é onde aparece a fachada/letreiro da loja.
 async function renderStory({ first, storeCode, storeTitle, count, endMin }) {
   const bg = bgFor(storeCode);
   if (!bg) throw new Error('sem foto da loja ' + storeCode);
@@ -185,7 +185,7 @@ async function renderStory({ first, storeCode, storeTitle, count, endMin }) {
     { type: 'img', props: { src: bg, width: 1080, height: 1920, style: { position: 'absolute', top: 0, left: 0, width: 1080, height: 1920 } } },
     h('div', { position: 'absolute', left: 0, top: 860, width: 1080, height: 1060, display: 'flex', backgroundImage: 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.72) 38%, rgba(0,0,0,0.9) 100%)' }, []),
     h('div', { position: 'absolute', left: 80, right: 80, bottom: 300, display: 'flex', flexDirection: 'column' }, [
-      h('div', { display: 'flex', alignSelf: 'flex-start', background: '#E5571E', color: '#fff', fontSize: 44, fontWeight: 700, letterSpacing: 3, padding: '10px 24px' }, 'DESTAQUE DE HOJE'),
+      h('div', { display: 'flex', alignSelf: 'flex-start', background: '#E5571E', color: '#fff', fontSize: 44, fontWeight: 700, letterSpacing: 3, padding: '10px 24px' }, 'META DO DIA BATIDA'),
       h('div', { display: 'flex', color: '#fff', fontSize: size, fontWeight: 900, fontStyle: 'italic', lineHeight: 1, marginTop: 24, textTransform: 'uppercase' }, first),
       ...(count >= 3 ? [h('div', { display: 'flex', color: '#fff', fontSize: 64, fontWeight: 700, marginTop: 18 }, `${count} clientes atendidos hoje.`)] : []),
       h('div', { display: 'flex', color: '#F2F2F2', fontSize: 50, fontWeight: 600, marginTop: 26, lineHeight: 1.2 }, `Atendendo na ${storeTitle} até as ${horaFala(endMin)}.`),
