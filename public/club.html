@@ -1078,7 +1078,7 @@ function setSession(tk,user){try{if(tk)localStorage.setItem('tc_token',tk);if(us
   if(tk&&user&&!MOCK){try{var back=localStorage.getItem('club_join_return');if(back&&/^\/clube\/[a-z0-9-]+(\?convite=[A-Za-z0-9]+)?$/.test(back)){localStorage.removeItem('club_join_return');setTimeout(function(){location.href=back;},60);}}catch(e){}}
   if(tk&&!MOCK)setTimeout(pushSync,1500);}
 function resetStaff(){S.staffState='';S.ref={};S.mteam={};S.ttr={};}
-function clearSession(){try{localStorage.removeItem('tc_token');localStorage.removeItem('tc_user');}catch(e){}S.me=S.dash=S.card=S.notif=S.hist=S.chal=S.ex=S.pk=null;S.cre=undefined;S.pront={};S.train={};S.rank={};S.scor={};S.histState='';resetStaff();}
+function clearSession(){try{localStorage.removeItem('tc_token');localStorage.removeItem('tc_user');}catch(e){}S.me=S.dash=S.card=S.notif=S.hist=S.chal=S.ex=S.pk=null;EXSEQ++;S.exLoading=0;S.cre=undefined;S.pront={};S.train={};S.rank={};S.scor={};S.histState='';resetStaff();}
 
 /* ===================== API ===================== */
 function api(path,o){
@@ -1819,9 +1819,14 @@ function exWhen(c){
   if(exSoon(c))return 'Começa '+exDate(c.startsAt);
   var d=Math.ceil((new Date(c.endsAt)-new Date())/864e5);return d<=1?'Termina hoje':'Faltam '+d+' dias';}
 function exSports(c){var s=(c.ruleConfig&&c.ruleConfig.sportTypes)||[];return s.length?s.map(exSpN).join(', '):'Qualquer atividade';}
-function exAdmin(){return !!(S.me&&/admin/i.test(String(S.me.role||'')));}
+/* mesmos papéis do backend (ADMIN_ROLES em src/services/designAccess.js); o servidor é quem trava */
+function exAdmin(){return !!(S.me&&/^(admin|superadmin|manager)$/i.test(String(S.me.role||'')));}
 function exInvite(code){return location.origin+'/atividade.html#/desafio/'+encodeURIComponent(code);}
-function loadEx(){if(S.exLoading)return;S.exLoading=1;api('/activity-challenges').then(function(r){S.ex=r.challenges||[];}).catch(function(){if(!Array.isArray(S.ex))S.ex='error';}).then(function(){S.exLoading=0;redraw(true);});}
+/* EXSEQ: resposta atrasada de outra sessão (logout no meio) ou de outra folha aberta é descartada */
+var EXSEQ=0,EXOPEN=0;
+function loadEx(){if(S.exLoading===token()+'|'+EXSEQ)return;var k=token()+'|'+EXSEQ;S.exLoading=k;
+  api('/activity-challenges').then(function(r){if(S.exLoading===k)S.ex=r.challenges||[];}).catch(function(e){if(S.exLoading===k&&!Array.isArray(S.ex)&&e.status!==401)S.ex='error';})
+   .then(function(){if(S.exLoading===k){S.exLoading=0;redraw(true);}});}
 function exCard(c){
   var p=exPct(c),done=!!c.completedAt,end=exEnded(c);
   var tag=c.kind==='group'?'Com os amigos':'Do Club',right=done?'<span class="pill ok">Concluído</span>':end?'<span class="pill line">Encerrado</span>':c.joined?'<b class="pc num">'+p+'<small>%</small></b>':'<span class="pill acc">Entrar</span>';
@@ -1847,8 +1852,10 @@ function exHtml(){
 }
 function exFind(id){var l=Array.isArray(S.ex)?S.ex:[];for(var i=0;i<l.length;i++)if(l[i].id===id)return l[i];return null;}
 function exOpen(id){
-  var c0=exFind(id);
-  openSheet('<div class="eyebrow acc">Desafio esportivo</div><h2 class="disp" style="margin-top:10px">'+esc(c0?c0.name:'Desafio')+'</h2><div class="sk" style="height:90px;margin-top:16px;border-radius:18px"></div><div class="sk" style="height:200px;margin-top:10px;border-radius:18px"></div>');
+  var c0=exFind(id),n=++EXOPEN;
+  /* a marca some se outra folha abrir ou outro desafio for tocado: a resposta atrasada não sobrescreve */
+  function live(){return sheetEl.classList.contains('on')&&!!sheetEl.querySelector('[data-exo="'+n+'"]');}
+  openSheet('<i hidden data-exo="'+n+'"></i><div class="eyebrow acc">Desafio esportivo</div><h2 class="disp" style="margin-top:10px">'+esc(c0?c0.name:'Desafio')+'</h2><div class="sk" style="height:90px;margin-top:16px;border-radius:18px"></div><div class="sk" style="height:200px;margin-top:10px;border-radius:18px"></div>');
   api('/activity-challenges/'+encodeURIComponent(id)).then(function(r){
     var c=r.challenge,me=r.me,end=exEnded(c),t=exTgt(c),rk=r.ranking||[];
     var h='<div class="eyebrow acc">'+(c.kind==='group'?'Desafio com os amigos':'Desafio oficial do Club')+'</div><h2 class="disp" style="margin-top:10px">'+esc(c.name)+'</h2>'+
@@ -1866,8 +1873,8 @@ function exOpen(id){
     if(me&&!end)h+='<a class="btn pri full" href="/atividade.html">Gravar atividade</a>';
     if(me&&!(c.isOwner&&c.kind==='group'))h+='<button class="btn ghost full" data-act="exleave" data-id="'+esc(c.id)+'">Sair do desafio</button>';
     h+='</div>';
-    if(sheetEl.classList.contains('on'))$('.body',sheetEl).innerHTML=h;
-  }).catch(function(e){if(e.status!==401&&sheetEl.classList.contains('on'))$('.body',sheetEl).innerHTML='<div style="margin-top:8px">'+empty(I.target,'Não deu para abrir',capMsg(e.message))+'</div>';});
+    if(live())$('.body',sheetEl).innerHTML=h;
+  }).catch(function(e){if(e.status!==401&&live())$('.body',sheetEl).innerHTML='<div style="margin-top:8px">'+empty(I.target,'Não deu para abrir',capMsg(e.message))+'</div>';});
 }
 function exJoin(id,btn){btn.disabled=true;
   api('/activity-challenges/'+encodeURIComponent(id)+'/join',{method:'POST'}).then(function(){toast('Você entrou no desafio!');S.ex=null;loadEx();exOpen(id);})
@@ -1895,7 +1902,7 @@ function exSave(btn){
   if(name.length<3){err.textContent='Dê um nome com pelo menos 3 letras.';$('#nx-name').focus();return;}
   if(!(tg>0)){err.textContent='Informe a meta em '+EXU[NX.rule]+'.';$('#nx-tgt').focus();return;}
   var target=NX.rule==='distance'?Math.round(tg*1000):NX.rule==='time'?Math.round(tg*3600):Math.round(tg);
-  var now=new Date(),end=new Date(now.getTime()+NX.days*864e5),body={name:name,ruleType:NX.rule,target:target,startsAt:now.toISOString(),endsAt:end.toISOString(),sportTypes:NX.sports.slice()};
+  var now=new Date(),day0=new Date(now.getFullYear(),now.getMonth(),now.getDate()),end=new Date(day0.getTime()+NX.days*864e5-1),body={name:name,ruleType:NX.rule,target:target,startsAt:day0.toISOString(),endsAt:end.toISOString(),sportTypes:NX.sports.slice()};
   if(NX.official&&$('#nx-desc'))body.description=($('#nx-desc').value||'').trim()||null;
   err.textContent='';btn.disabled=true;
   api('/activity-challenges/'+(NX.official?'official':'group'),{method:'POST',body:body}).then(function(r){
