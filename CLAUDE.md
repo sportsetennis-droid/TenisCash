@@ -601,6 +601,21 @@ Lista completa (Nº · fornecedor · marca · fonte do tamanho):
 ```
 Re-rodar o levantamento: `node scripts/levantamento-fornecedores.js`.
 
+## ⛔ REGRA — ROLETA DO DIA (dono 2026-12-18)
+
+Uma roleta por dia para todas as lojas (Baratão incluído). Código: `src/services/roleta.js`, `src/routes/roleta.js`, `public/roleta.html` (vendedor/grupo) e `public/roleta-admin.html` (painel do dono).
+
+1. **Vale o DIA TODO.** Contam as vendas de 00:00 até as 22h, qualquer que seja a hora do giro. Dono: *"Ela sempre vai ser válida para o dia. Independente da hora que rodar."* Nunca voltar a contar só "depois do giro".
+2. **Giro valendo só com o LOGIN do vendedor.** O nome de quem girou fica gravado (`RouletteDay.spunById`) e aparece na tela, no grupo, na agenda e no painel. Dono: *"O giro precisa ficar identificado pelo login do vendedor."* O link do grupo só mostra a roleta e o ranking, e gira por diversão (não vale).
+3. **1 giro valendo por dia.** Zerar ou restaurar um giro só pelo painel do dono, e só com ordem dele.
+4. **Só venda paga conta.** Cancelada, Pix não pago, troca e venda devolvida no dia ficam fora.
+5. **Desempate:** com o mesmo número ou valor, fica na frente quem fez a venda primeiro (vale a hora da venda). Nas meias (soma do dia), fica na frente quem chegou primeiro ao total. O desempate vai explicado em toda mensagem do ranking.
+6. **Ranking ESCRITO no grupo de WhatsApp, sem link.** Dono: *"O ranking tem q ser escrito no grupo e não acompanhado por meio de link."* Vai na hora quando muda o 1º lugar; outras mudanças no top 5, no máximo 1 a cada 10 min. Sempre com o aviso das 22h.
+7. **Resultado às 22h no grupo** (vencedor, loja, resultado e prêmio) e o dia fica salvo na agenda da equipe (`AgendaActivity` id `roleta-AAAA-MM-DD`).
+8. **Grupo:** pela Evolution, mesmo caminho da agenda das 07:00 (`EVOLUTION_GRUPO_ROLETA`, senão o grupo da agenda). `ROLETA_GRUPO=off` desliga.
+
+Origem (18/12): o ranking só contava vendas depois do giro e deixou de fora a venda de R$ 1.288,78 do Pedro (Pirâmide, 12:07); o giro do Pedro pelo link do grupo não tinha nome e eu zerei achando que era outro.
+
 ## REGRA PERMANENTE — WhatsApp Business app (NUNCA QUEBRAR)
 
 NUNCA sugerir "Excluir minha conta" no WhatsApp Business app sem:

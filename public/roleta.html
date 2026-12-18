@@ -169,6 +169,14 @@
       });
       html += '</div>';
     }
+    // Regras da roleta (dono 18/12/2026: "coloque na regra").
+    html += '<div class="card"><div style="font-weight:900;margin-bottom:6px">Regras da roleta</div><div class="meta" style="line-height:1.55">' +
+      '1. Uma roleta por dia para todas as lojas.<br>' +
+      '2. Vale o dia todo: contam as vendas de 00:00 até as ' + esc(d.cutoff || '22:00') + ', qualquer que seja a hora do giro.<br>' +
+      '3. Girar valendo só com o seu login de vendedor. O giro fica no seu nome. 1 giro valendo por dia.<br>' +
+      '4. Só venda paga conta (cancelada, troca e devolução ficam fora).<br>' +
+      '5. Desempate: com o mesmo número ou valor, fica na frente quem vendeu primeiro. Nas meias, quem chegou primeiro ao total.<br>' +
+      '6. O ranking vai escrito no grupo a cada mudança, e o resultado sai às ' + esc(d.cutoff || '22:00') + '.</div></div>';
     app.innerHTML = html;
     var b = $('spin'); if (b) b.onclick = function () { doSpin(false); };
     var fb = $('fun'); if (fb) fb.onclick = function () { doSpin(true); };
