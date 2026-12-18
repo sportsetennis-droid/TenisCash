@@ -507,6 +507,7 @@ app.use('/api/promos', promoRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/qr', qrRoutes);
 app.use('/api/seller', sellerRoutes);
+app.use('/api/meta-dia', require('./routes/metaDia')); // Meta do dia no grupo + story da loja (dono 18/12/2026)
 app.use('/api/roleta', require('./routes/roleta')); // Roleta do dia: uma para todas as lojas (dono 17/12/2026)
 app.use('/api/escola', require('./routes/escola')); // Escola: questionário invertido do vendedor
 app.use('/api/crediario', require('./routes/crediario')); // Cartão Digital Sports & Tennis (crediário interno)
@@ -2654,6 +2655,22 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     }).catch((e) => console.error('[pulseSchema] erro:', e.message));
   } catch (e) {
     console.error('[pulso] falha ao iniciar:', e.message);
+  }
+
+  // Meta do dia (dono 18/12/2026): parabéns no grupo + story da loja de quem bate; 2h antes de fechar,
+  // incentivo no grupo; 1h antes, agradecimento a quem está longe. Passo a cada 5 min, idempotente.
+  // META_DIA_GRUPO=off desliga tudo; META_DIA_STORY=off desliga só o story.
+  try {
+    const { prisma: mdPrisma } = require('./middleware');
+    const metaDia = require('./services/metaDiaGrupo');
+    metaDia.ensureSchema(mdPrisma).then(() => {
+      console.log('[metaDia] ok');
+      require('node-cron').schedule('*/5 * * * *', () => metaDia.tick(mdPrisma)
+        .then((r) => { if (r && (r.parabens || r.duasHoras || r.umaHora || r.erros)) console.log('[metaDia]', JSON.stringify(r)); })
+        .catch((e) => console.error('[metaDia] passo:', e.message)), { timezone: 'America/Fortaleza' });
+    }).catch((e) => console.error('[metaDia] schema:', e.message));
+  } catch (e) {
+    console.error('[metaDia] falha ao iniciar:', e.message);
   }
 
   // Roleta do dia (dono 17/12/2026): sorteia o embaixador às 08h, gira sozinha ao meio-dia se ninguém girou,
