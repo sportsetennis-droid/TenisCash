@@ -303,7 +303,7 @@ function rankingText(day, board, nowMs) {
   const rows = board.slice(0, RANK_TOP).map((r, i) => `${medal[i] || `${i + 1}º`} ${r.name}${r.store ? ` (${r.store})` : ''} — ${r.label}`);
   return `🎡 *Roleta do dia ${dm} — ranking das ${hm(nowMs)}*\n\n🎯 *${day.challenge}*\n🎁 Prêmio: *${day.prize}*\n\n`
     + (rows.length ? rows.join('\n') : 'Ainda ninguém pontuou. A primeira venda que valer entra no ranking.')
-    + `\n\n⏰ O resultado sai às ${hm(day.cutoffAt)}.\nRanking ao vivo: ${groupLink()}`;
+    + `\n\n⏰ O resultado sai às ${hm(day.cutoffAt)}.`; // ranking escrito na mensagem, sem link (dono 18/12)
 }
 async function postRankingIfChanged(prisma, ymd, { nowMs = Date.now(), force = false } = {}) {
   if (String(process.env.ROLETA_GRUPO || '').toLowerCase() === 'off') return { skipped: 'ROLETA_GRUPO=off' };

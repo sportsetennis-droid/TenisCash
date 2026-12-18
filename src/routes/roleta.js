@@ -181,6 +181,15 @@ router.post('/admin/dias/:day/entregue', adminOnly, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// Mandar o ranking de agora no grupo (botão do painel).
+router.post('/admin/ranking/agora', adminOnly, async (req, res) => {
+  try {
+    const r = await roleta.postRankingIfChanged(prisma, roleta.ymdOf(Date.now()), { force: true });
+    if (!r.ok) return res.status(409).json({ error: r.error || r.skipped || 'Não foi possível mandar.' });
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // Mandar (de novo) o resultado no grupo de WhatsApp.
 router.post('/admin/dias/:day/grupo', adminOnly, async (req, res) => {
   try {
