@@ -87,6 +87,7 @@ router.post('/girar', async (req, res) => {
     const by = req.group ? 'grupo' : (u && day.ambassadorId === u.id ? 'embaixador' : (isAdmin(u) ? 'admin' : 'vendedor'));
     const r = await roleta.spin(prisma, today, { by, notify: false });
     if (!r.ok) return res.status(409).json({ error: 'A roleta de hoje já foi girada.' });
+    roleta.postRankingIfChanged(prisma, today).catch((e) => console.error('[roleta] ranking após giro', e.message)); // desafio no grupo na hora
     res.json({ ok: true, sliceKey: r.day.sliceKey, challenge: r.day.challenge, prize: r.day.prize });
   } catch (err) { console.error('[roleta/girar]', err); res.status(500).json({ error: 'Não foi possível girar.' }); }
 });
@@ -193,7 +194,7 @@ router.post('/admin/dias/:day/zerar', adminOnly, async (req, res) => {
   try {
     const n = await prisma.$executeRaw`UPDATE "RouletteDay" SET "status" = 'sorteado', "sliceKey" = NULL, "challenge" = NULL, "prize" = NULL, "costCents" = NULL,
       "spunAt" = NULL, "spunBy" = NULL, "closedAt" = NULL, "winnerSellerId" = NULL, "winnerStoreId" = NULL, "winnerSaleId" = NULL, "winnerValue" = NULL,
-      "winnerAt" = NULL, "deliveredAt" = NULL, "deliveredById" = NULL, "notes" = COALESCE("notes", '{}'::jsonb) - 'grupo'
+      "winnerAt" = NULL, "deliveredAt" = NULL, "deliveredById" = NULL, "notes" = COALESCE("notes", '{}'::jsonb) - 'grupo' - 'rank'
       WHERE "day" = ${req.params.day} AND "ambassadorId" IS NOT NULL`;
     if (!n) return res.status(404).json({ error: 'Dia sem roleta.' });
     await roleta.syncAgenda(prisma, req.params.day); // zerou → sai da agenda

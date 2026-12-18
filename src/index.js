@@ -2663,8 +2663,8 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     const roleta = require('./services/roleta');
     roleta.ensureSchema(rolPrisma).then(() => {
       console.log('[roleta] ok');
-      require('node-cron').schedule('*/5 * * * *', () => roleta.tick(rolPrisma)
-        .then((r) => { if (r && (r.draw || r.spin || r.close || r.ontem)) console.log('[roleta]', JSON.stringify(r)); })
+      require('node-cron').schedule('*/2 * * * *', () => roleta.tick(rolPrisma)
+        .then((r) => { if (r && (r.draw || r.spin || r.close || r.ontem || r.ranking)) console.log('[roleta]', JSON.stringify(r)); })
         .catch((e) => console.error('[roleta] passo:', e.message)), { timezone: 'America/Fortaleza' });
     }).catch((e) => console.error('[roleta] schema:', e.message));
   } catch (e) {
