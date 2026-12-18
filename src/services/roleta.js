@@ -297,13 +297,20 @@ async function backfillAgenda(prisma) {
 const RANK_TOP = 5, RANK_GAP_MS = 10 * 60000;
 const rankSig = (board) => board.slice(0, RANK_TOP).map((r) => `${r.sellerId}:${r.value}`).join('|');
 const leaderOf = (sig) => String(sig || '').split('|')[0].split(':')[0];
+// Desempate explicado no grupo (dono 18/12/2026: "vc tem q explicar o desempate").
+function tieRule(sliceKey) {
+  return sliceKey === 'meias'
+    ? '⚖️ Desempate: com o mesmo total de meias, fica na frente quem chegou primeiro a esse total.'
+    : `⚖️ Desempate: com ${sliceKey === 'valor' ? 'o mesmo valor' : 'o mesmo número'}, fica na frente quem fez a venda primeiro (vale a hora da venda). Só contam vendas feitas depois do giro.`;
+}
 function rankingText(day, board, nowMs) {
   const dm = `${day.day.slice(8, 10)}/${day.day.slice(5, 7)}`;
   const medal = ['🥇', '🥈', '🥉'];
-  const rows = board.slice(0, RANK_TOP).map((r, i) => `${medal[i] || `${i + 1}º`} ${r.name}${r.store ? ` (${r.store})` : ''} — ${r.label}`);
+  const rows = board.slice(0, RANK_TOP).map((r, i) => `${medal[i] || `${i + 1}º`} ${r.name}${r.store ? ` (${r.store})` : ''} — ${r.label} às ${hm(r.at)}`);
   return `🎡 *Roleta do dia ${dm} — ranking das ${hm(nowMs)}*\n\n🎯 *${day.challenge}*\n🎁 Prêmio: *${day.prize}*\n\n`
     + (rows.length ? rows.join('\n') : 'Ainda ninguém pontuou. A primeira venda que valer entra no ranking.')
-    + `\n\n⏰ O resultado sai às ${hm(day.cutoffAt)}.`; // ranking escrito na mensagem, sem link (dono 18/12)
+    + `\n\n${tieRule(day.sliceKey)}`
+    + `\n⏰ O resultado sai às ${hm(day.cutoffAt)}.`; // ranking escrito na mensagem, sem link (dono 18/12)
 }
 async function postRankingIfChanged(prisma, ymd, { nowMs = Date.now(), force = false } = {}) {
   if (String(process.env.ROLETA_GRUPO || '').toLowerCase() === 'off') return { skipped: 'ROLETA_GRUPO=off' };
