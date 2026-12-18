@@ -59,7 +59,7 @@
     if (!d.dias.length) h += '<tr><td colspan="6" class="muted">Nenhuma rodada neste mês.</td></tr>';
     d.dias.forEach(function (x) {
       h += '<tr><td><b>' + x.day.split('-').reverse().slice(0, 2).join('/') + '</b><div class="muted">' + esc(STATUS[x.status] || x.status) + '</div></td>' +
-        '<td>' + esc(x.embaixador || '—') + (x.status !== 'sem-vendedor' && x.status !== 'sorteado' ? ' <button class="btn sec" data-zero="' + x.day + '">zerar giro</button>' : '') + (x.giradoPor === 'automatico' ? '<div class="muted">girou: sistema</div>' : x.giradoPor === 'grupo' ? '<div class="muted">girou: no grupo</div>' : '') + '</td>' +
+        '<td>' + esc(x.embaixador || '—') + (x.status !== 'sem-vendedor' && x.status !== 'sorteado' ? ' <button class="btn sec" data-zero="' + x.day + '">zerar giro</button>' : '') + (x.girou ? '<div class="muted">girou: ' + esc(x.girou) + '</div>' : x.giradoPor === 'automatico' ? '<div class="muted">girou: sistema</div>' : x.giradoPor === 'grupo' ? '<div class="muted">girou: no grupo</div>' : '') + '</td>' +
         '<td>' + esc(x.desafio || '—') + '</td><td>' + esc(x.premio || '—') + '<div class="muted">' + brl(x.custo) + '</div></td>' +
         '<td>' + (x.vencedor ? '<b>' + esc(x.vencedor.name) + '</b><div class="muted">' + esc(x.vencedor.store || '') + ' · ' + esc(x.vencedor.label) + '</div>' : (x.status === 'fechado' ? 'Ninguém pontuou' : '—')) + '</td>' +
         '<td>' + (x.vencedor ? (x.entregue ? '✅ ' + new Date(x.entregue.at).toLocaleDateString('pt-BR') + ' <button class="btn sec" data-undo="' + x.day + '">desfazer</button>' : '<button class="btn" data-del="' + x.day + '">Marcar entregue</button>') : '—') +

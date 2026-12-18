@@ -32,6 +32,8 @@ function ensureSchema(prisma) {
       "sliceKey" TEXT, "challenge" TEXT, "prize" TEXT, "costCents" INT, "spunAt" TIMESTAMPTZ, "spunBy" TEXT, "cutoffAt" TIMESTAMPTZ,
       "closedAt" TIMESTAMPTZ, "winnerSellerId" TEXT, "winnerStoreId" TEXT, "winnerSaleId" TEXT, "winnerValue" DOUBLE PRECISION,
       "winnerAt" TIMESTAMPTZ, "deliveredAt" TIMESTAMPTZ, "deliveredById" TEXT, "notes" JSONB, "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+    // Quem girou valendo (login do vendedor, dono 18/12/2026).
+    await prisma.$executeRawUnsafe(`ALTER TABLE "RouletteDay" ADD COLUMN IF NOT EXISTS "spunById" TEXT`);
     await prisma.$executeRawUnsafe(`INSERT INTO "RouletteConfig" ("id") VALUES ('main') ON CONFLICT DO NOTHING`);
     for (const s of DEFAULT_SLICES) {
       await prisma.$executeRaw`INSERT INTO "RouletteSlice" ("key","position","challenge","prize") VALUES (${s.key}, ${s.position}, ${s.challenge}, ${s.prize}) ON CONFLICT DO NOTHING`;
@@ -187,12 +189,12 @@ async function draw(prisma, ymd, { notify = true } = {}) {
   return { ymd, ambassador: { id: amb.id, name: amb.name }, msg };
 }
 
-async function spin(prisma, ymd, { by = 'embaixador', notify = true } = {}) {
+async function spin(prisma, ymd, { by = 'embaixador', byUserId = null, notify = true } = {}) {
   const list = await slices(prisma);
   if (!list.length) throw new Error('Nenhuma fatia ativa na roleta.');
   const s = list[crypto.randomInt(list.length)];
   const rows = await prisma.$queryRaw`UPDATE "RouletteDay" SET "status" = 'girado', "sliceKey" = ${s.key}, "challenge" = ${s.challenge}, "prize" = ${s.prize},
-    "costCents" = ${s.costCents == null ? null : Number(s.costCents)}, "spunAt" = NOW(), "spunBy" = ${by}
+    "costCents" = ${s.costCents == null ? null : Number(s.costCents)}, "spunAt" = NOW(), "spunBy" = ${by}, "spunById" = ${byUserId}
     WHERE "day" = ${ymd} AND "spunAt" IS NULL AND "status" = 'sorteado' RETURNING *`;
   if (!rows.length) return { ok: false, day: await getDay(prisma, ymd) };
   const day = rows[0];
@@ -261,7 +263,8 @@ async function syncAgenda(prisma, ymd) {
     const day = await getDay(prisma, ymd);
     if (!day || !day.spunAt) { await prisma.agendaActivity.deleteMany({ where: { id } }); return null; }
     const amb = day.ambassadorId ? await prisma.user.findUnique({ where: { id: day.ambassadorId }, select: { name: true } }) : null;
-    const quem = day.spunBy === 'embaixador' && amb ? `${amb.name} (embaixador)` : (SPUN_BY[day.spunBy] || day.spunBy || '—');
+    const spinner = await spinnerName(prisma, day);
+    const quem = spinner || (day.spunBy === 'embaixador' && amb ? `${amb.name} (embaixador)` : (SPUN_BY[day.spunBy] || day.spunBy || '—'));
     const lines = [`Desafio: ${day.challenge}`, `Prêmio: ${day.prize}`, `Girou: ${quem} às ${hm(day.spunAt)}`, `Valem as vendas até ${hm(day.cutoffAt)}`];
     let title = `🎡 Roleta: ${day.challenge}`;
     if (day.closedAt) {
@@ -283,6 +286,11 @@ async function syncAgenda(prisma, ymd) {
     return id;
   } catch (e) { console.error('[roleta] agenda', ymd, e.message); return null; }
 }
+async function spinnerName(prisma, day) {
+  if (!day || !day.spunById) return null;
+  const u = await prisma.user.findUnique({ where: { id: day.spunById }, select: { name: true, store: { select: { name: true } } } }).catch(() => null);
+  return u ? `${u.name}${u.store && u.store.name ? ` (${u.store.name})` : ''}` : null;
+}
 let agendaBackfilled = false;
 async function backfillAgenda(prisma) {
   if (agendaBackfilled) return;
@@ -303,11 +311,12 @@ function tieRule(sliceKey) {
     ? '⚖️ Desempate: com o mesmo total de meias, fica na frente quem chegou primeiro a esse total.'
     : `⚖️ Desempate: com ${sliceKey === 'valor' ? 'o mesmo valor' : 'o mesmo número'}, fica na frente quem fez a venda primeiro (vale a hora da venda). Só contam vendas feitas depois do giro.`;
 }
-function rankingText(day, board, nowMs) {
+function rankingText(day, board, nowMs, spinner) {
   const dm = `${day.day.slice(8, 10)}/${day.day.slice(5, 7)}`;
   const medal = ['🥇', '🥈', '🥉'];
   const rows = board.slice(0, RANK_TOP).map((r, i) => `${medal[i] || `${i + 1}º`} ${r.name}${r.store ? ` (${r.store})` : ''} — ${r.label} às ${hm(r.at)}`);
-  return `🎡 *Roleta do dia ${dm} — ranking das ${hm(nowMs)}*\n\n🎯 *${day.challenge}*\n🎁 Prêmio: *${day.prize}*\n\n`
+  return `🎡 *Roleta do dia ${dm} — ranking das ${hm(nowMs)}*\n\n🎯 *${day.challenge}*\n🎁 Prêmio: *${day.prize}*\n`
+    + (spinner ? `🙋 Girou: *${spinner}* às ${hm(day.spunAt)}\n` : '') + '\n'
     + (rows.length ? rows.join('\n') : 'Ainda ninguém pontuou. A primeira venda que valer entra no ranking.')
     + `\n\n${tieRule(day.sliceKey)}`
     + `\n⏰ O resultado sai às ${hm(day.cutoffAt)}.`; // ranking escrito na mensagem, sem link (dono 18/12)
@@ -322,7 +331,7 @@ async function postRankingIfChanged(prisma, ymd, { nowMs = Date.now(), force = f
   if (!force && last && last.sig === sig) return { skipped: 'igual' };
   if (!force && last && leaderOf(last.sig) === leaderOf(sig) && nowMs - new Date(last.at).getTime() < RANK_GAP_MS) return { skipped: 'espera' };
   const { sendEvolutionRaw } = require('../whatsapp');
-  const r = await sendEvolutionRaw(groupJid(), rankingText(day, board, nowMs)).catch((e) => ({ ok: false, error: e.message }));
+  const r = await sendEvolutionRaw(groupJid(), rankingText(day, board, nowMs, await spinnerName(prisma, day))).catch((e) => ({ ok: false, error: e.message }));
   if (!r || !r.ok) {
     const error = String((r && r.error) || 'erro');
     console.error('[roleta] ranking grupo', ymd, error);
@@ -392,5 +401,5 @@ async function comparison(prisma) {
   return { diasComRoleta: rDays.length, base: { de: ymdOf(baseFrom.getTime()), ate: ymdOf(baseTo.getTime() - 1), dias: 30 }, lojas };
 }
 
-module.exports = { postRankingIfChanged, rankingText, postResultToGroup, resultText, syncAgenda, ensureSchema, config, slices, getDay, scoreboard, salesInWindow, liveBoard, describe, draw, spin, close, tick,
+module.exports = { spinnerName, postRankingIfChanged, rankingText, postResultToGroup, resultText, syncAgenda, ensureSchema, config, slices, getDay, scoreboard, salesInWindow, liveBoard, describe, draw, spin, close, tick,
   comparison, linkFor, sellerFromLink, groupLink, isGroupKey, isPair, ymdOf, MAX_PRIZE_CENTS, DEFAULT_SLICES };
