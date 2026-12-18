@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
+<title>Escala 5x2 · Sports &amp; Tennis</title>
+<link rel="manifest" href="/manifest.json">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,800;1,900&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f2ef;--card:#fff;--ink:#1d1d1f;--mut:#6b6b70;--lar:#E5571E;--linha:#ecebe8;--verde:#1f8a4c;--verm:#C8102E}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+#app{max-width:480px;margin:0 auto}
+header{background:var(--lar);color:#fff;padding:calc(16px + env(safe-area-inset-top)) 16px 0}
+h1{font:italic 900 32px/1.05 'Barlow Condensed',sans-serif;margin:0;text-transform:uppercase}
+.sub{font-size:14px;opacity:.92;margin:4px 0 12px}
+nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:12px}
+nav button{flex:none;border:0;border-radius:22px;padding:0 16px;min-height:44px;font:700 15px Barlow,sans-serif;background:rgba(255,255,255,.18);color:#fff}
+nav button[aria-pressed=true]{background:#fff;color:var(--lar)}
+main{padding:14px 16px 40px}
+.sem{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.sem b{flex:1;text-align:center;font:italic 800 24px 'Barlow Condensed',sans-serif}
+.sem button{width:44px;height:44px;border-radius:50%;border:2px solid var(--lar);background:none;color:var(--lar);font-size:20px}
+.sem button:disabled{opacity:.3}
+.info{font-size:14px;color:var(--mut);margin:0 0 14px;text-align:center}
+.p{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px}
+.p.eu{outline:3px solid var(--lar)}
+.p h2{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 6px;font:italic 800 24px 'Barlow Condensed',sans-serif}
+.p h2 small{font:700 14px Barlow,sans-serif;color:var(--lar)}
+.d{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 4px;border-top:1px solid var(--linha);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;font:inherit;color:inherit}
+button.d{cursor:pointer;min-height:52px}
+button.d:active{background:#fff1e8}
+.d .dia{font-weight:700;font-size:15px}.d .dia span{display:block;font-weight:400;font-size:13px;color:var(--mut)}
+.d .dia.dom{color:var(--verm)}
+.d .h{font-weight:700;font-size:17px}.d .h span{display:block;font-weight:400;font-size:13px;color:var(--mut)}
+.d.f .h{color:var(--mut);text-transform:uppercase;font-size:14px;letter-spacing:.04em}
+.d.hoje{background:#fff1e8;border-radius:8px}
+.d .tr{font-size:12px;font-weight:700;color:var(--lar)}
+.d .ir{color:var(--lar);font-size:20px}
+.aviso{background:#fff;border-left:5px solid var(--lar);border-radius:12px;padding:14px;margin-bottom:12px}
+.aviso h3{margin:0 0 6px;font-size:17px}
+.aviso p{margin:0 0 10px;font-size:15px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.bt{border:0;border-radius:12px;min-height:44px;padding:0 18px;font:700 16px Barlow,sans-serif;background:var(--lar);color:#fff}
+.bt.sec{background:#ecebe8;color:var(--ink)}
+.bt.ok{background:var(--verde)}
+.bt:disabled{opacity:.5}
+.lista h3{font:italic 800 22px 'Barlow Condensed',sans-serif;margin:22px 0 8px}
+.item{background:#fff;border-radius:12px;padding:12px;margin-bottom:8px;font-size:15px}
+.item .st{font-weight:700;font-size:13px;text-transform:uppercase}
+.st.aguardando{color:#b26a00}.st.aceita,.st.registrada{color:var(--verde)}.st.recusada,.st.cancelada{color:var(--verm)}
+.vazio{color:var(--mut);font-size:15px}
+.gate{padding:40px 20px;text-align:center}
+.gate form{display:grid;gap:10px;margin-top:18px;text-align:left}
+input,select,textarea{font:16px Barlow,sans-serif;border:1px solid #d6d3ce;border-radius:10px;padding:10px 12px;min-height:44px;width:100%;background:#fff;color:var(--ink)}
+label{font-weight:700;font-size:14px;display:grid;gap:4px}
+.erro{color:var(--verm);font-weight:700;font-size:14px;min-height:18px}
+.fundo{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:9}
+.folha{background:#fff;width:100%;max-width:480px;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));display:grid;gap:12px;max-height:92vh;overflow:auto}
+.folha h3{margin:0;font:italic 800 24px 'Barlow Condensed',sans-serif}
+.lado{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dica{font-size:13px;color:var(--mut);margin:0}
+.regras{font-size:13px;color:var(--mut)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #1d1d1f;outline-offset:2px}
+@media (min-width:900px){body{padding-top:24px}#app{background:var(--bg);border-radius:24px;box-shadow:0 10px 40px rgba(0,0,0,.12);overflow:hidden}}
+</style></head><body>
+<div id="app"><div class="gate">Carregando…</div></div>
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const DIA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const br = (k) => k ? k.slice(8, 10) + '/' + k.slice(5, 7) : '';
+const dw = (k) => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)).getDay();
+const hrs = (m) => Math.floor(m / 60) + 'h' + (m % 60 ? String(m % 60).padStart(2, '0') : '');
+const STATUS = { aguardando: 'Aguardando o colega', aceita: 'Aceita', registrada: 'Registrada', recusada: 'Recusada', cancelada: 'Cancelada' };
+const tok = () => { try { return localStorage.getItem('tc_token') || localStorage.getItem('tc_admin_token') || ''; } catch (e) { return ''; } };
+let V = null, loja = 0, sem = 0;
+
+async function api(method, url, body) {
+  const r = await fetch(url, { method, cache: 'no-store', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok() }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || 'Erro'); e.status = r.status; throw e; }
+  return j;
+}
+
+function login(msg) {
+  $('#app').innerHTML = '<header><h1>Escala 5x2</h1><p class="sub">Sports &amp; Tennis</p></header><div class="gate"><p>' + esc(msg || 'Entre com o seu login da equipe para ver a sua escala.') + '</p>' +
+    '<form id="fl"><label>Telefone<input id="lp" inputmode="tel" autocomplete="username" required></label><label>Senha<input id="ls" type="password" autocomplete="current-password" required></label><div class="erro" id="le"></div><button class="bt">Entrar</button></form></div>';
+  $('#fl').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('#le').textContent = '';
+    try {
+      const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: $('#lp').value, password: $('#ls').value }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.token) throw new Error(j.error || 'Não foi possível entrar.');
+      localStorage.setItem('tc_token', j.token); localStorage.setItem('tc_equipe', '1');
+      if (j.user) localStorage.setItem('tc_user', JSON.stringify(j.user));
+      carregar();
+    } catch (err) { $('#le').textContent = err.message; }
+  });
+}
+
+async function carregar() {
+  if (!tok()) return login();
+  try { V = await api('GET', '/api/escala'); }
+  catch (e) { if (e.status === 401) { try { localStorage.removeItem('tc_token'); } catch (_) {} return login('Sua sessão venceu. Entre de novo.'); } return login(e.message); }
+  if (!V.lojas.length) {
+    $('#app').innerHTML = '<header><h1>Escala 5x2</h1><p class="sub">Sports &amp; Tennis</p></header><div class="gate"><p>' + (V.eu ? 'A escala da sua loja ainda não foi publicada.' : 'Seu cadastro não está ligado a nenhuma escala. Fale com a empresa.') + '</p><button class="bt sec" id="sair">Sair</button></div>';
+    $('#sair').onclick = sair; return;
+  }
+  loja = Math.max(0, V.lojas.findIndex((l) => V.eu && l.k === V.eu.loja));
+  sem = semAtual();
+  desenha();
+}
+function sair() { try { localStorage.removeItem('tc_token'); } catch (e) {} login(); }
+function semAtual() { const s = V.lojas[loja].semanas; const i = s.findIndex((x) => V.hoje <= x.fim); return i < 0 ? s.length - 1 : i; }
+
+function desenha() {
+  const L = V.lojas[loja], S = L.semanas[sem];
+  const pend = V.pendentes.map((t) => '<div class="aviso"><h3>' + esc(t.solicitante) + ' pediu para trocar com você</h3><p>Você trabalha <b>' + DIA[dw(t.data)] + ' ' + br(t.data) + '</b>, das ' + esc(t.horarioAtual) + ', no lugar de ' + esc(t.solicitante) + '.' +
+    (t.novaData ? ' ' + esc(t.solicitante) + ' trabalha <b>' + DIA[dw(t.novaData)] + ' ' + br(t.novaData) + '</b>, das ' + esc(t.novoHorario) + (t.novaData !== t.data ? ', e você folga nesse dia' : '') + '.' : '') +
+    (t.motivo ? '<br><i>“' + esc(t.motivo) + '”</i>' : '') + '</p><div class="btns"><button class="bt ok" data-r="aceitar" data-id="' + esc(t.id) + '">Aceitar</button><button class="bt sec" data-r="recusar" data-id="' + esc(t.id) + '">Recusar</button></div></div>').join('');
+  const nav = V.lojas.length > 1 ? '<nav>' + V.lojas.map((x, i) => '<button data-l="' + i + '" aria-pressed="' + (i === loja) + '">' + esc(x.curto || x.nome) + '</button>').join('') + '</nav>' : '';
+  const pessoas = S.pessoas.map((p) => {
+    const sou = V.eu && V.eu.loja === L.k && V.eu.nome === p.nome;
+    return '<section class="p' + (sou ? ' eu' : '') + '"><h2>' + esc(p.nome) + '<small>' + hrs(p.horas) + ' · ' + p.folgas + (p.folgas === 1 ? ' folga' : ' folgas') + '</small></h2>' +
+      p.dias.map((d) => {
+        const pode = sou && !d.folga && d.d >= V.hoje;
+        const tag = pode ? 'button' : 'div';
+        return '<' + tag + ' class="d' + (d.folga ? ' f' : '') + (d.d === V.hoje ? ' hoje' : '') + '"' + (pode ? ' data-dia="' + d.d + '"' : '') + '><div class="dia' + (dw(d.d) === 0 ? ' dom' : '') + '">' + DIA[dw(d.d)] + '<span>' + br(d.d) + '</span></div>' +
+          '<div class="h">' + esc(d.folga ? 'Folga' : d.h === 'Domingo' ? 'Domingo (sozinho)' : d.h) + (d.obs ? '<span' + (/troca/.test(d.obs) ? ' class="tr"' : '') + '>' + esc(d.obs) + '</span>' : '') + '</div>' + (pode ? '<span class="ir">⇄</span>' : '<span></span>') + '</' + tag + '>';
+      }).join('') + '</section>';
+  }).join('');
+  const trocas = V.trocas.filter((t) => t.loja === L.k).map((t) => '<div class="item"><div class="st ' + esc(t.status) + '">' + esc(STATUS[t.status] || t.status) + '</div>' +
+    '<b>' + esc(t.solicitante) + '</b> não trabalha ' + DIA[dw(t.data)] + ' ' + br(t.data) + (t.colega ? '; <b>' + esc(t.colega) + '</b> fica no lugar (' + esc(t.horarioAtual) + ')' : '') +
+    (t.novaData ? '; ' + esc(t.solicitante) + ' trabalha ' + DIA[dw(t.novaData)] + ' ' + br(t.novaData) + ', ' + esc(t.novoHorario) : '') + '.' +
+    (t.motivo ? '<br><i>“' + esc(t.motivo) + '”</i>' : '') + '<br><span class="dica">Pedido em ' + new Date(t.criadoEm).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza' }) + (t.respondidoEm ? ' · respondido em ' + new Date(t.respondidoEm).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza' }) : '') + '</span>' +
+    ((t.status === 'aguardando' && V.eu && t.solicitante === V.eu.nome) || (V.admin && !['cancelada', 'recusada'].includes(t.status)) ? '<div class="btns" style="margin-top:8px"><button class="bt sec" data-r="cancelar" data-id="' + esc(t.id) + '">Cancelar</button></div>' : '') + '</div>').join('');
+  $('#app').innerHTML = '<header><h1>Escala 5x2</h1><p class="sub">' + esc(L.nome) + (V.eu ? ' · ' + esc(V.eu.nome) : V.admin ? ' · empresa' : '') + '</p>' + nav + '</header><main>' + pend +
+    '<div class="sem"><button id="ant" aria-label="Semana anterior"' + (sem === 0 ? ' disabled' : '') + '>‹</button><b>' + br(S.ini) + ' a ' + br(S.fim) + '</b><button id="prox" aria-label="Próxima semana"' + (sem === L.semanas.length - 1 ? ' disabled' : '') + '>›</button></div>' +
+    '<p class="info">Loja aberta ' + esc(L.abre) + ' – ' + esc(L.fecha) + (V.eu && V.eu.loja === L.k ? ' · toque num dia seu para pedir troca' : '') + '</p>' + pessoas +
+    '<div class="lista"><h3>Trocas</h3>' + (trocas || '<p class="vazio">Nenhuma troca ainda.</p>') + '</div>' +
+    '<p class="regras">Toda semana: 5 dias de trabalho e 2 folgas (42 h). Almoço de 1 h depois de 4 h trabalhadas. Feriado com a loja fechada conta como folga. Domingo: 1 pessoa só.</p>' +
+    '<div class="btns"><button class="bt sec" id="sair">Sair</button></div></main>';
+}
+
+function folha(ymd) {
+  const L = V.lojas[loja];
+  const meu = L.semanas.flatMap((s) => s.pessoas).filter((p) => p.nome === V.eu.nome).flatMap((p) => p.dias);
+  const d = meu.find((x) => x.d === ymd);
+  const colegas = L.semanas.flatMap((s) => s.pessoas).filter((p) => p.nome !== V.eu.nome && p.dias.some((x) => x.d === ymd && x.folga)).map((p) => p.nome).filter((n, i, a) => a.indexOf(n) === i && !/^colaborador/i.test(n));
+  const datas = meu.filter((x) => x.d >= V.hoje && (x.folga || x.d === ymd)).map((x) => '<option value="' + x.d + '">' + DIA[dw(x.d)] + ' ' + br(x.d) + (x.d === ymd ? ' (mesmo dia, outro horário)' : ' (sua folga)') + '</option>').join('');
+  const [e0, s0] = (/^\d\d:\d\d – \d\d:\d\d$/.test(d.h) ? d.h : L.abre + ' – ' + L.fecha).split(' – ');
+  const fundo = document.createElement('div');
+  fundo.className = 'fundo';
+  fundo.innerHTML = '<form class="folha" id="ff"><h3>Trocar ' + DIA[dw(ymd)] + ' ' + br(ymd) + '</h3><p class="dica">Hoje você trabalha ' + esc(d.h === 'Domingo' ? 'o domingo' : d.h) + '.</p>' +
+    '<label>Combinar com um colega<select id="fc"><option value="">Não precisa (troco só o meu dia)</option>' + colegas.map((n) => '<option>' + esc(n) + '</option>').join('') + '</select></label>' +
+    '<p class="dica" id="fcd">O colega recebe o pedido quando entrar e precisa aceitar. Só aparece quem está de folga nesse dia.</p>' +
+    '<label>Nova data para você trabalhar<select id="fn"><option value="">Nenhuma (o colega só cobre o meu dia)</option>' + datas + '</select></label>' +
+    '<div class="lado"><label>Entrada<input type="time" id="fe" value="' + e0 + '" step="300"></label><label>Saída<input type="time" id="fs" value="' + s0 + '" step="300"></label></div>' +
+    '<label>Motivo (opcional)<textarea id="fm" rows="2" maxlength="300"></textarea></label><div class="erro" id="fr"></div>' +
+    '<div class="btns"><button class="bt" id="fok">Enviar pedido</button><button type="button" class="bt sec" id="fx">Fechar</button></div></form>';
+  document.body.appendChild(fundo);
+  const fecha = () => fundo.remove();
+  fundo.addEventListener('click', (e) => { if (e.target === fundo) fecha(); });
+  $('#fx').onclick = fecha;
+  $('#ff').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = { data: ymd, colega: $('#fc').value || null, novaData: $('#fn').value || null, entrada: $('#fe').value, saida: $('#fs').value, motivo: $('#fm').value };
+    $('#fok').disabled = true; $('#fr').textContent = '';
+    try { const r = await api('POST', '/api/escala/trocas', body); fecha(); await carregarMantendo(); alert2(r.status === 'aguardando' ? 'Pedido enviado. Fica valendo quando ' + body.colega + ' aceitar.' : 'Troca registrada.'); }
+    catch (err) { $('#fr').textContent = err.message; $('#fok').disabled = false; }
+  });
+}
+function alert2(t) { const m = document.createElement('div'); m.className = 'aviso'; m.style.cssText = 'position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:448px;margin:0 auto;z-index:10;box-shadow:0 6px 24px rgba(0,0,0,.2)'; m.textContent = t; document.body.appendChild(m); setTimeout(() => m.remove(), 4000); }
+async function carregarMantendo() { const l = loja, s = sem; V = await api('GET', '/api/escala'); loja = Math.min(l, V.lojas.length - 1); sem = Math.min(s, V.lojas[loja].semanas.length - 1); desenha(); }
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b || !V) return;
+  if (b.dataset.l) { loja = +b.dataset.l; sem = semAtual(); desenha(); }
+  else if (b.id === 'ant' && sem > 0) { sem--; desenha(); }
+  else if (b.id === 'prox' && sem < V.lojas[loja].semanas.length - 1) { sem++; desenha(); }
+  else if (b.id === 'sair') sair();
+  else if (b.dataset.dia) folha(b.dataset.dia);
+  else if (b.dataset.r) {
+    b.disabled = true;
+    try { await api('POST', '/api/escala/trocas/' + encodeURIComponent(b.dataset.id) + '/' + b.dataset.r); await carregarMantendo(); alert2(b.dataset.r === 'aceitar' ? 'Troca aceita e registrada.' : b.dataset.r === 'recusar' ? 'Troca recusada.' : 'Pedido cancelado.'); }
+    catch (err) { alert2(err.message); b.disabled = false; }
+  }
+});
+carregar();
+}
+</script></body></html>
