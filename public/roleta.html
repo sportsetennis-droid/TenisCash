@@ -59,9 +59,19 @@
   var g = params.get('g') || localStorage.getItem('roleta_g');
   if (params.get('g')) localStorage.setItem('roleta_g', params.get('g'));
   var headers = {};
-  if (g && !k && !localStorage.getItem('tc_token')) headers['x-roleta-group'] = g;
+  // Aberto pelo link do grupo (?g= na URL) = vale o link, mesmo com login antigo guardado no celular.
+  // Login vencido no aparelho não pode travar a roleta (Pedro 18/12: "Token inválido ou expirado").
+  if (params.get('g') && !k) headers['x-roleta-group'] = g;
   else if (k) headers['x-roleta-key'] = k;
   else if (localStorage.getItem('tc_token')) headers['Authorization'] = 'Bearer ' + localStorage.getItem('tc_token');
+  else if (g) headers['x-roleta-group'] = g;
+  // login recusado (401) → usa o link do grupo guardado; sem link, pede para entrar de novo
+  function fallbackToGroup(status) {
+    if (status !== 401 || !headers.Authorization) return false;
+    if (!g) return false;
+    delete headers.Authorization; headers['x-roleta-group'] = g; return true;
+  }
+  var LOGIN_VENCIDO = 'Seu login venceu. Abra pelo link do grupo de WhatsApp ou entre de novo no app.';
   var ICON = { pares: '👟', valor: '💰', pecas: '🛍️', meias: '🧦' };
   var SHORT = { pares: 'Mais pares', valor: 'Maior venda', pecas: 'Mais peças', meias: 'Mais meias' };
   var COLORS = ['#E5571E', '#1d1d1f', '#E5571E', '#1d1d1f']; // laranja da marca + preto (dono 17/12/2026)
@@ -161,9 +171,13 @@
     }
     if (spinning) return;
     fetch('/api/roleta/hoje', { headers: headers, cache: 'no-store' })
-      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Erro'); return j; }); })
+      .then(function (r) { return r.json().then(function (j) {
+        if (!r.ok) { if (fallbackToGroup(r.status)) { var e1 = new Error('retry'); e1.retry = true; throw e1; }
+          throw new Error(r.status === 401 && headers.Authorization ? LOGIN_VENCIDO : (j.error || 'Erro')); }
+        return j; }); })
       .then(function (j) { state = j; render(); })
-      .catch(function (e) { $('app').innerHTML = '<div class="card empty err">' + esc(e.message) + '</div>'; });
+      .catch(function (e) { if (e.retry) return load();
+        $('app').innerHTML = '<div class="card empty err">' + esc(e.message) + (e.message === LOGIN_VENCIDO ? '<br><br><a class="btn" href="/?equipe=1">Entrar</a>' : '') + '</div>'; });
   }
   load();
   timer = setInterval(function () { if (!document.hidden) load(); }, 30000);
