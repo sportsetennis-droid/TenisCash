@@ -196,6 +196,7 @@ async function spin(prisma, ymd, { by = 'embaixador', notify = true } = {}) {
     WHERE "day" = ${ymd} AND "spunAt" IS NULL AND "status" = 'sorteado' RETURNING *`;
   if (!rows.length) return { ok: false, day: await getDay(prisma, ymd) };
   const day = rows[0];
+  await syncAgenda(prisma, ymd);
   const cfg = await config(prisma);
   let msg = null;
   if (notify) {
@@ -215,6 +216,7 @@ async function close(prisma, ymd, { notify = true } = {}) {
     "winnerStoreId" = ${w ? w.storeId : null}, "winnerSaleId" = ${w ? w.saleId : null}, "winnerValue" = ${w ? w.value : null}, "winnerAt" = ${w ? w.at : null}
     WHERE "day" = ${ymd} AND "closedAt" IS NULL RETURNING *`;
   if (!rows.length) return { ok: false, day: await getDay(prisma, ymd) };
+  await syncAgenda(prisma, ymd);
   let msg = null;
   if (notify) {
     const named = w ? (await namesFor(prisma, [w]))[0] : null;
@@ -224,6 +226,48 @@ async function close(prisma, ymd, { notify = true } = {}) {
     msg = await send(await sellers(prisma), () => text);
   }
   return { ok: true, day: rows[0], winner: w, msg };
+}
+
+// ---------- agenda (dono 18/12/2026: "coloque a roleta conectada com a agenda") ----------
+// Cada dia girado vira 1 atividade da equipe toda (AgendaActivity, id fixo "roleta-AAAA-MM-DD"):
+// desafio, prêmio, quem girou; ao fechar, o vencedor; prêmio entregue = feito. Zerou → sai da agenda.
+// Aparece no calendário de cada vendedor (feed .ics) e na agenda do dia.
+const SPUN_BY = { embaixador: 'o embaixador', admin: 'o Douglas', grupo: 'pelo link do grupo', vendedor: 'um vendedor', automatico: 'o sistema' };
+const hm = (d) => new Date(new Date(d).getTime() - TZ).toISOString().slice(11, 16);
+async function syncAgenda(prisma, ymd) {
+  const id = `roleta-${ymd}`;
+  try {
+    const day = await getDay(prisma, ymd);
+    if (!day || !day.spunAt) { await prisma.agendaActivity.deleteMany({ where: { id } }); return null; }
+    const amb = day.ambassadorId ? await prisma.user.findUnique({ where: { id: day.ambassadorId }, select: { name: true } }) : null;
+    const quem = day.spunBy === 'embaixador' && amb ? `${amb.name} (embaixador)` : (SPUN_BY[day.spunBy] || day.spunBy || '—');
+    const lines = [`Desafio: ${day.challenge}`, `Prêmio: ${day.prize}`, `Girou: ${quem} às ${hm(day.spunAt)}`, `Valem as vendas até ${hm(day.cutoffAt)}`];
+    let title = `🎡 Roleta: ${day.challenge}`;
+    if (day.closedAt) {
+      if (day.winnerSellerId) {
+        const w = await prisma.user.findUnique({ where: { id: day.winnerSellerId }, select: { name: true } });
+        const st = day.winnerStoreId ? await prisma.store.findUnique({ where: { id: day.winnerStoreId }, select: { name: true } }) : null;
+        const label = describe(day.sliceKey, day.winnerValue);
+        title = `🏆 Roleta: ${(w && w.name) || 'vencedor'} venceu (${day.prize})`;
+        lines.push(`Vencedor: ${(w && w.name) || '—'}${st ? ` · ${st.name}` : ''} · ${label}`);
+        lines.push(day.deliveredAt ? `Prêmio entregue em ${new Date(new Date(day.deliveredAt).getTime() - TZ).toISOString().slice(0, 16).replace('T', ' ')}` : 'Prêmio ainda não entregue');
+      } else {
+        title = `🎡 Roleta: ninguém pontuou (${day.challenge})`;
+        lines.push('Ninguém pontuou. O prêmio não saiu.');
+      }
+    }
+    const data = { title: title.slice(0, 200), type: 'meta', date: new Date(`${ymd}T12:00:00Z`), endDate: null, allDay: true, sellerId: null, storeId: null,
+      note: lines.join('\n'), done: !!(day.closedAt && (!day.winnerSellerId || day.deliveredAt)) };
+    await prisma.agendaActivity.upsert({ where: { id }, create: { id, ...data }, update: data });
+    return id;
+  } catch (e) { console.error('[roleta] agenda', ymd, e.message); return null; }
+}
+let agendaBackfilled = false;
+async function backfillAgenda(prisma) {
+  if (agendaBackfilled) return;
+  agendaBackfilled = true;
+  const rows = await prisma.$queryRaw`SELECT "day" FROM "RouletteDay" WHERE "spunAt" IS NOT NULL ORDER BY "day" DESC LIMIT 62`;
+  for (const r of rows) await syncAgenda(prisma, r.day);
 }
 
 // Passo do relógio (a cada 5 min, fuso de Fortaleza). Idempotente: sobrevive a reinício.
@@ -242,6 +286,7 @@ async function tick(prisma, nowMs = Date.now()) {
   if (!day && now >= at(ymd, cfg.drawAt || '08:00') && now < cutoff) { out.draw = await draw(prisma, ymd); day = await getDay(prisma, ymd); }
   day = await getDay(prisma, ymd);
   if (day && day.spunAt && !day.closedAt && now >= new Date(day.cutoffAt)) out.close = await close(prisma, ymd);
+  await backfillAgenda(prisma).catch((e) => console.error('[roleta] agenda backfill', e.message));
   return out;
 }
 
@@ -279,5 +324,5 @@ async function comparison(prisma) {
   return { diasComRoleta: rDays.length, base: { de: ymdOf(baseFrom.getTime()), ate: ymdOf(baseTo.getTime() - 1), dias: 30 }, lojas };
 }
 
-module.exports = { ensureSchema, config, slices, getDay, scoreboard, salesInWindow, liveBoard, describe, draw, spin, close, tick,
+module.exports = { syncAgenda, ensureSchema, config, slices, getDay, scoreboard, salesInWindow, liveBoard, describe, draw, spin, close, tick,
   comparison, linkFor, sellerFromLink, groupLink, isGroupKey, isPair, ymdOf, MAX_PRIZE_CENTS, DEFAULT_SLICES };

@@ -27,3 +27,40 @@ ok('"camiseta meia manga" não é meia', () => assert.strictEqual(scoreboard([{ 
 ok('par reconhece categoria e nome', () => { assert.ok(isPair({ category: 'Tênis' })); assert.ok(isPair({ category: null, productName: 'TENIS NIKE' })); assert.ok(!isPair({ category: 'Sandálias' })); });
 ok('texto do resultado', () => assert.strictEqual(describe('pares', 3), '3 pares de tênis/chuteira numa venda'));
 console.log(`PASS ${pass} testes da roleta`);
+
+// Agenda (dono 18/12/2026): o dia girado vira atividade da equipe; zerou → sai.
+(async () => {
+  const { syncAgenda } = require('../src/services/roleta');
+  let day = null; const store = {};
+  const prisma = {
+    $executeRawUnsafe: async () => 0, $executeRaw: async () => 0,
+    $queryRaw: async (strings) => (strings.join('?').includes('FROM "RouletteDay"') && day ? [day] : []),
+    user: { findUnique: async ({ where }) => ({ name: { amb: 'Elias Gomes', ven: 'Pedro Lima' }[where.id] }) },
+    store: { findUnique: async () => ({ name: 'Praia do Bessa' }) },
+    agendaActivity: {
+      upsert: async ({ where, create, update }) => { store[where.id] = store[where.id] ? { ...store[where.id], ...update } : create; },
+      deleteMany: async ({ where }) => { delete store[where.id]; },
+    },
+  };
+  const base = { day: '2026-12-18', ambassadorId: 'amb', status: 'girado', sliceKey: 'valor', challenge: 'Maior valor em uma única venda', prize: 'Energético 250 ml',
+    spunAt: new Date('2026-12-18T17:14:00Z'), spunBy: 'embaixador', cutoffAt: new Date('2026-12-19T01:00:00Z'), closedAt: null, winnerSellerId: null };
+  day = { ...base };
+  await syncAgenda(prisma, '2026-12-18');
+  let a = store['roleta-2026-12-18'];
+  assert.ok(a && a.title.includes('Maior valor') && a.note.includes('Elias Gomes (embaixador) às 14:14') && a.note.includes('até 22:00') && !a.done && a.sellerId === null);
+  ok('girou → entra na agenda da equipe', () => {});
+  day = { ...base, status: 'fechado', closedAt: new Date(), winnerSellerId: 'ven', winnerStoreId: 'L', winnerValue: 899.9 };
+  await syncAgenda(prisma, '2026-12-18');
+  a = store['roleta-2026-12-18'];
+  assert.ok(a.title.includes('Pedro Lima venceu') && a.note.includes('Praia do Bessa') && a.note.includes('não entregue') && !a.done);
+  ok('fechou → vencedor na agenda', () => {});
+  day = { ...day, deliveredAt: new Date('2026-12-19T12:00:00Z') };
+  await syncAgenda(prisma, '2026-12-18');
+  assert.ok(store['roleta-2026-12-18'].done && store['roleta-2026-12-18'].note.includes('entregue em 2026-12-19 09:00'));
+  ok('prêmio entregue → feito', () => {});
+  day = { ...base, spunAt: null, status: 'sorteado' };
+  await syncAgenda(prisma, '2026-12-18');
+  assert.ok(!store['roleta-2026-12-18']);
+  ok('zerou → sai da agenda', () => {});
+  console.log(`PASS ${pass} testes da roleta (com agenda)`);
+})().catch((e) => { console.error(e); process.exit(1); });
