@@ -319,3 +319,4 @@ router.delete('/media/:id', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.resolveAccount = resolveAccount; // story automático da meta do dia (metaDiaGrupo)
