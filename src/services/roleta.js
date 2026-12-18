@@ -291,7 +291,38 @@ async function backfillAgenda(prisma) {
   for (const r of rows) await syncAgenda(prisma, r.day);
 }
 
-// Passo do relógio (a cada 5 min, fuso de Fortaleza). Idempotente: sobrevive a reinício.
+// ---------- ranking ao vivo no grupo (dono 18/12/2026: "conforme esse ranking mudar vc muda e joga no grupo") ----------
+// Depois do giro: manda o desafio + ranking no grupo. Mudou o ranking (top 5) → manda de novo, com o aviso das 22h.
+// Para não lotar o grupo: no máximo 1 a cada 10 min, menos quando o 1º lugar muda (vai na hora).
+const RANK_TOP = 5, RANK_GAP_MS = 10 * 60000;
+const rankSig = (board) => board.slice(0, RANK_TOP).map((r) => `${r.sellerId}:${r.value}`).join('|');
+const leaderOf = (sig) => String(sig || '').split('|')[0].split(':')[0];
+function rankingText(day, board, nowMs) {
+  const dm = `${day.day.slice(8, 10)}/${day.day.slice(5, 7)}`;
+  const medal = ['🥇', '🥈', '🥉'];
+  const rows = board.slice(0, RANK_TOP).map((r, i) => `${medal[i] || `${i + 1}º`} ${r.name}${r.store ? ` (${r.store})` : ''} — ${r.label}`);
+  return `🎡 *Roleta do dia ${dm} — ranking das ${hm(nowMs)}*\n\n🎯 *${day.challenge}*\n🎁 Prêmio: *${day.prize}*\n\n`
+    + (rows.length ? rows.join('\n') : 'Ainda ninguém pontuou. A primeira venda que valer entra no ranking.')
+    + `\n\n⏰ O resultado sai às ${hm(day.cutoffAt)}.\nRanking ao vivo: ${groupLink()}`;
+}
+async function postRankingIfChanged(prisma, ymd, { nowMs = Date.now(), force = false } = {}) {
+  if (String(process.env.ROLETA_GRUPO || '').toLowerCase() === 'off') return { skipped: 'ROLETA_GRUPO=off' };
+  const day = await getDay(prisma, ymd);
+  if (!day || !day.spunAt || day.closedAt || nowMs >= new Date(day.cutoffAt).getTime()) return { skipped: 'fora do horário' };
+  const board = await liveBoard(prisma, day);
+  const sig = rankSig(board);
+  const last = (day.notes && day.notes.rank) || null;
+  if (!force && last && last.sig === sig) return { skipped: 'igual' };
+  if (!force && last && leaderOf(last.sig) === leaderOf(sig) && nowMs - new Date(last.at).getTime() < RANK_GAP_MS) return { skipped: 'espera' };
+  const { sendEvolutionRaw } = require('../whatsapp');
+  const r = await sendEvolutionRaw(groupJid(), rankingText(day, board, nowMs)).catch((e) => ({ ok: false, error: e.message }));
+  if (!r || !r.ok) { console.error('[roleta] ranking grupo', ymd, r && r.error); return { ok: false, error: (r && r.error) || 'erro' }; }
+  const mark = { rank: { sig, at: new Date(nowMs).toISOString() } };
+  await prisma.$executeRaw`UPDATE "RouletteDay" SET "notes" = COALESCE("notes", '{}'::jsonb) || ${JSON.stringify(mark)}::jsonb WHERE "day" = ${ymd}`;
+  return { ok: true, sig };
+}
+
+// Passo do relógio (a cada 2 min, fuso de Fortaleza). Idempotente: sobrevive a reinício.
 async function tick(prisma, nowMs = Date.now()) {
   const cfg = await config(prisma);
   if (!cfg || !cfg.ativo) return { off: true };
@@ -307,6 +338,10 @@ async function tick(prisma, nowMs = Date.now()) {
   if (!day && now >= at(ymd, cfg.drawAt || '08:00') && now < cutoff) { out.draw = await draw(prisma, ymd); day = await getDay(prisma, ymd); }
   day = await getDay(prisma, ymd);
   if (day && day.spunAt && !day.closedAt && now >= new Date(day.cutoffAt)) out.close = await close(prisma, ymd);
+  else if (day && day.spunAt && !day.closedAt) {
+    const rk = await postRankingIfChanged(prisma, ymd, { nowMs }).catch((e) => ({ ok: false, error: e.message }));
+    if (rk && rk.ok !== undefined) out.ranking = rk;
+  }
   await backfillAgenda(prisma).catch((e) => console.error('[roleta] agenda backfill', e.message));
   return out;
 }
@@ -345,5 +380,5 @@ async function comparison(prisma) {
   return { diasComRoleta: rDays.length, base: { de: ymdOf(baseFrom.getTime()), ate: ymdOf(baseTo.getTime() - 1), dias: 30 }, lojas };
 }
 
-module.exports = { postResultToGroup, resultText, syncAgenda, ensureSchema, config, slices, getDay, scoreboard, salesInWindow, liveBoard, describe, draw, spin, close, tick,
+module.exports = { postRankingIfChanged, rankingText, postResultToGroup, resultText, syncAgenda, ensureSchema, config, slices, getDay, scoreboard, salesInWindow, liveBoard, describe, draw, spin, close, tick,
   comparison, linkFor, sellerFromLink, groupLink, isGroupKey, isPair, ymdOf, MAX_PRIZE_CENTS, DEFAULT_SLICES };

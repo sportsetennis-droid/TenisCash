@@ -99,3 +99,52 @@ console.log(`PASS ${pass} testes da roleta`);
   console.log('  ok ROLETA_GRUPO=off não manda');
   console.log('PASS testes do grupo');
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// Ranking ao vivo no grupo (dono 18/12/2026).
+(async () => {
+  await new Promise((r) => setTimeout(r, 50)); // depois dos outros blocos (env ROLETA_GRUPO)
+  delete process.env.ROLETA_GRUPO;
+  process.env.ROLETA_LINK_SECRET = process.env.ROLETA_LINK_SECRET || 'x';
+  const path = require('path');
+  const sent = [];
+  require.cache[require.resolve(path.join(__dirname, '../src/whatsapp'))] = { exports: { sendEvolutionRaw: async (jid, text) => { sent.push(text); return { ok: true }; } } };
+  const { postRankingIfChanged } = require('../src/services/roleta');
+  const T = (h) => new Date(`2026-12-18T${h}:00-03:00`).getTime();
+  let notes = {}; let sales = [];
+  const day = () => ({ day: '2026-12-18', challenge: 'Maior valor em uma única venda', prize: 'Energético 250 ml', sliceKey: 'valor',
+    spunAt: new Date(T('14:00')), cutoffAt: new Date(T('22:00')), closedAt: null, notes });
+  const prisma = {
+    $executeRawUnsafe: async () => 0,
+    $executeRaw: async (s, ...v) => { if (s.join('?').includes('"notes"')) notes = { ...notes, ...JSON.parse(v[0]) }; return 1; },
+    $queryRaw: async (s) => (s.join('?').includes('FROM "RouletteDay"') ? [day()] : []),
+    sale: { findMany: async () => sales },
+    fiscalDocument: { findMany: async () => [] },
+    user: { findMany: async () => [{ id: 'A', name: 'Pedro' }, { id: 'B', name: 'Elias' }] },
+    store: { findMany: async () => [{ id: 'L1', name: 'Bessa' }, { id: 'L2', name: 'Tambiá' }] },
+  };
+  const sale = (id, sellerId, storeId, h, v) => ({ id, sellerId, storeId, createdAt: new Date(T(h)), totalAmount: v, note: null, items: [] });
+  let r = await postRankingIfChanged(prisma, '2026-12-18', { nowMs: T('14:02') });
+  assert.ok(r.ok && sent.length === 1 && sent[0].includes('Ainda ninguém pontuou') && sent[0].includes('resultado sai às 22:00') && sent[0].includes('ranking das 14:02'));
+  console.log('  ok girou → desafio no grupo');
+  r = await postRankingIfChanged(prisma, '2026-12-18', { nowMs: T('14:04') });
+  assert.ok(r.skipped === 'igual' && sent.length === 1);
+  console.log('  ok nada mudou → não manda');
+  sales = [sale('s1', 'A', 'L1', '14:03', 300)];
+  r = await postRankingIfChanged(prisma, '2026-12-18', { nowMs: T('14:06') });
+  assert.ok(r.ok && sent.length === 2 && sent[1].includes('🥇 Pedro (Bessa)'));
+  console.log('  ok primeiro colocado → manda na hora');
+  sales = [sale('s1', 'A', 'L1', '14:03', 300), sale('s2', 'B', 'L2', '14:07', 100)];
+  r = await postRankingIfChanged(prisma, '2026-12-18', { nowMs: T('14:08') });
+  assert.ok(r.skipped === 'espera' && sent.length === 2);
+  r = await postRankingIfChanged(prisma, '2026-12-18', { nowMs: T('14:17') });
+  assert.ok(r.ok && sent.length === 3 && sent[2].includes('🥈 Elias (Tambiá)'));
+  console.log('  ok 2º mudou → espera 10 min e manda');
+  sales = [...sales, sale('s3', 'B', 'L2', '14:18', 500)];
+  r = await postRankingIfChanged(prisma, '2026-12-18', { nowMs: T('14:19') });
+  assert.ok(r.ok && sent.length === 4 && sent[3].indexOf('🥇 Elias') >= 0);
+  console.log('  ok trocou o 1º → manda na hora');
+  r = await postRankingIfChanged(prisma, '2026-12-18', { nowMs: T('22:01') });
+  assert.ok(r.skipped && sent.length === 4);
+  console.log('  ok depois das 22h não manda ranking');
+  console.log('PASS testes do ranking no grupo');
+})().catch((e) => { console.error(e); process.exit(1); });
