@@ -1,7 +1,7 @@
 // Roleta do dia (dono 17/12/2026). Uma rodada por dia para TODAS as lojas (Baratão incluído):
 // - às 08:00 o sistema sorteia ao acaso um vendedor escalado (o embaixador) e manda o link da roleta;
 // - o embaixador gira; o desafio sai ao acaso (pode repetir) e vai pelo WhatsApp para todos os vendedores;
-// - valem as vendas do giro até as 22h; o sistema calcula o vencedor sozinho e avisa todos.
+// - valem as vendas do DIA TODO (00:00 até as 22h), qualquer que seja a hora do giro (dono 18/12/2026); o sistema calcula o vencedor sozinho e avisa todos.
 // Sem giro automático (dono 17/12/2026: "Não coloque giro automático"): só o embaixador (ou o dono) gira.
 // Só conta venda paga (status completed): cancelada, Pix não pago, troca e venda devolvida no dia ficam fora.
 const crypto = require('crypto');
@@ -115,10 +115,14 @@ async function namesFor(prisma, rows) {
     value: r.value, at: r.at, saleId: r.saleId }));
 }
 
+// A roleta vale o dia todo, desde 00:00, independente da hora do giro (dono 18/12/2026:
+// "Ela sempre vai ser válida para o dia. Independente da hora que rodar").
+// Sem .day (simulação do painel) usa o início informado em spunAt.
+function windowStart(day) { return day && day.day ? at(day.day, '00:00') : new Date(day.spunAt); }
 async function liveBoard(prisma, day) {
   if (!day || !day.spunAt) return [];
   const to = new Date(Math.min(new Date(day.cutoffAt).getTime(), Date.now() + 1000));
-  const rows = scoreboard(await salesInWindow(prisma, new Date(day.spunAt), to), day.sliceKey);
+  const rows = scoreboard(await salesInWindow(prisma, windowStart(day), to), day.sliceKey);
   return (await namesFor(prisma, rows)).map((r) => ({ ...r, label: describe(day.sliceKey, r.value) }));
 }
 
@@ -185,7 +189,7 @@ async function draw(prisma, ymd, { notify = true } = {}) {
     VALUES (${ymd}, ${amb.id}, 'sorteado', ${cutoffAt}, ${JSON.stringify({ escalados: scheduled.length, base: scheduled.length ? 'escala' : 'todos' })}::jsonb) ON CONFLICT DO NOTHING`;
   if (!n) return { ymd, ambassador: null, existed: true };
   let msg = null;
-  if (notify) msg = await send([amb], () => `🎡 *Roleta do dia*\n\n${first(amb.name)}, você foi sorteado(a) embaixador(a) de hoje! Gire a roleta e descubra o desafio de todas as lojas:\n${linkFor(amb.id)}\n\nVale das vendas a partir do giro até as ${cfg.cutoff || '22:00'}.`);
+  if (notify) msg = await send([amb], () => `🎡 *Roleta do dia*\n\n${first(amb.name)}, você foi sorteado(a) embaixador(a) de hoje! Gire a roleta e descubra o desafio de todas as lojas:\n${linkFor(amb.id)}\n\nVale das vendas do dia todo até as ${cfg.cutoff || '22:00'}.`);
   return { ymd, ambassador: { id: amb.id, name: amb.name }, msg };
 }
 
@@ -203,8 +207,7 @@ async function spin(prisma, ymd, { by = 'embaixador', byUserId = null, notify = 
   let msg = null;
   if (notify) {
     const amb = day.ambassadorId ? await prisma.user.findUnique({ where: { id: day.ambassadorId }, select: { name: true } }) : null;
-    const hora = new Date(new Date(day.spunAt).getTime() - TZ).toISOString().slice(11, 16);
-    msg = await send(await sellers(prisma), (v) => `🎡 *Roleta do dia — todas as lojas*\n\n${by === 'automatico' ? 'O sistema girou a roleta' : `${first(amb && amb.name)} girou a roleta`} e saiu:\n\n🎯 *${day.challenge}*\n🎁 Prêmio: *${day.prize}*\n\nValem as vendas das ${hora} até as ${cfg.cutoff || '22:00'}. Um vencedor só, entre todas as lojas.\nPlacar ao vivo: ${linkFor(v.id)}`);
+    msg = await send(await sellers(prisma), (v) => `🎡 *Roleta do dia — todas as lojas*\n\n${by === 'automatico' ? 'O sistema girou a roleta' : `${first(amb && amb.name)} girou a roleta`} e saiu:\n\n🎯 *${day.challenge}*\n🎁 Prêmio: *${day.prize}*\n\nValem as vendas do dia todo, até as ${cfg.cutoff || '22:00'}. Um vencedor só, entre todas as lojas.\nPlacar ao vivo: ${linkFor(v.id)}`);
   }
   return { ok: true, day, msg };
 }
@@ -212,7 +215,7 @@ async function spin(prisma, ymd, { by = 'embaixador', byUserId = null, notify = 
 async function close(prisma, ymd, { notify = true } = {}) {
   const day = await getDay(prisma, ymd);
   if (!day || !day.spunAt || day.closedAt) return { ok: false, day };
-  const board = scoreboard(await salesInWindow(prisma, new Date(day.spunAt), new Date(day.cutoffAt)), day.sliceKey);
+  const board = scoreboard(await salesInWindow(prisma, windowStart(day), new Date(day.cutoffAt)), day.sliceKey);
   const w = board[0] || null;
   const rows = await prisma.$queryRaw`UPDATE "RouletteDay" SET "status" = 'fechado', "closedAt" = NOW(), "winnerSellerId" = ${w ? w.sellerId : null},
     "winnerStoreId" = ${w ? w.storeId : null}, "winnerSaleId" = ${w ? w.saleId : null}, "winnerValue" = ${w ? w.value : null}, "winnerAt" = ${w ? w.at : null}
@@ -309,7 +312,7 @@ const leaderOf = (sig) => String(sig || '').split('|')[0].split(':')[0];
 function tieRule(sliceKey) {
   return sliceKey === 'meias'
     ? '⚖️ Desempate: com o mesmo total de meias, fica na frente quem chegou primeiro a esse total.'
-    : `⚖️ Desempate: com ${sliceKey === 'valor' ? 'o mesmo valor' : 'o mesmo número'}, fica na frente quem fez a venda primeiro (vale a hora da venda). Só contam vendas feitas depois do giro.`;
+    : `⚖️ Desempate: com ${sliceKey === 'valor' ? 'o mesmo valor' : 'o mesmo número'}, fica na frente quem fez a venda primeiro (vale a hora da venda). Valem as vendas do dia todo, desde 00:00.`;
 }
 function rankingText(day, board, nowMs, spinner) {
   const dm = `${day.day.slice(8, 10)}/${day.day.slice(5, 7)}`;
