@@ -59,19 +59,49 @@
   var g = params.get('g') || localStorage.getItem('roleta_g');
   if (params.get('g')) localStorage.setItem('roleta_g', params.get('g'));
   var headers = {};
-  // Aberto pelo link do grupo (?g= na URL) = vale o link, mesmo com login antigo guardado no celular.
-  // Login vencido no aparelho não pode travar a roleta (Pedro 18/12: "Token inválido ou expirado").
-  if (params.get('g') && !k) headers['x-roleta-group'] = g;
-  else if (k) headers['x-roleta-key'] = k;
-  else if (localStorage.getItem('tc_token')) headers['Authorization'] = 'Bearer ' + localStorage.getItem('tc_token');
-  else if (g) headers['x-roleta-group'] = g;
+  // O giro valendo precisa do login do vendedor (dono 18/12/2026). Login guardado vai junto com o link do grupo:
+  // o servidor usa o login; se o login venceu, o link do grupo deixa olhar e a tela pede para entrar.
+  function setHeaders() {
+    headers = {};
+    if (k) headers['x-roleta-key'] = k;
+    if (localStorage.getItem('tc_token')) headers['Authorization'] = 'Bearer ' + localStorage.getItem('tc_token');
+    if (g && !k) headers['x-roleta-group'] = g;
+  }
+  setHeaders();
+  // Entrar aqui mesmo (telefone ou e-mail + senha do app), sem sair da roleta.
+  function loginForm(msg) {
+    return '<div class="card"><div style="font-weight:900;margin-bottom:6px">Para girar valendo, entre com o seu login</div>' +
+      '<div class="meta" style="margin-bottom:10px">' + esc(msg || 'O giro fica registrado no seu nome.') + '</div>' +
+      '<input id="lgUser" placeholder="Telefone ou e-mail" autocomplete="username" style="width:100%;min-height:46px;border:1px solid #ddd;border-radius:12px;padding:0 12px;font-size:16px;margin-bottom:8px">' +
+      '<input id="lgPass" type="password" placeholder="Senha" autocomplete="current-password" style="width:100%;min-height:46px;border:1px solid #ddd;border-radius:12px;padding:0 12px;font-size:16px;margin-bottom:10px">' +
+      '<button class="btn" id="lgBtn">ENTRAR</button><div id="lgErr" class="err"></div></div>';
+  }
+  function bindLogin() {
+    var b = $('lgBtn'); if (!b) return;
+    b.onclick = function () {
+      var u = String($('lgUser').value || '').trim(), p = $('lgPass').value || '';
+      if (!u || !p) { $('lgErr').textContent = 'Preencha o login e a senha.'; return; }
+      var body = { password: p };
+      if (u.indexOf('@') >= 0) body.email = u; else body.phone = u.replace(/\D/g, '');
+      b.disabled = true; b.textContent = 'ENTRANDO…';
+      fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (!j.token) throw new Error(j.error || 'Login ou senha errados.');
+          localStorage.setItem('tc_token', j.token); if (j.user) localStorage.setItem('tc_user', JSON.stringify(j.user));
+          setHeaders(); load();
+        })
+        .catch(function (e) { b.disabled = false; b.textContent = 'ENTRAR'; $('lgErr').textContent = e.message; });
+    };
+  }
   // login recusado (401) → usa o link do grupo guardado; sem link, pede para entrar de novo
   function fallbackToGroup(status) {
     if (status !== 401 || !headers.Authorization) return false;
+    localStorage.removeItem('tc_token');
     if (!g) return false;
-    delete headers.Authorization; headers['x-roleta-group'] = g; return true;
+    setHeaders(); return true;
   }
-  var LOGIN_VENCIDO = 'Seu login venceu. Abra pelo link do grupo de WhatsApp ou entre de novo no app.';
+  var LOGIN_VENCIDO = 'Seu login venceu. Entre de novo para girar.';
   var ICON = { pares: '👟', valor: '💰', pecas: '🛍️', meias: '🧦' };
   var SHORT = { pares: 'Mais pares', valor: 'Maior venda', pecas: 'Mais peças', meias: 'Mais meias' };
   var COLORS = ['#E5571E', '#1d1d1f', '#E5571E', '#1d1d1f']; // laranja da marca + preto (dono 17/12/2026)
@@ -114,12 +144,14 @@
     }
     // Roleta + botões: valendo (1 vez por dia) e por diversão (à vontade, não vale nada).
     html += '<div class="card"><div class="wheel-box"><div class="pointer"></div>' + wheelSvg(fatias) + '</div>';
+    if (d.eu) html += '<div class="meta" style="text-align:center;margin-bottom:8px">Entrou como <b>' + esc(d.eu.name) + '</b> · <a href="#" id="sair">sair</a></div>';
     if (d.podeGirar) html += '<button class="btn" id="spin">GIRAR VALENDO</button><div class="meta" style="text-align:center">Só 1 giro valendo por dia. O desafio vale para todas as lojas até as ' + esc(d.cutoff) + '.</div>';
     html += '<button class="btn sec" id="fun" style="margin-top:10px">Girar só por diversão</button><div id="funMsg" class="meta" style="text-align:center"></div><div id="spinErr" class="err"></div>';
     if (!valendo) html += '<div class="empty">Hoje ainda ninguém girou valendo.</div>' + legend(fatias);
     html += '</div>';
+    if (d.precisaLogin) html += loginForm(d.loginVencido ? 'Seu login venceu. Entre de novo; o giro fica registrado no seu nome.' : null);
     if (valendo) {
-      var quem = dia.spunBy === 'automatico' ? 'pelo sistema' : dia.spunBy === 'admin' ? 'pelo Douglas' : dia.spunBy === 'grupo' ? 'no grupo' : dia.spunBy === 'embaixador' ? 'por ' + esc(dia.embaixador && dia.embaixador.name) : 'por um vendedor';
+      var quem = d.girouNome ? 'por ' + esc(d.girouNome) : dia.spunBy === 'automatico' ? 'pelo sistema' : dia.spunBy === 'admin' ? 'pelo Douglas' : dia.spunBy === 'grupo' ? 'no grupo' : dia.spunBy === 'embaixador' ? 'por ' + esc(dia.embaixador && dia.embaixador.name) : 'por um vendedor';
       html += '<div class="card"><div class="meta" style="margin:0 0 6px;font-weight:800;color:#1d1d1f">DESAFIO DE HOJE · VALENDO</div><div class="chal">' + (ICON[dia.sliceKey] || '🎯') + ' ' + esc(dia.challenge) + '</div><div class="prize">🎁 Prêmio: ' + esc(dia.prize) + '</div>' +
         '<div class="meta">Girada ' + quem + ' às ' + hm(dia.spunAt) + ' · vale até as ' + hm(dia.cutoffAt) + ' · todas as lojas</div>';
       if (!dia.closedAt && d.falta) html += '<div class="falta">' + esc(d.falta.texto) + '</div>';
@@ -140,6 +172,8 @@
     app.innerHTML = html;
     var b = $('spin'); if (b) b.onclick = function () { doSpin(false); };
     var fb = $('fun'); if (fb) fb.onclick = function () { doSpin(true); };
+    var so = $('sair'); if (so) so.onclick = function (e) { e.preventDefault(); localStorage.removeItem('tc_token'); localStorage.removeItem('tc_user'); setHeaders(); load(); };
+    bindLogin();
   }
 
   function doSpin(fun) {
@@ -167,7 +201,7 @@
 
   function load() {
     if (!headers['x-roleta-key'] && !headers.Authorization && !headers['x-roleta-group']) {
-      $('app').innerHTML = '<div class="card empty">Abra pelo link do grupo de WhatsApp ou entre no app.<br><br><a class="btn" href="/?equipe=1">Entrar</a></div>'; return;
+      $('app').innerHTML = loginForm('Entre com o seu login de vendedor ou abra pelo link do grupo de WhatsApp.'); bindLogin(); return;
     }
     if (spinning) return;
     fetch('/api/roleta/hoje', { headers: headers, cache: 'no-store' })
@@ -177,7 +211,8 @@
         return j; }); })
       .then(function (j) { state = j; render(); })
       .catch(function (e) { if (e.retry) return load();
-        $('app').innerHTML = '<div class="card empty err">' + esc(e.message) + (e.message === LOGIN_VENCIDO ? '<br><br><a class="btn" href="/?equipe=1">Entrar</a>' : '') + '</div>'; });
+        if (e.message === LOGIN_VENCIDO) { $('app').innerHTML = loginForm(LOGIN_VENCIDO); bindLogin(); return; }
+        $('app').innerHTML = '<div class="card empty err">' + esc(e.message) + '</div>'; });
   }
   load();
   timer = setInterval(function () { if (!document.hidden) load(); }, 30000);

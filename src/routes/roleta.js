@@ -9,6 +9,15 @@ const ADMIN = ['admin', 'superadmin'];
 
 async function identify(req, res, next) {
   const g = req.query.g || req.get('x-roleta-group');
+  // Login do vendedor vale mais que o link do grupo (o giro valendo precisa do login, dono 18/12/2026).
+  // Login vencido + link do grupo → entra só para olhar.
+  if (/^Bearer\s+\S/i.test(req.get('authorization') || '')) {
+    const fail = (code) => ({ json: (body) => {
+      if (g && roleta.isGroupKey(g)) { req.group = true; req.loginVencido = true; return next(); }
+      return res.status(code).json(body);
+    } });
+    return authMiddleware(req, { status: fail, set: () => {} }, next);
+  }
   if (g) {
     if (!roleta.isGroupKey(g)) return res.status(401).json({ error: 'Link da roleta inválido.' });
     req.group = true; return next();
@@ -63,8 +72,11 @@ router.get('/hoje', async (req, res) => {
       fatias: (await roleta.slices(prisma)).map((s) => ({ key: s.key, challenge: s.challenge, prize: s.prize })),
       dia: day ? { status: day.status, sliceKey: day.sliceKey, challenge: day.challenge, prize: day.prize, spunAt: day.spunAt, spunBy: day.spunBy,
         cutoffAt: day.cutoffAt, closedAt: day.closedAt, embaixador: amb ? { name: amb.name, store: amb.store && amb.store.name } : null } : null,
-      // Gira valendo uma vez por dia, pelo link do grupo ou logado (dono 17/12/2026).
-      podeGirar: !!cfg.ativo && (!day || day.status === 'sorteado') && Date.now() < new Date(`${today}T${cfg.cutoff || '22:00'}:00-03:00`).getTime(),
+      // Gira valendo uma vez por dia, só com o login do vendedor (dono 18/12/2026: "O giro precisa ficar identificado pelo login do vendedor").
+      podeGirar: !req.group && staff(u) && !!cfg.ativo && (!day || day.status === 'sorteado') && Date.now() < new Date(`${today}T${cfg.cutoff || '22:00'}:00-03:00`).getTime(),
+      precisaLogin: !!req.group && !!cfg.ativo && (!day || day.status === 'sorteado'),
+      loginVencido: !!req.loginVencido,
+      girouNome: day && day.spunAt ? await roleta.spinnerName(prisma, day) : null,
       souEmbaixador: !!(uid && day && day.ambassadorId === uid),
       eu: u ? { id: u.id, name: u.name, posicao: mine ? mine.position : null, label: mine ? mine.label : null } : null,
       falta, vencedor: winner,
@@ -75,8 +87,9 @@ router.get('/hoje', async (req, res) => {
 
 router.post('/girar', async (req, res) => {
   try {
+    if (req.group || req.viaLink) return res.status(401).json({ error: 'Para girar valendo, entre com o seu login de vendedor.', precisaLogin: true });
     const u = await me(req);
-    if (!req.group && !staff(u)) return res.status(403).json({ error: 'A roleta é da equipe de vendas.' });
+    if (!staff(u)) return res.status(403).json({ error: 'A roleta é da equipe de vendas.' });
     const cfg = await roleta.config(prisma);
     if (!cfg.ativo) return res.status(409).json({ error: 'A roleta está desligada.' });
     const today = roleta.ymdOf(Date.now());
@@ -84,8 +97,8 @@ router.post('/girar', async (req, res) => {
     let day = await roleta.getDay(prisma, today);
     if (!day) { await roleta.draw(prisma, today, { notify: false }); day = await roleta.getDay(prisma, today); }
     if (!day || day.status !== 'sorteado') return res.status(409).json({ error: 'A roleta de hoje já foi girada valendo. Gire por diversão.' });
-    const by = req.group ? 'grupo' : (u && day.ambassadorId === u.id ? 'embaixador' : (isAdmin(u) ? 'admin' : 'vendedor'));
-    const r = await roleta.spin(prisma, today, { by, notify: false });
+    const by = day.ambassadorId === u.id ? 'embaixador' : (isAdmin(u) ? 'admin' : 'vendedor');
+    const r = await roleta.spin(prisma, today, { by, byUserId: u.id, notify: false });
     if (!r.ok) return res.status(409).json({ error: 'A roleta de hoje já foi girada.' });
     roleta.postRankingIfChanged(prisma, today).catch((e) => console.error('[roleta] ranking após giro', e.message)); // desafio no grupo na hora
     res.json({ ok: true, sliceKey: r.day.sliceKey, challenge: r.day.challenge, prize: r.day.prize });
@@ -118,11 +131,11 @@ router.get('/admin', adminOnly, async (req, res) => {
     const cfg = await roleta.config(prisma);
     const fatias = await roleta.slices(prisma, { all: true });
     const days = await prisma.$queryRaw`SELECT * FROM "RouletteDay" WHERE "day" LIKE ${month + '-%'} ORDER BY "day" DESC`;
-    const ids = [...new Set(days.flatMap((d) => [d.ambassadorId, d.winnerSellerId, d.deliveredById]).filter(Boolean))];
+    const ids = [...new Set(days.flatMap((d) => [d.ambassadorId, d.winnerSellerId, d.deliveredById, d.spunById]).filter(Boolean))];
     const users = ids.length ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
     const stores = await prisma.store.findMany({ select: { id: true, name: true } });
     const un = new Map(users.map((x) => [x.id, x.name])), sn = new Map(stores.map((x) => [x.id, x.name]));
-    const dias = days.map((d) => ({ day: d.day, status: d.status, embaixador: un.get(d.ambassadorId) || null, giradoPor: d.spunBy, spunAt: d.spunAt,
+    const dias = days.map((d) => ({ day: d.day, status: d.status, embaixador: un.get(d.ambassadorId) || null, giradoPor: d.spunBy, girou: un.get(d.spunById) || null, spunAt: d.spunAt,
       desafio: d.challenge, premio: d.prize, custo: d.costCents == null ? null : d.costCents / 100,
       vencedor: d.winnerSellerId ? { name: un.get(d.winnerSellerId), store: sn.get(d.winnerStoreId) || null, label: roleta.describe(d.sliceKey, d.winnerValue) } : null,
       entregue: d.deliveredAt ? { at: d.deliveredAt, por: un.get(d.deliveredById) || null } : null,
@@ -210,7 +223,7 @@ router.post('/admin/dias/:day/restaurar-giro', adminOnly, async (req, res) => {
     const at = new Date(b.spunAt);
     if (isNaN(at) || roleta.ymdOf(at.getTime()) !== ymd || at.getTime() > Date.now()) return res.status(400).json({ error: 'Hora do giro inválida.' });
     const rows = await prisma.$queryRaw`UPDATE "RouletteDay" SET "status" = 'girado', "sliceKey" = ${s.key}, "challenge" = ${s.challenge}, "prize" = ${s.prize},
-      "costCents" = ${s.costCents == null ? null : Number(s.costCents)}, "spunAt" = ${at}, "spunBy" = ${String(b.spunBy || 'grupo')},
+      "costCents" = ${s.costCents == null ? null : Number(s.costCents)}, "spunAt" = ${at}, "spunBy" = ${String(b.spunBy || 'grupo')}, "spunById" = ${b.spunById ? String(b.spunById) : null},
       "notes" = COALESCE("notes", '{}'::jsonb) - 'rank' - 'rankErr' - 'grupo'
       WHERE "day" = ${ymd} AND "closedAt" IS NULL AND "ambassadorId" IS NOT NULL AND ${at} < "cutoffAt" RETURNING "day"`;
     if (!rows.length) return res.status(409).json({ error: 'Dia sem roleta ou já fechado.' });
@@ -225,7 +238,7 @@ router.post('/admin/dias/:day/zerar', adminOnly, async (req, res) => {
   try {
     const n = await prisma.$executeRaw`UPDATE "RouletteDay" SET "status" = 'sorteado', "sliceKey" = NULL, "challenge" = NULL, "prize" = NULL, "costCents" = NULL,
       "spunAt" = NULL, "spunBy" = NULL, "closedAt" = NULL, "winnerSellerId" = NULL, "winnerStoreId" = NULL, "winnerSaleId" = NULL, "winnerValue" = NULL,
-      "winnerAt" = NULL, "deliveredAt" = NULL, "deliveredById" = NULL, "notes" = COALESCE("notes", '{}'::jsonb) - 'grupo' - 'rank' - 'rankErr'
+      "winnerAt" = NULL, "deliveredAt" = NULL, "deliveredById" = NULL, "spunById" = NULL, "notes" = COALESCE("notes", '{}'::jsonb) - 'grupo' - 'rank' - 'rankErr'
       WHERE "day" = ${req.params.day} AND "ambassadorId" IS NOT NULL`;
     if (!n) return res.status(404).json({ error: 'Dia sem roleta.' });
     await roleta.syncAgenda(prisma, req.params.day); // zerou → sai da agenda
