@@ -316,8 +316,13 @@ async function postRankingIfChanged(prisma, ymd, { nowMs = Date.now(), force = f
   if (!force && last && leaderOf(last.sig) === leaderOf(sig) && nowMs - new Date(last.at).getTime() < RANK_GAP_MS) return { skipped: 'espera' };
   const { sendEvolutionRaw } = require('../whatsapp');
   const r = await sendEvolutionRaw(groupJid(), rankingText(day, board, nowMs)).catch((e) => ({ ok: false, error: e.message }));
-  if (!r || !r.ok) { console.error('[roleta] ranking grupo', ymd, r && r.error); return { ok: false, error: (r && r.error) || 'erro' }; }
-  const mark = { rank: { sig, at: new Date(nowMs).toISOString() } };
+  if (!r || !r.ok) {
+    const error = String((r && r.error) || 'erro');
+    console.error('[roleta] ranking grupo', ymd, error);
+    await prisma.$executeRaw`UPDATE "RouletteDay" SET "notes" = COALESCE("notes", '{}'::jsonb) || ${JSON.stringify({ rankErr: { error, at: new Date(nowMs).toISOString() } })}::jsonb WHERE "day" = ${ymd}`;
+    return { ok: false, error };
+  }
+  const mark = { rank: { sig, at: new Date(nowMs).toISOString(), n: ((last && last.n) || 0) + 1 }, rankErr: null };
   await prisma.$executeRaw`UPDATE "RouletteDay" SET "notes" = COALESCE("notes", '{}'::jsonb) || ${JSON.stringify(mark)}::jsonb WHERE "day" = ${ymd}`;
   return { ok: true, sig };
 }
