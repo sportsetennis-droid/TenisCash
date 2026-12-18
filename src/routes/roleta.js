@@ -173,6 +173,7 @@ router.post('/admin/dias/:day/entregue', adminOnly, async (req, res) => {
       ? await prisma.$executeRaw`UPDATE "RouletteDay" SET "deliveredAt" = NULL, "deliveredById" = NULL WHERE "day" = ${req.params.day}`
       : await prisma.$executeRaw`UPDATE "RouletteDay" SET "deliveredAt" = NOW(), "deliveredById" = ${req.admin.id} WHERE "day" = ${req.params.day} AND "winnerSellerId" IS NOT NULL`;
     if (!n) return res.status(409).json({ error: 'Dia sem vencedor.' });
+    await roleta.syncAgenda(prisma, req.params.day);
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -184,6 +185,7 @@ router.post('/admin/dias/:day/zerar', adminOnly, async (req, res) => {
       "spunAt" = NULL, "spunBy" = NULL, "closedAt" = NULL, "winnerSellerId" = NULL, "winnerStoreId" = NULL, "winnerSaleId" = NULL, "winnerValue" = NULL,
       "winnerAt" = NULL, "deliveredAt" = NULL, "deliveredById" = NULL WHERE "day" = ${req.params.day} AND "ambassadorId" IS NOT NULL`;
     if (!n) return res.status(404).json({ error: 'Dia sem roleta.' });
+    await roleta.syncAgenda(prisma, req.params.day); // zerou → sai da agenda
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
