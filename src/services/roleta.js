@@ -217,15 +217,36 @@ async function close(prisma, ymd, { notify = true } = {}) {
     WHERE "day" = ${ymd} AND "closedAt" IS NULL RETURNING *`;
   if (!rows.length) return { ok: false, day: await getDay(prisma, ymd) };
   await syncAgenda(prisma, ymd);
+  const text = await resultText(prisma, rows[0]);
+  const grupo = await postResultToGroup(prisma, ymd).catch((e) => ({ ok: false, error: e.message }));
   let msg = null;
-  if (notify) {
-    const named = w ? (await namesFor(prisma, [w]))[0] : null;
-    const text = named
-      ? `🏆 *Roleta do dia — resultado*\n\n🎯 ${day.challenge}\nVencedor(a): *${named.name}*${named.store ? ` (${named.store})` : ''} com ${describe(day.sliceKey, w.value)}.\n🎁 Prêmio: *${day.prize}*\n\nParabéns! Amanhã tem roleta de novo.`
-      : `🎡 *Roleta do dia — resultado*\n\n🎯 ${day.challenge}\nNinguém pontuou hoje, então o prêmio (${day.prize}) não sai. Amanhã tem roleta de novo.`;
-    msg = await send(await sellers(prisma), () => text);
-  }
-  return { ok: true, day: rows[0], winner: w, msg };
+  if (notify) msg = await send(await sellers(prisma), () => text);
+  return { ok: true, day: rows[0], winner: w, msg, grupo };
+}
+
+// Texto do resultado (o mesmo do grupo e do privado). Leva a data: pode sair no dia seguinte se o servidor caiu às 22h.
+async function resultText(prisma, day) {
+  const dm = `${day.day.slice(8, 10)}/${day.day.slice(5, 7)}`;
+  const named = day.winnerSellerId ? (await namesFor(prisma, [{ sellerId: day.winnerSellerId, storeId: day.winnerStoreId, value: day.winnerValue }]))[0] : null;
+  return named
+    ? `🏆 *Roleta do dia ${dm} — resultado*\n\n🎯 ${day.challenge}\nVencedor(a): *${named.name}*${named.store ? ` (${named.store})` : ''} com ${describe(day.sliceKey, day.winnerValue)}.\n🎁 Prêmio: *${day.prize}*\n\nParabéns! Amanhã tem roleta de novo.`
+    : `🎡 *Roleta do dia ${dm} — resultado*\n\n🎯 ${day.challenge}\nNinguém pontuou, então o prêmio (${day.prize}) não sai. Amanhã tem roleta de novo.`;
+}
+
+// Resultado no grupo de WhatsApp da equipe (dono 18/12/2026: "Tem q mandar no grupo").
+// Mesmo caminho da agenda das 07:00 (Evolution). Sai 1 vez quando o dia fecha; o painel reenvia.
+// Grupo: EVOLUTION_GRUPO_ROLETA, senão o mesmo da agenda. ROLETA_GRUPO=off desliga.
+function groupJid() { return String(process.env.EVOLUTION_GRUPO_ROLETA || require('./agendaDaily').groupJid()).trim(); }
+async function postResultToGroup(prisma, ymd) {
+  if (String(process.env.ROLETA_GRUPO || '').toLowerCase() === 'off') return { ok: false, skipped: 'ROLETA_GRUPO=off' };
+  const day = await getDay(prisma, ymd);
+  if (!day || !day.closedAt) return { ok: false, error: 'O dia ainda não fechou.' };
+  const { sendEvolutionRaw } = require('../whatsapp');
+  const r = await sendEvolutionRaw(groupJid(), await resultText(prisma, day)).catch((e) => ({ ok: false, error: e.message }));
+  const mark = { grupo: { ok: !!(r && r.ok), error: r && r.ok ? null : String((r && r.error) || 'erro'), at: new Date().toISOString() } };
+  await prisma.$executeRaw`UPDATE "RouletteDay" SET "notes" = COALESCE("notes", '{}'::jsonb) || ${JSON.stringify(mark)}::jsonb WHERE "day" = ${ymd}`;
+  if (!mark.grupo.ok) console.error('[roleta] grupo', ymd, mark.grupo.error);
+  return mark.grupo;
 }
 
 // ---------- agenda (dono 18/12/2026: "coloque a roleta conectada com a agenda") ----------
@@ -324,5 +345,5 @@ async function comparison(prisma) {
   return { diasComRoleta: rDays.length, base: { de: ymdOf(baseFrom.getTime()), ate: ymdOf(baseTo.getTime() - 1), dias: 30 }, lojas };
 }
 
-module.exports = { syncAgenda, ensureSchema, config, slices, getDay, scoreboard, salesInWindow, liveBoard, describe, draw, spin, close, tick,
+module.exports = { postResultToGroup, resultText, syncAgenda, ensureSchema, config, slices, getDay, scoreboard, salesInWindow, liveBoard, describe, draw, spin, close, tick,
   comparison, linkFor, sellerFromLink, groupLink, isGroupKey, isPair, ymdOf, MAX_PRIZE_CENTS, DEFAULT_SLICES };

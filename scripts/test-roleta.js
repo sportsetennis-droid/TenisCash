@@ -64,3 +64,38 @@ console.log(`PASS ${pass} testes da roleta`);
   ok('zerou → sai da agenda', () => {});
   console.log(`PASS ${pass} testes da roleta (com agenda)`);
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// Resultado no grupo (dono 18/12/2026: "Tem q mandar no grupo").
+(async () => {
+  const path = require('path');
+  const sent = [];
+  require.cache[require.resolve(path.join(__dirname, '../src/whatsapp'))] = { exports: { sendEvolutionRaw: async (jid, text) => { sent.push({ jid, text }); return { ok: true }; } } };
+  const { postResultToGroup, resultText } = require('../src/services/roleta');
+  let day = { day: '2026-12-18', challenge: 'Maior valor em uma única venda', prize: 'Energético 250 ml', sliceKey: 'valor', closedAt: null,
+    winnerSellerId: 'ven', winnerStoreId: 'L', winnerValue: 899.9 };
+  const marks = [];
+  const prisma = {
+    $executeRawUnsafe: async () => 0,
+    $executeRaw: async (strings, ...v) => { if (strings.join('?').includes('"notes"')) marks.push(JSON.parse(v[0])); return 1; },
+    $queryRaw: async (strings) => (strings.join('?').includes('FROM "RouletteDay"') ? [day] : []),
+    user: { findMany: async () => [{ id: 'ven', name: 'Pedro Lima' }] },
+    store: { findMany: async () => [{ id: 'L', name: 'Sports & Tennis Praia do Bessa' }] },
+  };
+  const r0 = await postResultToGroup(prisma, '2026-12-18');
+  assert.ok(!r0.ok && sent.length === 0);
+  console.log('  ok dia aberto não manda');
+  day = { ...day, closedAt: new Date() };
+  const r1 = await postResultToGroup(prisma, '2026-12-18');
+  assert.ok(r1.ok && sent.length === 1 && sent[0].jid.endsWith('@g.us'));
+  assert.ok(sent[0].text.includes('Roleta do dia 18/12') && sent[0].text.includes('*Pedro Lima* (Sports & Tennis Praia do Bessa)') && sent[0].text.includes('Energético 250 ml'));
+  assert.ok(marks.length === 1 && marks[0].grupo.ok === true);
+  console.log('  ok fechou → resultado no grupo (e marca enviado)');
+  const t = await resultText(prisma, { ...day, winnerSellerId: null });
+  assert.ok(t.includes('Ninguém pontuou') && t.includes('18/12'));
+  console.log('  ok sem vencedor → texto "ninguém pontuou"');
+  process.env.ROLETA_GRUPO = 'off';
+  const r2 = await postResultToGroup(prisma, '2026-12-18');
+  assert.ok(!r2.ok && sent.length === 1);
+  console.log('  ok ROLETA_GRUPO=off não manda');
+  console.log('PASS testes do grupo');
+})().catch((e) => { console.error(e); process.exit(1); });

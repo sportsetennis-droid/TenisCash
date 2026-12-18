@@ -31,7 +31,7 @@
 <body>
 <div class="wrap">
   <h1>🎡 Roleta do dia</h1>
-  <div class="muted" style="margin-bottom:12px">Uma roleta para todas as lojas. Poste o link do grupo no WhatsApp. Gira valendo 1 vez por dia (ou por diversão, sem valer). Fecha às 22h. O sistema não manda mensagem para ninguém.</div>
+  <div class="muted" style="margin-bottom:12px">Uma roleta para todas as lojas. Poste o link do grupo no WhatsApp. Gira valendo 1 vez por dia (ou por diversão, sem valer). Fecha às 22h e o resultado vai sozinho para o grupo de WhatsApp.</div>
   <div id="app"><div class="card">Carregando…</div></div>
 </div>
 <script>
@@ -62,7 +62,8 @@
         '<td>' + esc(x.embaixador || '—') + (x.status !== 'sem-vendedor' && x.status !== 'sorteado' ? ' <button class="btn sec" data-zero="' + x.day + '">zerar giro</button>' : '') + (x.giradoPor === 'automatico' ? '<div class="muted">girou: sistema</div>' : x.giradoPor === 'grupo' ? '<div class="muted">girou: no grupo</div>' : '') + '</td>' +
         '<td>' + esc(x.desafio || '—') + '</td><td>' + esc(x.premio || '—') + '<div class="muted">' + brl(x.custo) + '</div></td>' +
         '<td>' + (x.vencedor ? '<b>' + esc(x.vencedor.name) + '</b><div class="muted">' + esc(x.vencedor.store || '') + ' · ' + esc(x.vencedor.label) + '</div>' : (x.status === 'fechado' ? 'Ninguém pontuou' : '—')) + '</td>' +
-        '<td>' + (x.vencedor ? (x.entregue ? '✅ ' + new Date(x.entregue.at).toLocaleDateString('pt-BR') + ' <button class="btn sec" data-undo="' + x.day + '">desfazer</button>' : '<button class="btn" data-del="' + x.day + '">Marcar entregue</button>') : '—') + '</td></tr>';
+        '<td>' + (x.vencedor ? (x.entregue ? '✅ ' + new Date(x.entregue.at).toLocaleDateString('pt-BR') + ' <button class="btn sec" data-undo="' + x.day + '">desfazer</button>' : '<button class="btn" data-del="' + x.day + '">Marcar entregue</button>') : '—') +
+          (x.fechado ? '<div class="muted">' + (x.grupo && x.grupo.ok ? 'grupo: enviado ✓' : x.grupo ? 'grupo: falhou (' + esc(x.grupo.error || '') + ')' : 'grupo: não enviado') + ' <button class="btn sec" data-grp="' + x.day + '">' + (x.grupo && x.grupo.ok ? 'reenviar' : 'mandar no grupo') + '</button></div>' : '') + '</td></tr>';
     });
     h += '</tbody></table></div>';
     h += '<div class="card"><h2>Fatias, prêmios e custo</h2><div class="muted" style="margin-bottom:8px">Prêmio até R$ 10,00. Fatia desligada não sai na roleta.</div><table><thead><tr><th>Desafio</th><th>Prêmio</th><th>Custo (R$)</th><th>Ativa</th><th></th></tr></thead><tbody>';
@@ -99,6 +100,7 @@
       };
     });
     document.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { api('/admin/dias/' + b.getAttribute('data-del') + '/entregue', { method: 'POST', body: '{}' }).then(load).catch(function (e) { alert(e.message); }); }; });
+    document.querySelectorAll('[data-grp]').forEach(function (b) { b.onclick = function () { if (!confirm('Mandar o resultado deste dia no grupo de WhatsApp?')) return; api('/admin/dias/' + b.getAttribute('data-grp') + '/grupo', { method: 'POST', body: '{}' }).then(load).catch(function (e) { alert(e.message); }); }; });
     document.querySelectorAll('[data-zero]').forEach(function (b) { b.onclick = function () { if (!confirm('Zerar o giro deste dia? A roleta volta a esperar o giro.')) return; api('/admin/dias/' + b.getAttribute('data-zero') + '/zerar', { method: 'POST', body: '{}' }).then(load).catch(function (e) { alert(e.message); }); }; });
     document.querySelectorAll('[data-undo]').forEach(function (b) { b.onclick = function () { api('/admin/dias/' + b.getAttribute('data-undo') + '/entregue', { method: 'POST', body: JSON.stringify({ desfazer: true }) }).then(load).catch(function (e) { alert(e.message); }); }; });
   }
