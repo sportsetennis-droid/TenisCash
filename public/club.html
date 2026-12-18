@@ -583,6 +583,41 @@ h1,h2,h3{font-weight:800}
 .rk.me{margin:0 -18px;padding:10px 18px;background:rgba(255,255,255,.18);border-bottom-color:transparent}
 .rk.me .pos,.rk.me .v{color:#fff}
 .fine{margin-top:16px;font-size:12.5px;color:var(--mut);text-align:center}
+/* desafios esportivos (meta no período) */
+.exc{display:block;width:100%;text-align:left;padding:16px;margin-bottom:10px;cursor:pointer}
+.exc-h{display:flex;align-items:center;gap:14px}
+.exc-h .lic,.exhome .lic{flex:none;width:44px;height:44px;border-radius:14px;background:var(--card2);display:grid;place-items:center;color:var(--acc2)}
+.exc-h .lic svg,.exhome .lic svg{width:20px;height:20px}
+.exc-h .tx{flex:1;min-width:0}
+.exc-h .tx i{display:block;font-style:normal;font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
+.exc-h .tx b{display:block;margin-top:3px;font-size:16px;font-weight:700;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.exc-h .tx span{display:block;margin-top:3px;font-size:12.5px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.exc-h .pc{font-size:30px;white-space:nowrap}
+.exc-h .pc small{font-size:.5em;opacity:.7;margin-left:1px}
+.exc .bar,.exme .bar,.exhome .bar{height:6px;border-radius:3px;background:rgba(255,255,255,.22);overflow:hidden;margin-top:14px}
+.exc .bar u,.exme .bar u,.exhome .bar u{display:block;height:100%;border-radius:3px;background:#fff;width:var(--w);animation:barIn 1s var(--ease) both}
+.wh.exc .bar,.wh.exhome .bar{background:rgba(201,62,25,.14)}
+.wh.exc .bar u,.wh.exhome .bar u{background:#D9461F}
+.exc-f{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:12.5px;color:var(--mut)}
+.exhome{display:flex;align-items:center;gap:14px;padding:16px;margin-top:10px}
+.exhome .tx{flex:1;min-width:0}
+.exhome .tx b{display:block;font-size:16px;font-weight:800;font-stretch:110%}
+.exhome .tx span{display:block;margin-top:3px;font-size:12.5px;color:var(--mut);line-height:1.35}
+.exhome .bar{margin-top:10px}
+.exhome>svg{flex:none;width:18px;height:18px;color:var(--mut)}
+.exmeta{display:grid;gap:8px;margin-top:16px;font-size:13.5px;color:var(--mut)}
+.exmeta span{display:flex;align-items:center;gap:10px}
+.exmeta svg{flex:none;width:16px;height:16px;color:var(--acc2)}
+.exmeta b{color:var(--tx)}
+.exme{margin-top:16px;padding:16px;border-radius:18px;background:var(--card2)}
+.exme-t{display:flex;align-items:baseline;justify-content:space-between}
+.exme-t span{font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
+.exme-t b{font-size:34px}
+.exme-t b small{font-size:.5em;opacity:.7;margin-left:1px}
+.exsec{margin-top:18px}
+.exh{margin-bottom:8px;font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
+.exrk{padding:4px 16px}
+.exrk .rk.me{margin:0 -16px;padding:10px 16px}
 .chal{padding:16px;margin-bottom:10px}
 .chal-h{display:flex;align-items:center;gap:14px}
 .chal-h .tx{flex:1;min-width:0}
@@ -1043,7 +1078,7 @@ function setSession(tk,user){try{if(tk)localStorage.setItem('tc_token',tk);if(us
   if(tk&&user&&!MOCK){try{var back=localStorage.getItem('club_join_return');if(back&&/^\/clube\/[a-z0-9-]+(\?convite=[A-Za-z0-9]+)?$/.test(back)){localStorage.removeItem('club_join_return');setTimeout(function(){location.href=back;},60);}}catch(e){}}
   if(tk&&!MOCK)setTimeout(pushSync,1500);}
 function resetStaff(){S.staffState='';S.ref={};S.mteam={};S.ttr={};}
-function clearSession(){try{localStorage.removeItem('tc_token');localStorage.removeItem('tc_user');}catch(e){}S.me=S.dash=S.card=S.notif=S.hist=S.chal=S.pk=null;S.cre=undefined;S.pront={};S.train={};S.rank={};S.scor={};S.histState='';resetStaff();}
+function clearSession(){try{localStorage.removeItem('tc_token');localStorage.removeItem('tc_user');}catch(e){}S.me=S.dash=S.card=S.notif=S.hist=S.chal=S.ex=S.pk=null;S.cre=undefined;S.pront={};S.train={};S.rank={};S.scor={};S.histState='';resetStaff();}
 
 /* ===================== API ===================== */
 function api(path,o){
@@ -1548,12 +1583,13 @@ function chalInbox(){return Array.isArray(S.chal)&&S.me?S.chal.filter(function(c
 function chalFind(id){var l=Array.isArray(S.chal)?S.chal:[];for(var i=0;i<l.length;i++)if(l[i].id===id)return l[i];return null;}
 function athHref(r){return '/atleta/'+encodeURIComponent(r.username||r.userId||r.id||'');}
 function vCompete(arg){
-  var tab=arg==='desafios'?'desafios':'ranking',nb=chalInbox();
+  /* "desafios" continua sendo o 1x1 (link das notificações antigas); "esportivos" = desafios de atividade (meta no período) */
+  var tab=arg==='desafios'||arg==='esportivos'?arg:'ranking',nb=chalInbox();
   var h='<div class="page detail">'+backBtn().replace('class="back"','class="back cback"')+'<div class="ptitle" style="margin-bottom:16px"><h1 class="disp">Competir</h1></div>'+
-    '<div class="cmp-top"><div class="seg" role="tablist"><a href="#/competir/ranking" data-act="cseg" class="'+(tab==='ranking'?'on':'')+'">Ranking</a><a href="#/competir/desafios" data-act="cseg" class="'+(tab==='desafios'?'on':'')+'">Desafios 1x1'+(nb?'<u>'+nb+'</u>':'')+'</a></div></div>';
+    '<div class="cmp-top"><div class="seg" role="tablist"><a href="#/competir/ranking" data-act="cseg" class="'+(tab==='ranking'?'on':'')+'">Ranking</a><a href="#/competir/esportivos" data-act="cseg" class="'+(tab==='esportivos'?'on':'')+'">Desafios</a><a href="#/competir/desafios" data-act="cseg" class="'+(tab==='desafios'?'on':'')+'">1x1'+(nb?'<u>'+nb+'</u>':'')+'</a></div></div>';
   if(S.err&&!S.dash)return h+errBox()+'</div>';
   if(!S.me||!S.dash)return h+'<div class="sk" style="height:44px;margin-top:16px;border-radius:22px"></div><div class="sk" style="height:250px;margin-top:22px;border-radius:22px"></div><div class="sk" style="height:76px;margin-top:10px;border-radius:22px"></div></div>';
-  return h+(tab==='ranking'?rankHtml():chalHtml())+'</div>';
+  return h+(tab==='ranking'?rankHtml():tab==='esportivos'?exHtml():chalHtml())+'</div>';
 }
 /* ---------- ranking F5: nível Glicko-2 (0–7 + confiabilidade), temporada, mês e circuito ---------- */
 var RKM=[['nivel','Nível'],['temporada','Temporada'],['mes','Mês'],['circuito','Circuito']];
@@ -1749,9 +1785,123 @@ function chalResult(id,who){
 }
 function competeSec(){
   var nb=chalInbox(),best=null;((S.card&&S.card.ratings)||[]).forEach(function(r){if(!best||Number(r.rating)>Number(best.rating))best=r;});
+  var ex=Array.isArray(S.ex)?S.ex.filter(function(c){return c.joined&&!c.completedAt&&!exEnded(c);}):[],top=ex[0];
+  if(S.ex==null&&S.me)setTimeout(loadEx,0);
   return '<section class="sec o7"><div class="sec-h"><h2>Competir</h2></div><div class="duo">'+
     '<a class="card ctile press" href="#/competir/ranking"><span class="lic">'+I.trophy+'</span><div><b>Ranking</b><span class="s">'+(best?'Rating '+num(best.rating,2)+' · '+esc(sportL(best.sport)):'Veja quem lidera')+'</span></div></a>'+
-    '<a class="card ctile press'+(nb?' hot wh':'')+'" href="#/competir/desafios"><span class="lic">'+I.bolt+'</span>'+(nb?'<span class="pill acc bdg">'+nb+' novo'+(nb>1?'s':'')+'</span>':'')+'<div><b>Desafios 1x1</b><span class="s">'+(nb?'Esperando sua resposta':'Chame um atleta')+'</span></div></a></div></section>';
+    '<a class="card ctile press'+(nb?' hot wh':'')+'" href="#/competir/desafios"><span class="lic">'+I.bolt+'</span>'+(nb?'<span class="pill acc bdg">'+nb+' novo'+(nb>1?'s':'')+'</span>':'')+'<div><b>Desafios 1x1</b><span class="s">'+(nb?'Esperando sua resposta':'Chame um atleta')+'</span></div></a></div>'+
+    '<a class="card exhome press" href="#/competir/esportivos"><span class="lic">'+I.target+'</span><div class="tx"><b>Desafios esportivos</b><span>'+
+      (top?esc(top.name)+' · '+exPct(top)+'%':'Corra, pedale e treine no mês. Bateu a meta, ganhou a conquista.')+'</span>'+
+      (top?'<div class="bar"><u style="--w:'+exPct(top)+'%"></u></div>':'')+'</div>'+I.chev+'</a></section>';
+}
+
+/* ===================== DESAFIOS ESPORTIVOS (meta de atividade no período) =====================
+   Backend: /api/activity-challenges (src/routes/activityChallenges.js + services/apexChallenges.js).
+   official = criado pelo admin, público; group = criado por qualquer atleta, entra pelo link de convite.
+   O progresso vem das atividades gravadas em /atividade.html dentro do período (recalculado no servidor). */
+var EXR={distance:'Distância',time:'Tempo em movimento',frequency:'Nº de atividades'};
+var EXU={distance:'km',time:'horas',frequency:'atividades'};
+var EXSP=[['RUN','Corrida'],['WALK','Caminhada'],['RIDE','Bike'],['TRAIL_RUN','Trilha'],['SWIM','Natação'],['FUNCTIONAL','Treino'],['BEACH_TENNIS','Beach tennis'],['TENNIS','Tênis'],['PADEL','Padel']];
+var NX={rule:'distance',days:30,sports:[],official:false};
+function exSpN(s){for(var i=0;i<EXSP.length;i++)if(EXSP[i][0]===s)return EXSP[i][1];return 'Atividade';}
+function exFmt(type,v){v=Number(v)||0;
+  if(type==='distance'){var k=v/1000;return num(k,k<100&&Math.round(k*10)%10?1:0)+' km';}
+  if(type==='time'){var h=Math.floor(v/3600),m=Math.round(v%3600/60);return h?h+'h'+(m?' '+m+'min':''):m+' min';}
+  v=Math.round(v);return v+' atividade'+(v===1?'':'s');}
+function exOf(type,v,t){return (type==='frequency'?Math.round(Number(v)||0):exFmt(type,v))+' de '+exFmt(type,t);}
+function exTgt(c){return Number(c&&c.ruleConfig&&c.ruleConfig.target)||0;}
+function exPct(c){var t=exTgt(c);return t?Math.min(100,Math.round((Number(c.progressValue)||0)/t*100)):0;}
+function exEnded(c){return new Date(c.endsAt)<new Date();}
+function exSoon(c){return new Date(c.startsAt)>new Date();}
+function exDate(d){return new Date(d).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});}
+function exWhen(c){
+  if(exEnded(c))return 'Encerrado em '+exDate(c.endsAt);
+  if(exSoon(c))return 'Começa '+exDate(c.startsAt);
+  var d=Math.ceil((new Date(c.endsAt)-new Date())/864e5);return d<=1?'Termina hoje':'Faltam '+d+' dias';}
+function exSports(c){var s=(c.ruleConfig&&c.ruleConfig.sportTypes)||[];return s.length?s.map(exSpN).join(', '):'Qualquer atividade';}
+function exAdmin(){return !!(S.me&&/admin/i.test(String(S.me.role||'')));}
+function exInvite(code){return location.origin+'/atividade.html#/desafio/'+encodeURIComponent(code);}
+function loadEx(){if(S.exLoading)return;S.exLoading=1;api('/activity-challenges').then(function(r){S.ex=r.challenges||[];}).catch(function(){if(!Array.isArray(S.ex))S.ex='error';}).then(function(){S.exLoading=0;redraw(true);});}
+function exCard(c){
+  var p=exPct(c),done=!!c.completedAt,end=exEnded(c);
+  var tag=c.kind==='group'?'Com os amigos':'Do Club',right=done?'<span class="pill ok">Concluído</span>':end?'<span class="pill line">Encerrado</span>':c.joined?'<b class="pc num">'+p+'<small>%</small></b>':'<span class="pill acc">Entrar</span>';
+  return '<article class="card exc press'+(c.joined&&!done&&!end?' wh':'')+'" role="button" tabindex="0" data-act="exopen" data-id="'+esc(c.id)+'">'+
+    '<div class="exc-h"><span class="lic">'+(c.kind==='group'?I.user:I.trophy)+'</span><div class="tx"><i>'+tag+'</i><b>'+esc(c.name)+'</b><span>Meta '+esc(exFmt(c.ruleType,exTgt(c)))+' · '+esc(exSports(c))+'</span></div>'+right+'</div>'+
+    (c.joined?'<div class="bar"><u style="--w:'+p+'%"></u></div><div class="exc-f"><span>'+esc(exOf(c.ruleType,c.progressValue,exTgt(c)))+'</span><span>'+esc(exWhen(c))+'</span></div>'
+      :'<div class="exc-f"><span>'+esc(exWhen(c))+'</span><span>até '+esc(exDate(c.endsAt))+'</span></div>')+'</article>';
+}
+function exHtml(){
+  var h='<button class="btn pri full chnew" data-act="exnew" style="margin-top:16px">'+I.plus+'Criar desafio com amigos</button>'+
+    (exAdmin()?'<button class="btn ghost full" data-act="exnew" data-o="1" style="margin-top:8px">'+I.trophy+'Criar desafio oficial do Club</button>':''),l=S.ex;
+  if(l==null){setTimeout(loadEx,0);return h+[1,2,3].map(function(){return '<div class="sk" style="height:120px;margin-top:12px;border-radius:22px"></div>';}).join('');}
+  if(l==='error')return h+'<div style="margin-top:16px">'+empty(I.target,'Não deu para carregar','Não foi possível abrir os desafios agora.','<button class="btn lt sm" data-act="exretry">Tentar de novo</button>')+'</div>';
+  var g={mine:[],open:[],done:[]};
+  l.forEach(function(c){if(exEnded(c)||c.completedAt)g.done.push(c);else if(c.joined)g.mine.push(c);else g.open.push(c);});
+  g.mine.sort(function(a,b){return exPct(b)-exPct(a);});
+  function grp(t,a){return a.length?'<div class="cg"><div class="grp"><h2 style="font-size:17px;font-stretch:112%">'+t+'</h2><span class="eyebrow">'+a.length+'</span></div>'+a.map(exCard).join('')+'</div>':'';}
+  var body=grp('Você está participando',g.mine)+grp('Abertos no Club',g.open)+grp('Encerrados e concluídos',g.done);
+  if(!l.length)body='<div style="margin-top:16px">'+empty(I.target,'Nenhum desafio aberto','Crie um desafio com a galera (ex.: 50 km de corrida em janeiro) e mande o link no grupo.')+'</div>';
+  return h+'<div class="chgroups">'+body+'</div>'+
+    '<a class="cta press" href="/atividade.html" style="margin-top:22px"><div class="tx"><b>Gravar atividade</b><span>Corrida, caminhada, bike e treino gravados no app contam para os desafios.</span></div>'+I.arrow+'</a>'+
+    '<p class="fine">O progresso soma as atividades gravadas dentro do período de cada desafio. Bateu a meta, ganha a conquista no seu perfil.</p>';
+}
+function exFind(id){var l=Array.isArray(S.ex)?S.ex:[];for(var i=0;i<l.length;i++)if(l[i].id===id)return l[i];return null;}
+function exOpen(id){
+  var c0=exFind(id);
+  openSheet('<div class="eyebrow acc">Desafio esportivo</div><h2 class="disp" style="margin-top:10px">'+esc(c0?c0.name:'Desafio')+'</h2><div class="sk" style="height:90px;margin-top:16px;border-radius:18px"></div><div class="sk" style="height:200px;margin-top:10px;border-radius:18px"></div>');
+  api('/activity-challenges/'+encodeURIComponent(id)).then(function(r){
+    var c=r.challenge,me=r.me,end=exEnded(c),t=exTgt(c),rk=r.ranking||[];
+    var h='<div class="eyebrow acc">'+(c.kind==='group'?'Desafio com os amigos':'Desafio oficial do Club')+'</div><h2 class="disp" style="margin-top:10px">'+esc(c.name)+'</h2>'+
+      (c.description?'<p class="lead">'+esc(c.description)+'</p>':'')+
+      '<div class="exmeta"><span>'+I.target+esc(EXR[c.ruleType]||'Meta')+': <b>'+esc(exFmt(c.ruleType,t))+'</b></span><span>'+I.cal+esc(exDate(c.startsAt))+' a '+esc(exDate(c.endsAt))+' · '+esc(exWhen(c))+'</span><span>'+I.bolt+esc(exSports(c))+'</span></div>';
+    if(me){var p=t?Math.min(100,Math.round(me.progressValue/t*100)):0;
+      h+='<div class="exme"><div class="exme-t"><span>Seu progresso</span><b class="num">'+p+'<small>%</small></b></div><div class="bar"><u style="--w:'+p+'%"></u></div><div class="exc-f"><span>'+esc(exOf(c.ruleType,me.progressValue,t))+'</span>'+
+        (me.completedAt?'<span class="pill ok">Meta batida!</span>':end?'':'<span>'+(c.ruleType==='frequency'&&Math.round(t-me.progressValue)===1?'Falta ':'Faltam ')+esc(exFmt(c.ruleType,Math.max(0,t-me.progressValue)))+'</span>')+'</div></div>';}
+    if(rk.length){h+='<div class="exsec"><div class="exh">Ranking · '+rk.length+' participante'+(rk.length>1?'s':'')+'</div><div class="card list exrk">'+rk.slice(0,20).map(function(x){var mine=S.me&&x.userId===S.me.id;
+      return '<div class="rk'+(mine?' me':'')+'"><span class="pos num">'+x.rank+'</span>'+avatar(x.name||'Atleta',null,36)+'<div class="tx"><b>'+esc(x.name||'Atleta')+(mine?' (você)':'')+'</b><span>'+esc(exFmt(c.ruleType,x.progressValue))+(x.completedAt?' · concluiu':'')+'</span></div><b class="v num">'+x.pct+'%</b></div>';}).join('')+'</div></div>';}
+    if(c.kind==='group'&&c.inviteCode&&!end){var url=exInvite(c.inviteCode);
+      h+='<div class="exsec"><div class="exh">Chamar a galera</div><div class="acts" style="margin-top:0"><a class="btn lt full" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent('Bora no desafio "'+c.name+'" no Club Sports & Tennis? '+url)+'">Mandar no WhatsApp</a><button class="btn ghost full" data-act="excopy" data-u="'+esc(url)+'">Copiar link do convite</button></div></div>';}
+    h+='<div class="serr" id="ex-err" role="alert"></div><div class="acts" style="margin-top:6px">';
+    if(!me&&!end&&c.kind!=='group')h+='<button class="btn pri full" data-act="exjoin" data-id="'+esc(c.id)+'">Entrar no desafio</button>';
+    if(me&&!end)h+='<a class="btn pri full" href="/atividade.html">Gravar atividade</a>';
+    if(me&&!(c.isOwner&&c.kind==='group'))h+='<button class="btn ghost full" data-act="exleave" data-id="'+esc(c.id)+'">Sair do desafio</button>';
+    h+='</div>';
+    if(sheetEl.classList.contains('on'))$('.body',sheetEl).innerHTML=h;
+  }).catch(function(e){if(e.status!==401&&sheetEl.classList.contains('on'))$('.body',sheetEl).innerHTML='<div style="margin-top:8px">'+empty(I.target,'Não deu para abrir',capMsg(e.message))+'</div>';});
+}
+function exJoin(id,btn){btn.disabled=true;
+  api('/activity-challenges/'+encodeURIComponent(id)+'/join',{method:'POST'}).then(function(){toast('Você entrou no desafio!');S.ex=null;loadEx();exOpen(id);})
+   .catch(function(e){btn.disabled=false;var er=$('#ex-err');if(er&&e.status!==401)er.textContent=capMsg(e.message);});}
+function exLeave(id,btn){
+  if(btn.getAttribute('data-sure')!=='1'){btn.setAttribute('data-sure','1');btn.textContent='Toque de novo para sair';return;}
+  btn.disabled=true;
+  api('/activity-challenges/'+encodeURIComponent(id)+'/leave',{method:'POST'}).then(function(){closeSheet();toast('Você saiu do desafio.');S.ex=null;loadEx();})
+   .catch(function(e){btn.disabled=false;var er=$('#ex-err');if(er&&e.status!==401)er.textContent=capMsg(e.message);});}
+function exNewSheet(official){
+  NX={rule:'distance',days:30,sports:[],official:!!official};
+  function chips(id,act,list,on){return '<div class="sheet-chips" id="'+id+'">'+list.map(function(x){return '<button type="button" class="chip'+(on(x[0])?' on':'')+'" data-act="'+act+'" data-v="'+x[0]+'">'+esc(x[1])+'</button>';}).join('')+'</div>';}
+  openSheet('<div class="eyebrow acc">'+(official?'Desafio oficial do Club':'Desafio com os amigos')+'</div><h2 class="disp" style="margin-top:10px">Novo desafio</h2>'+
+    '<p class="lead">'+(official?'Fica aberto para todo atleta do Club entrar.':'Só entra quem receber o link. Você manda no grupo depois de criar.')+'</p>'+
+    '<label class="sfield"><span>Nome</span><input class="search" id="nx-name" type="text" maxlength="80" placeholder="'+(official?'Ex.: 100 km em janeiro':'Ex.: Galera da orla · janeiro')+'" autocomplete="off"></label>'+
+    (official?'<label class="sfield"><span>Descrição (opcional)</span><input class="search" id="nx-desc" type="text" maxlength="300" placeholder="O que vale e como funciona" autocomplete="off"></label>':'')+
+    '<div class="sfield"><span>Tipo de meta</span>'+chips('nx-rule','nxrule',[['distance','Distância'],['time','Tempo'],['frequency','Nº de treinos']],function(v){return v===NX.rule;})+'</div>'+
+    '<label class="sfield"><span id="nx-ul">Meta em '+EXU[NX.rule]+'</span><input class="search" id="nx-tgt" type="number" inputmode="decimal" min="1" step="any" placeholder="50"></label>'+
+    '<div class="sfield"><span>Duração</span>'+chips('nx-days','nxdays',[['7','7 dias'],['15','15 dias'],['30','30 dias'],['60','60 dias'],['90','90 dias']],function(v){return Number(v)===NX.days;})+'</div>'+
+    '<div class="sfield"><span>Vale quais atividades (nenhuma marcada = todas)</span>'+chips('nx-sp','nxsport',EXSP,function(){return false;})+'</div>'+
+    '<div class="serr" id="nx-err" role="alert"></div><div class="acts" style="margin-top:8px"><button class="btn pri full" data-act="exsave">Criar desafio</button></div>');
+}
+function exSave(btn){
+  var name=($('#nx-name').value||'').trim(),tg=Number(String($('#nx-tgt').value||'').replace(',','.')),err=$('#nx-err');
+  if(name.length<3){err.textContent='Dê um nome com pelo menos 3 letras.';$('#nx-name').focus();return;}
+  if(!(tg>0)){err.textContent='Informe a meta em '+EXU[NX.rule]+'.';$('#nx-tgt').focus();return;}
+  var target=NX.rule==='distance'?Math.round(tg*1000):NX.rule==='time'?Math.round(tg*3600):Math.round(tg);
+  var now=new Date(),end=new Date(now.getTime()+NX.days*864e5),body={name:name,ruleType:NX.rule,target:target,startsAt:now.toISOString(),endsAt:end.toISOString(),sportTypes:NX.sports.slice()};
+  if(NX.official&&$('#nx-desc'))body.description=($('#nx-desc').value||'').trim()||null;
+  err.textContent='';btn.disabled=true;
+  api('/activity-challenges/'+(NX.official?'official':'group'),{method:'POST',body:body}).then(function(r){
+    S.ex=null;loadEx();toast('Desafio criado!');
+    if(r&&r.challenge)exOpen(r.challenge.id);else closeSheet();
+  }).catch(function(e){btn.disabled=false;if(e.status!==401)err.textContent=capMsg(e.message);});
 }
 
 /* ===================== PAPÉIS: arbitragem / treinador / organização ===================== */
@@ -2626,6 +2776,16 @@ document.addEventListener('click',function(e){
   else if(a==='pklogin'){e.preventDefault();pkLogin(el);}
   else if(a==='pkreg'){e.preventDefault();pkRegister(el);}
   else if(a==='chretry'){S.chal=null;redraw();}
+  else if(a==='exretry'){S.ex=null;redraw();}
+  else if(a==='exopen')exOpen(d.id);
+  else if(a==='exnew')exNewSheet(d.o==='1');
+  else if(a==='nxrule'){NX.rule=d.v;var rb=sheetEl.querySelectorAll('#nx-rule .chip');for(var ri=0;ri<rb.length;ri++)rb[ri].classList.toggle('on',rb[ri]===el);var ul=$('#nx-ul');if(ul)ul.textContent='Meta em '+EXU[NX.rule];var ti=$('#nx-tgt');if(ti)ti.placeholder=NX.rule==='distance'?'50':NX.rule==='time'?'10':'12';}
+  else if(a==='nxdays'){NX.days=Number(d.v)||30;var db=sheetEl.querySelectorAll('#nx-days .chip');for(var di=0;di<db.length;di++)db[di].classList.toggle('on',db[di]===el);}
+  else if(a==='nxsport'){var sx=NX.sports.indexOf(d.v);if(sx>=0)NX.sports.splice(sx,1);else NX.sports.push(d.v);el.classList.toggle('on',sx<0);}
+  else if(a==='exsave')exSave(el);
+  else if(a==='exjoin')exJoin(d.id,el);
+  else if(a==='exleave')exLeave(d.id,el);
+  else if(a==='excopy'){(navigator.clipboard?navigator.clipboard.writeText(d.u):Promise.reject()).then(function(){toast('Link copiado');}).catch(function(){toast('Não deu para copiar. Use o botão do WhatsApp.',true);});}
   else if(a==='chnew')chalNewSheet();
   else if(a==='ncsport'){NC.sport=d.s;var cs=sheetEl.querySelectorAll('#nc-sports .chip');for(var ci=0;ci<cs.length;ci++)cs[ci].classList.toggle('on',cs[ci]===el);}
   else if(a==='chsave')chalSave(el);
@@ -2643,7 +2803,8 @@ document.addEventListener('input',function(e){
   if(e.target.hasAttribute&&e.target.hasAttribute('data-otp')){otpInput(e.target);return;}
   if(e.target.id==='jq'){J.q=e.target.value;var q=J.q.toLowerCase(),rows=document.querySelectorAll('#jlist .lrow');for(var i=0;i<rows.length;i++){var n=(rows[i].querySelector('b').textContent||'').toLowerCase();rows[i].style.display=!q||n.indexOf(q)>=0?'':'none';}}
 });
-document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSheet();else if(e.target.hasAttribute&&e.target.hasAttribute('data-otp'))otpKey(e,e.target);});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSheet();else if(e.target.hasAttribute&&e.target.hasAttribute('data-otp'))otpKey(e,e.target);
+  else if((e.key==='Enter'||e.key===' ')&&e.target.classList&&e.target.classList.contains('exc')){e.preventDefault();e.target.click();}});
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&S.dash&&!PUB[curRoute().name]&&Date.now()-lastLoad>120000){lastLoad=Date.now();loadCore(true);}});
 var lastLoad=Date.now();
 
@@ -2744,6 +2905,21 @@ var mockApi=(function(){
     ch('c5',meU,U('u33','Paulo Honorato','paulohonorato'),'BEACH_TENNIS','PLAYED',null,300,{homeScore:1,awayScore:2,winnerId:'u33'}),
     ch('c6',meU,U('u28','Gustavo Trigueiro','gutrigueiro'),'FUTSAL','DECLINED',null,420)];
   function chById(id){var c=chals.filter(function(x){return x.id===id;})[0];if(!c)throw Object.assign(new Error('desafio não encontrado'),{status:404});return c;}
+  /* desafios esportivos (meta de atividade): progressValue em m (distance), s (time) ou nº (frequency) */
+  function exP(n,v){return {userId:n===me.name?uid:'u'+n.length,name:n,progressValue:v};}
+  var exs=[
+    {id:'x1',name:'100 km em dezembro',description:'Some corrida e caminhada no mês. Quem fechar 100 km ganha a conquista Dezembro de Ferro.',kind:'official',ruleType:'distance',ruleConfig:{target:100000,sportTypes:['RUN','WALK'],xp:300},startsAt:at(-17,'00:00'),endsAt:at(13,'23:59'),ownerId:null,inviteCode:null,
+      parts:[exP('Marina Lopes',88400),exP(me.name,42350),exP('Bruno Leal',61200),exP('Júlia Paiva',100800),exP('Carla Dantas',23900)]},
+    {id:'x2',name:'Galera da orla · dezembro',description:null,kind:'group',ruleType:'frequency',ruleConfig:{target:12,sportTypes:[],xp:150},startsAt:at(-10,'00:00'),endsAt:at(20,'23:59'),ownerId:uid,inviteCode:'Kq7xP2mA',
+      parts:[exP(me.name,7),exP('Thiago Cavalcanti',9),exP('Diego Farias',4)]},
+    {id:'x3',name:'20 horas de pedal no verão',description:'Vale bike na rua e no rolo.',kind:'official',ruleType:'time',ruleConfig:{target:72000,sportTypes:['RIDE'],xp:300},startsAt:at(-3,'00:00'),endsAt:at(57,'23:59'),ownerId:null,inviteCode:null,
+      parts:[exP('Paulo Honorato',14400),exP('Wagner Lucena',5400)]},
+    {id:'x4',name:'Novembro 50 km',description:null,kind:'official',ruleType:'distance',ruleConfig:{target:50000,sportTypes:['RUN'],xp:200},startsAt:at(-48,'00:00'),endsAt:at(-18,'23:59'),ownerId:null,inviteCode:null,
+      parts:[exP(me.name,52100),exP('Marina Lopes',49000)]}];
+  function exById(id){var c=exs.filter(function(x){return x.id===id;})[0];if(!c)throw Object.assign(new Error('desafio não encontrado'),{status:404});return c;}
+  function exMine(c){return c.parts.filter(function(p){return p.userId===uid;})[0]||null;}
+  function exOut(c){var p=exMine(c);return {id:c.id,name:c.name,description:c.description,kind:c.kind,ruleType:c.ruleType,ruleConfig:c.ruleConfig,startsAt:c.startsAt,endsAt:c.endsAt,isOwner:c.ownerId===uid,inviteCode:p||c.ownerId===uid?c.inviteCode:null,
+    joined:!!p,progressValue:p?p.progressValue:0,completedAt:p&&p.progressValue>=c.ruleConfig.target?at(-20,'07:00'):null};}
   var teamList=['ABC Master','Amigos CG','Brasil Sertão','Cabo Branco','Causos FC','EBN Futsal','Santa Cruz PB','Treze Master','Veteranos do Bessa'].map(function(n,i){return {entryId:'e'+i,name:n,logoUrl:null};});
   var f5prefs={push:true,types:{game_soon:true,result:true,invite:true,entry:true,challenge:true,schedule:true,training:false,info:true},labels:{game_soon:'Jogo começando (30 min antes)',result:'Resultado publicado',invite:'Convites (time e clube)',entry:'Inscrição (pedido e aprovação)',challenge:'Desafios 1x1',schedule:'Jogo agendado / horário',training:'Treinos',info:'Outros avisos'}};
   function f5rank(sp,kind,p){
@@ -2780,6 +2956,15 @@ var mockApi=(function(){
     ['GET',/^\/webauthn\/status$/,function(){return pk.on?{enrolled:true,count:1,credentials:[{id:'wc1',deviceLabel:'iPhone',createdAt:inH(-24*20),lastUsedAt:inH(-26)}]}:{enrolled:false,count:0,credentials:[]};}],
     ['POST',/^\/webauthn\/register\/options$/,function(){return {challenge:'bW9jay1yZWc',rp:{id:'clubsportsetennis.com.br',name:'Club Sports & Tennis'},user:{id:'dV9yYWZh',name:me.phone,displayName:me.name},pubKeyCredParams:[{type:'public-key',alg:-7}],excludeCredentials:[]};}],
     ['POST',/^\/webauthn\/register\/verify$/,function(m,b){if(!b.cred)throw bad('Não foi possível registrar a biometria.');pk.on=true;return {ok:true};}],
+    ['GET',/^\/activity-challenges$/,function(){if(QS.get('exfail'))throw Object.assign(new Error('falhou'),{status:500});return {challenges:QS.get('noex')?[]:exs.map(exOut)};}],
+    ['POST',/^\/activity-challenges\/(group|official)$/,function(m,b){if(!b.name||String(b.name).length<3)throw bad('nome do desafio é obrigatório');if(!(b.target>0))throw bad('meta (target) inválida');
+      var c={id:'x'+(exs.length+1),name:b.name,description:b.description||null,kind:m[1],ruleType:b.ruleType,ruleConfig:{target:b.target,sportTypes:b.sportTypes||[],xp:150},startsAt:b.startsAt,endsAt:b.endsAt,ownerId:m[1]==='group'?uid:null,inviteCode:m[1]==='group'?'Kq7xP2mA':null,parts:m[1]==='group'?[{userId:uid,name:me.name,progressValue:0}]:[]};
+      exs.push(c);return {challenge:c};}],
+    ['POST',/^\/activity-challenges\/([^/]+)\/join$/,function(m){var c=exById(m[1]);if(!exMine(c))c.parts.push({userId:uid,name:me.name,progressValue:0});return {ok:true};}],
+    ['POST',/^\/activity-challenges\/([^/]+)\/leave$/,function(m){var c=exById(m[1]);c.parts=c.parts.filter(function(p){return p.userId!==uid;});return {ok:true};}],
+    ['GET',/^\/activity-challenges\/([^/]+)$/,function(m){var c=exById(m[1]),t=c.ruleConfig.target,mine=exMine(c);
+      var rk=c.parts.slice().sort(function(a,b){return b.progressValue-a.progressValue;}).map(function(p,i){return {rank:i+1,userId:p.userId,name:p.name,progressValue:p.progressValue,pct:Math.min(100,Math.round(p.progressValue/t*100)),completedAt:p.progressValue>=t?at(-1,'08:00'):null};});
+      return {challenge:Object.assign({},c,{isOwner:c.ownerId===uid,inviteCode:mine||c.ownerId===uid?c.inviteCode:null}),me:mine?{progressValue:mine.progressValue,completedAt:mine.progressValue>=t?at(-1,'08:00'):null}:null,ranking:rk};}],
     ['GET',/^\/tournaments\/challenges\/mine$/,function(){return {challenges:chals};}],
     ['POST',/^\/tournaments\/challenges$/,function(m,b){var to=String(b.challengedUsername||'');if(!to||/^ninguem$/i.test(to))throw bad('oponente não encontrado');if(to==='rafanobrega')throw bad('não dá pra desafiar você mesmo');var c=ch('c'+Date.now(),meU,U('u_'+to,to.charAt(0).toUpperCase()+to.slice(1),to),b.sport||'TENNIS','PENDING',b.message||null,0);chals.unshift(c);return c;}],
     ['POST',/^\/tournaments\/challenges\/([^/]+)\/respond$/,function(m,b){var c=chById(m[1]);c.status={accept:'ACCEPTED',decline:'DECLINED',cancel:'CANCELED'}[b.action]||c.status;return c;}],
