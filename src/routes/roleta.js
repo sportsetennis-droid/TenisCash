@@ -124,7 +124,8 @@ router.get('/admin', adminOnly, async (req, res) => {
     const dias = days.map((d) => ({ day: d.day, status: d.status, embaixador: un.get(d.ambassadorId) || null, giradoPor: d.spunBy, spunAt: d.spunAt,
       desafio: d.challenge, premio: d.prize, custo: d.costCents == null ? null : d.costCents / 100,
       vencedor: d.winnerSellerId ? { name: un.get(d.winnerSellerId), store: sn.get(d.winnerStoreId) || null, label: roleta.describe(d.sliceKey, d.winnerValue) } : null,
-      entregue: d.deliveredAt ? { at: d.deliveredAt, por: un.get(d.deliveredById) || null } : null }));
+      entregue: d.deliveredAt ? { at: d.deliveredAt, por: un.get(d.deliveredById) || null } : null,
+      grupo: (d.notes && d.notes.grupo) || null, fechado: !!d.closedAt }));
     const comVencedor = dias.filter((d) => d.vencedor);
     const custoMes = Math.round(comVencedor.reduce((s, d) => s + (d.custo || 0), 0) * 100) / 100;
     const semCusto = comVencedor.filter((d) => d.custo == null).length;
@@ -178,12 +179,22 @@ router.post('/admin/dias/:day/entregue', adminOnly, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// Mandar (de novo) o resultado no grupo de WhatsApp.
+router.post('/admin/dias/:day/grupo', adminOnly, async (req, res) => {
+  try {
+    const r = await roleta.postResultToGroup(prisma, req.params.day);
+    if (!r.ok) return res.status(409).json({ error: r.error || r.skipped || 'Não foi possível mandar.' });
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // Zerar o giro de um dia (teste do dono): volta para "esperando o giro" com o mesmo embaixador.
 router.post('/admin/dias/:day/zerar', adminOnly, async (req, res) => {
   try {
     const n = await prisma.$executeRaw`UPDATE "RouletteDay" SET "status" = 'sorteado', "sliceKey" = NULL, "challenge" = NULL, "prize" = NULL, "costCents" = NULL,
       "spunAt" = NULL, "spunBy" = NULL, "closedAt" = NULL, "winnerSellerId" = NULL, "winnerStoreId" = NULL, "winnerSaleId" = NULL, "winnerValue" = NULL,
-      "winnerAt" = NULL, "deliveredAt" = NULL, "deliveredById" = NULL WHERE "day" = ${req.params.day} AND "ambassadorId" IS NOT NULL`;
+      "winnerAt" = NULL, "deliveredAt" = NULL, "deliveredById" = NULL, "notes" = COALESCE("notes", '{}'::jsonb) - 'grupo'
+      WHERE "day" = ${req.params.day} AND "ambassadorId" IS NOT NULL`;
     if (!n) return res.status(404).json({ error: 'Dia sem roleta.' });
     await roleta.syncAgenda(prisma, req.params.day); // zerou → sai da agenda
     res.json({ ok: true });
