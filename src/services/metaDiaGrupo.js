@@ -294,12 +294,13 @@ async function tick(prisma, { nowMs = Date.now(), send = sendGroup, story = post
   }
 
   // 2) e 3) agrupado por hora de fechamento: quem fecha no mesmo horário recebe uma mensagem só.
+  // Janela de 10 min: passou dela (servidor fora, ligado no meio do dia), não manda "faltam 2 horas" atrasado.
   const byEnd = new Map();
   for (const s of sellers) { const l = byEnd.get(s.end) || []; l.push(s); byEnd.set(s.end, l); }
   for (const [end, batch] of byEnd) {
     const pending = batch.filter((s) => !s.hit);
     if (!pending.length) continue;
-    if (nowMin >= end - 120 && nowMin < end - 60 && (await claim(prisma, day, 'duas-horas', String(end)))) {
+    if (nowMin >= end - 120 && nowMin < end - 110 && (await claim(prisma, day, 'duas-horas', String(end)))) {
       const hitters = sellers.filter((s) => s.hit && batch.some((b) => b.store && s.store && b.store.id === s.store.id));
       const msg = textoDuasHoras(batch, hitters, day, end);
       const r = await send(msg);
@@ -307,7 +308,7 @@ async function tick(prisma, { nowMs = Date.now(), send = sendGroup, story = post
       if (r && r.ok) out.duasHoras++; else out.erros++;
     }
     const longe = pending.filter((s) => s.pct < LONGE_PCT);
-    if (longe.length && nowMin >= end - 60 && nowMin < end - 30 && (await claim(prisma, day, 'uma-hora', String(end)))) {
+    if (longe.length && nowMin >= end - 60 && nowMin < end - 50 && (await claim(prisma, day, 'uma-hora', String(end)))) {
       const msg = textoUmaHora(batch, day, end);
       const r = await send(msg);
       await mark(prisma, day, 'uma-hora', String(end), r, msg, { longe: longe.length });
