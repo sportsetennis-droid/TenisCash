@@ -123,7 +123,8 @@ function normalizeScannedSize(raw) {
     if (/^\d{2}(?:\.5)?$/.test(size)) { const n = +size; if (n >= 16 && n <= 48) return size; }
   }
   const mL = s.match(/^(XXS|XS|S|L|XL|XXL|XXXL|PP|XGG|XG|GG|G|M|P)$/); // letra é universal (roupa)
-  if (mL) return mL[1];
+  // etiqueta em inglês vira a grade BR (dono 19/12; mesma tabela de src/services/tamanhoRoupa.js). 2XL+/XXS: pendente.
+  if (mL) return /^(XXS|XXL|XXXL)$/.test(mL[1]) ? null : ({ XS: 'PP', S: 'P', L: 'G', XL: 'GG' })[mL[1]] || mL[1];
   return null; // US/UK/CM/número-sem-BR/multi-valor/lixo → placeholder, nunca chuta
 }
 
@@ -215,6 +216,7 @@ async function applyBipeIfReady(tx, bipeId) {
 function normalizeManualSize(raw) {
   let s = String(raw || '').trim().toUpperCase().replace(',', '.').replace(/\s+/g, '');
   if (!s) return null;
+  s = ({ XS: 'PP', S: 'P', L: 'G', XL: 'GG' })[s] || s; // etiqueta em inglês → P/M/G/GG (dono 19/12; tabela em src/services/tamanhoRoupa.js)
   if (/^\d{2}\/\d{2}$/.test(s) && +s.slice(3) === +s.slice(0, 2) + 1 && s.split('/').every(n => +n >= 15 && +n <= 50)) return s;
   if (/^\d{2}(\.5)?$/.test(s)) {
     const n = parseFloat(s);

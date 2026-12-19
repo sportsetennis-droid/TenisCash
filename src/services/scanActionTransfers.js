@@ -7,6 +7,7 @@ const { fiscalBarcodeTarget, learnScannerBarcode, validGtin } = require('./scann
 const { applyStoreStockDelta } = require('./storeStockLedger');
 const { markConfirmed } = require('./scanActionHistory');
 const barcodePolicy = require('../../public/scanner-barcode-policy');
+const { tamanhoRoupaPt } = require('./tamanhoRoupa');
 
 const SOURCE = 'bipar-actions-v1';
 const MAX_SCANS = 500;
@@ -21,7 +22,7 @@ function hash(value) { return createHash('sha256').update(JSON.stringify(value))
 function barcodeKey(value) { return barcodePolicy.identity(value); }
 function sizeKey(value) {
   const size = String(value || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/^BR\s*/, '').replace(/\s+/g, ' ');
-  return /^(U|UNICO)$/.test(size) ? 'UNICO' : (/^\d+,\d+$/.test(size) ? size.replace(',', '.') : size);
+  return /^(U|UNICO)$/.test(size) ? 'UNICO' : (/^\d+,\d+$/.test(size) ? size.replace(',', '.') : tamanhoRoupaPt(size));
 }
 function validSize(value) {
   const size = sizeKey(value);
