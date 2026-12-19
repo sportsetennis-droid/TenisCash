@@ -58,7 +58,9 @@ router.get('/story-preview', async (req, res) => {
     const lojas = require('../config/lojasContato').LOJAS;
     const loja = lojas.find((l) => l.code === s.store.code);
     if (!loja || !loja.instagram) return res.status(400).json({ error: 'loja sem Instagram: ' + s.store.code });
-    const buf = await meta.renderStory({ first: s.first, storeCode: loja.code, storeTitle: loja.titulo, count: s.count, endMin: s.end });
+    const foto = req.query.foto || (await meta.nextPhoto(prisma, loja.code));
+    res.set('X-Foto', String(foto || ''));
+    const buf = await meta.renderStory({ first: s.first, storeCode: loja.code, storeTitle: loja.titulo, count: s.count, endMin: s.end, foto });
     res.set('Content-Type', 'image/jpeg').send(buf);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
