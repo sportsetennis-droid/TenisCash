@@ -79,7 +79,7 @@ function routeFunctions(db){
  r=await learnScannerBarcode(db,{barcode:'7909538652084',read:{sku:'DQ5471 113',marca:'NIKE'},size:'M'});
  assert.equal(r.reason,'matched');assert.equal(state.sizes.length,2);assert.equal(state.sizes[0].barcode,'196153346321');
  const funcs=routeFunctions(db);
- assert.equal(funcs.normalizeScannedSize('L'),'L');assert.equal(funcs.normalizeScannedSize('BR 40'),'40');assert.equal(funcs.normalizeScannedSize('US 10'),null);
+ assert.equal(funcs.normalizeScannedSize('L'),'G');assert.equal(funcs.normalizeScannedSize('XL'),'GG');assert.equal(funcs.normalizeScannedSize('S'),'P');assert.equal(funcs.normalizeScannedSize('XXL'),null);assert.equal(funcs.normalizeScannedSize('BR 40'),'40');assert.equal(funcs.normalizeScannedSize('US 10'),null);
  assert.equal(funcs.parseJsonSeguro('abc {"sku":"A}B","nome":"x"} extra').sku,'A}B');
  assert.ok(funcs.routes.findIndex(r=>r.use?.includes('AUTH'))>0);
  assert.ok(funcs.routes.findIndex(r=>r.path==='/captures/:id/learn-barcode')>funcs.routes.findIndex(r=>r.use?.includes('AUTH')));
