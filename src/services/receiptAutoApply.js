@@ -57,9 +57,15 @@ const SRC_SQL = "('" + SOURCE + "', '" + SOURCE_REVERSE + "')"; // literal: casa
 
 // Pode ENTRAR agora (entrada nova): lote aberto, peça reconhecida e com tamanho, bipada depois
 // do ponto de partida e do início da contagem nova da loja.
+// Bipe é código lido + foto da etiqueta salva (dono 19/12/2026: "o que caracteriza um bip? lê o
+// código de barra 100%. Nítido"). Leitura que pede foto e não tem foto arquivada não é bipe e não
+// ENTRA no estoque. Só bloqueia entrada nova; entrada já feita não sai por isso (decisão do dono).
+function semFoto(read) {
+  return !!(read && read.photoRequired && !(Array.isArray(read.photos) && read.photos.length > 0));
+}
 function deveEntrar(read, lot, round) {
   if (!lot || lot.mode !== 'receipt' || lot.status !== 'open' || !round) return false;
-  if (deveSair(read, lot)) return false;
+  if (deveSair(read, lot) || semFoto(read)) return false;
   const t = new Date(read.scannedAt).getTime();
   return t >= new Date(round.startedAt).getTime() && t >= desde();
 }
@@ -103,7 +109,7 @@ const FAMILIA_SQL = {
 // cache por lote: { ps -> familia, 'fam:<f>' -> contada?, 'ps:<id>' -> bipado? }
 async function podeEntrarAnterior(tx, read, lot, round, cache) {
   if (!lot || lot.mode !== 'receipt' || lot.status !== 'open' || !round || !round.open) return false;
-  if (deveSair(read, lot)) return false;
+  if (deveSair(read, lot) || semFoto(read)) return false;
   const t = new Date(read.scannedAt).getTime();
   if (!(t < new Date(round.startedAt).getTime()) || t < anteriorDesde()) return false;
   const ps = read.productSizeId;
@@ -309,7 +315,7 @@ async function podeDesfazer(tx, storeId, entrada, clientScanId) {
 // Reaplica o lote: soma o que deve entrar e ainda não entrou; desfaz o que saiu por motivo explícito.
 // Lote CONFIRMADO pela remessa não é mexido: a confirmação já descontou o que tinha entrado sozinho.
 async function aplicarLote(tx, lotId) {
-  const lot = await tx.scanActionLot.findUnique({ where: { sessionId: lotId }, include: { scans: true } });
+  const lot = await tx.scanActionLot.findUnique({ where: { sessionId: lotId }, include: { scans: { include: { photos: { select: { id: true }, take: 1 } } } } });
   if (!lot || lot.mode !== 'receipt' || lot.status === 'confirmed') return { aplicadas: 0, desfeitas: 0 };
   const round = await replacementRound(tx, lot.toStoreId);
   const atual = await aplicadoPorLeitura(tx, lotId);
@@ -506,4 +512,4 @@ function iniciarRecebimentoAutomatico(db) {
 }
 function estadoRecebimentoAutomatico() { return { ...JSON.parse(JSON.stringify(state)), desde: new Date(desde()).toISOString(), anteriorDesde: new Date(anteriorDesde()).toISOString(), familiaContadaMin: FAMILIA_CONTADA_MIN }; }
 
-module.exports = { SOURCE_ORIGEM, origemDoRecebimento, tirarDaOrigem, devolverAOrigem, desde, anteriorDesde, familiaDaCategoria, podeEntrarAnterior, baixarVendasArquivadas, SOURCE_VENDAS, deveSair, SOURCE, SOURCE_REVERSE, SOURCE_PAIR, SOURCE_UNPAIR, aplicarLote, parear, antesDeExcluirBipe, jaEntrouPorTamanho, jaEntrouPorLeituras, aplicarTodos, iniciarRecebimentoAutomatico, estadoRecebimentoAutomatico, deveEntrar, replacementRound };
+module.exports = { semFoto, SOURCE_ORIGEM, origemDoRecebimento, tirarDaOrigem, devolverAOrigem, desde, anteriorDesde, familiaDaCategoria, podeEntrarAnterior, baixarVendasArquivadas, SOURCE_VENDAS, deveSair, SOURCE, SOURCE_REVERSE, SOURCE_PAIR, SOURCE_UNPAIR, aplicarLote, parear, antesDeExcluirBipe, jaEntrouPorTamanho, jaEntrouPorLeituras, aplicarTodos, iniciarRecebimentoAutomatico, estadoRecebimentoAutomatico, deveEntrar, replacementRound };

@@ -53,6 +53,17 @@ async function save(db, actor, sessionId, scanId, input = {}) {
   // OCR attempt completes this same scan; retries never create another piece.
   try { saved.identification = await require('./scanPhotoRecognition').identify(db, actor, sessionId, scanId, saved.photo.id); }
   catch (_) { saved.identification = { status: 'pending', retry: true, reason: 'identification_unavailable' }; }
+  // Recebimento: a peça só entra no estoque depois da foto (receiptAutoApply.semFoto). Com a foto
+  // salva, aplica o lote na hora; se falhar, a varredura de 10 min aplica.
+  try {
+    const lot = await db.scanActionLot.findUnique({ where: { sessionId }, select: { mode: true, status: true } });
+    if (lot && lot.mode === 'receipt' && lot.status === 'open') {
+      await db.$transaction(async tx => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${'scan-action-lot:' + sessionId}))::text`;
+        return require('./receiptAutoApply').aplicarLote(tx, sessionId);
+      }, { timeout: 60000, maxWait: 15000 });
+    }
+  } catch (e) { console.warn('[recebimento automático] após foto', sessionId, e.message); }
   return saved;
 }
 async function image(db, actor, sessionId, scanId, photoId) {

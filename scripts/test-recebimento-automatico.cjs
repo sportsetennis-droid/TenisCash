@@ -306,6 +306,17 @@ async function main() {
     const le = await lote(); await leitura(le, e, new Date(T0.getTime() - 25 * 60e3));
     await aplicar(le); assert.equal(await estoque(e), 1, 'as 2 vendas consumiram o estoque antigo; a peça recebida continua');
   });
+  await t('SEM FOTO NÃO É BIPE (dono 19/12): leitura que pede foto e não tem foto não entra; com a foto entra', async () => {
+    const ps44 = await tam('47.5');
+    const l = await lote();
+    const r = await leitura(l, ps44, new Date(), { photoRequired: true });
+    await aplicar(l); assert.equal(await estoque(ps44), 0, 'sem foto não entra no estoque');
+    assert.equal(auto.semFoto({ photoRequired: true, photos: [] }), true);
+    assert.equal(auto.semFoto({ photoRequired: false }), false, 'leitura antiga, sem exigência de foto, segue como era');
+    await prisma.scanActionPhoto.create({ data: { scanId: r.clientScanId, sha256: P + 'sha', image: Buffer.from('x'), mimeType: 'image/jpeg', width: 1, height: 1, barcode: ps44.barcode, capturedAt: new Date(), uploadedById: user.id } });
+    await aplicar(l); assert.equal(await estoque(ps44), 1, 'com a foto salva, entra');
+    await aplicar(l); assert.equal(await estoque(ps44), 1, 'não soma duas vezes');
+  });
   await t('o comprado (ProductSize.stock) nunca muda', async () => {
     for (const ps of [ps39, ps40, ps41, ps42, ps43]) assert.equal((await prisma.productSize.findUnique({ where: { id: ps.id } })).stock, 5);
   });
