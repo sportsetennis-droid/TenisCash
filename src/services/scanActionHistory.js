@@ -4,13 +4,14 @@ const { createHash, randomUUID } = require('node:crypto');
 const { operator, canSend } = require('./scanTransfers');
 const { resolveBarcodeRows, aliasRows } = require('./scannerCatalog');
 const barcodePolicy = require('../../public/scanner-barcode-policy');
+const { tamanhoRoupaPt } = require('./tamanhoRoupa');
 const MAX_SCANS = 500;
 const storeSelect = { id: true, code: true, name: true, active: true };
 const id = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
 const key = value => barcodePolicy.identity(value);
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function fail(message, status = 409) { const e = new Error(message); e.status = status; throw e; }
-function sizeKey(value) { return String(value || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/^BR\s*/, '').replace(/\s+/g, ' ').replace(/^(?:U|UNICO)$/, 'UNICO').replace(/^(\d+),(\d+)$/, '$1.$2'); }
+function sizeKey(value) { return String(value || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/^BR\s*/, '').replace(/\s+/g, ' ').replace(/^(?:U|UNICO)$/, 'UNICO').replace(/^(\d+),(\d+)$/, '$1.$2').replace(/^(?:XS|S|L|XL)$/, tamanhoRoupaPt); }
 function validSize(value) { const s = sizeKey(value); return !!s && !/^(?:\?|T-|REF:|UNICO-|SEM TAMANHO|DESCONHECIDO|N\/A|(?:EAN|UPC|GTIN|BARCODE|CODIGO)(?:\b|\d))/.test(s) && !/^\d{8,}$/.test(s.replace(/\s/g, '')); }
 function uuid(value, optional = false) { if (optional && !value) return null; if (!id(value)) fail('Identificador do lote ou loja inválido.', 400); return value.toLowerCase(); }
 function clean(input = {}) {
