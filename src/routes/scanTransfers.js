@@ -13,6 +13,7 @@ function handle(fn){return async(req,res)=>{try{res.set('Cache-Control','no-stor
 router.get('/me',handle(async r=>({user:r.transferActor})));
 router.get('/actions/context',handle(r=>actions.context(prisma,r.transferActor)));
 router.post('/actions/lookup',handle(r=>actions.lookup(prisma,r.transferActor,r.body||{})));
+router.post('/actions/size',handle(r=>actions.confirmSize(prisma,r.transferActor,r.body||{})));
 router.post('/actions/drafts/sync',handle(r=>actionHistory.sync(prisma,r.transferActor,r.body||{})));
 router.post('/actions/drafts/recover',handle(r=>actionHistory.recover(prisma,r.transferActor,r.body||{})));
 router.get('/actions/history',handle(r=>actionHistory.history(prisma,r.transferActor,r.query)));
