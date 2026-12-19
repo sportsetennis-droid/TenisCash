@@ -231,6 +231,16 @@ async function mediaInsights(m) {
   return {};
 }
 
+// SÓ LEITURA: mídias da conta com o link do arquivo (fotos reais da loja para o story da meta do dia).
+router.get('/media', async (req, res) => {
+  try {
+    const acc = await resolveAccount(req.query.account || 'sportsetennis');
+    const limit = Math.min(Number(req.query.limit) || 50, 100);
+    const j = await graphGet(`${acc.id}/media`, { fields: 'id,media_type,media_url,thumbnail_url,permalink,timestamp,children{media_type,media_url}', limit: String(limit) });
+    res.json({ account: acc.username || acc.id, data: j.data || [] });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 router.get('/insights', async (req, res) => {
   try {
     const acc = await resolveAccount(req.query.account || 'sportsetennis');
