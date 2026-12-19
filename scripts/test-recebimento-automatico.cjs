@@ -22,6 +22,7 @@ const P = 'rcb-' + Date.now() + '-';
 const T0 = new Date(Date.now() - 6 * 3600e3); // início da contagem nova
 process.env.RECEBIMENTO_AUTOMATICO_DESDE = new Date(T0.getTime() + 5 * 60e3).toISOString(); // "a partir de hoje" (5 min depois do início da contagem)
 const min = (n) => new Date(T0.getTime() + n * 60e3);
+process.env.FOTO_OBRIGATORIA_DESDE = '2099-01-01T00:00:00Z'; // leituras dos testes antigos não pedem foto; o corte é testado no caso próprio
 
 async function main() {
   const loja = await prisma.store.create({ data: { code: P + 'L', name: 'Loja teste recebimento' } });
@@ -305,6 +306,24 @@ async function main() {
     await mov(-2, 'sale', new Date(T0.getTime() - 20 * 60e3));
     const le = await lote(); await leitura(le, e, new Date(T0.getTime() - 25 * 60e3));
     await aplicar(le); assert.equal(await estoque(e), 1, 'as 2 vendas consumiram o estoque antigo; a peça recebida continua');
+  });
+  await t('SEM FOTO NÃO É BIPE (dono 19/12): leitura que pede foto e não tem foto não entra; com a foto entra', async () => {
+    const psFoto = await tam('47.5');
+    const l = await lote();
+    const r = await leitura(l, psFoto, new Date(), { photoRequired: true });
+    await aplicar(l); assert.equal(await estoque(psFoto), 0, 'sem foto não entra no estoque');
+    const foto = (cod, sha) => prisma.scanActionPhoto.create({ data: { scanId: r.clientScanId, sha256: P + sha, image: Buffer.from('x'), mimeType: 'image/jpeg', width: 1, height: 1, barcode: cod, capturedAt: new Date(), uploadedById: user.id } });
+    await foto('OUTRO-CODIGO', 'sha0');
+    await aplicar(l); assert.equal(await estoque(psFoto), 0, 'foto de outro código não vale');
+    await foto(psFoto.barcode, 'sha1');
+    await aplicar(l); assert.equal(await estoque(psFoto), 1, 'com a foto do código, entra');
+    await aplicar(l); assert.equal(await estoque(psFoto), 1, 'não soma duas vezes');
+    const antiga = new Date('2026-12-01T12:00:00Z'), nova = new Date('2026-12-21T12:00:00Z');
+    const corteAntes = process.env.FOTO_OBRIGATORIA_DESDE; process.env.FOTO_OBRIGATORIA_DESDE = '2026-12-20T00:00:00-03:00';
+    assert.equal(auto.semFoto({ photoRequired: false, scannedAt: antiga, barcode: 'x' }), false, 'leitura antiga sem exigência segue como era');
+    assert.equal(auto.semFoto({ photoRequired: false, scannedAt: nova, barcode: 'x', photos: [] }), true, 'a partir do corte o servidor exige foto mesmo com photoRequired=false');
+    assert.equal(auto.semFoto({ photoRequired: true, scannedAt: nova, barcode: 'x', photos: [], migracao: true }), false, 'migração de entrada existente não é barrada');
+    process.env.FOTO_OBRIGATORIA_DESDE = corteAntes;
   });
   await t('o comprado (ProductSize.stock) nunca muda', async () => {
     for (const ps of [ps39, ps40, ps41, ps42, ps43]) assert.equal((await prisma.productSize.findUnique({ where: { id: ps.id } })).stock, 5);
