@@ -58,10 +58,12 @@ async function save(db, actor, sessionId, scanId, input = {}) {
   try {
     const lot = await db.scanActionLot.findUnique({ where: { sessionId }, select: { mode: true, status: true } });
     if (lot && lot.mode === 'receipt' && lot.status === 'open') {
+      // não espera a trava: se a varredura estiver no lote, ela mesma aplica; a tela do vendedor não fica presa
       await db.$transaction(async tx => {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${'scan-action-lot:' + sessionId}))::text`;
+        const [{ ok }] = await tx.$queryRaw`SELECT pg_try_advisory_xact_lock(hashtext(${'scan-action-lot:' + sessionId})) AS ok`;
+        if (!ok) return null;
         return require('./receiptAutoApply').aplicarLote(tx, sessionId);
-      }, { timeout: 60000, maxWait: 15000 });
+      }, { timeout: 20000, maxWait: 5000 });
     }
   } catch (e) { console.warn('[recebimento automático] após foto', sessionId, e.message); }
   return saved;

@@ -60,8 +60,19 @@ const SRC_SQL = "('" + SOURCE + "', '" + SOURCE_REVERSE + "')"; // literal: casa
 // Bipe é código lido + foto da etiqueta salva (dono 19/12/2026: "o que caracteriza um bip? lê o
 // código de barra 100%. Nítido"). Leitura que pede foto e não tem foto arquivada não é bipe e não
 // ENTRA no estoque. Só bloqueia entrada nova; entrada já feita não sai por isso (decisão do dono).
+// A foto tem que ser do MESMO código lido. Vale para toda leitura que pede foto e, no servidor, para
+// toda leitura feita a partir de FOTO_OBRIGATORIA_DESDE (tela antiga em cache manda photoRequired=false).
+// Migração de entrada que já existe (card dividido depois) não passa por aqui.
+function fotoObrigatoriaDesde() {
+  const v = Date.parse(process.env.FOTO_OBRIGATORIA_DESDE || '2026-12-20T00:00:00-03:00');
+  return Number.isFinite(v) ? v : Date.parse('2026-12-20T00:00:00-03:00');
+}
 function semFoto(read) {
-  return !!(read && read.photoRequired && !(Array.isArray(read.photos) && read.photos.length > 0));
+  if (!read || read.migracao) return false;
+  const exige = read.photoRequired || new Date(read.scannedAt).getTime() >= fotoObrigatoriaDesde();
+  if (!exige) return false;
+  const fotos = Array.isArray(read.photos) ? read.photos : [];
+  return !fotos.some((f) => f && String(f.barcode || '') === String(read.barcode || ''));
 }
 function deveEntrar(read, lot, round) {
   if (!lot || lot.mode !== 'receipt' || lot.status !== 'open' || !round) return false;
@@ -315,7 +326,7 @@ async function podeDesfazer(tx, storeId, entrada, clientScanId) {
 // Reaplica o lote: soma o que deve entrar e ainda não entrou; desfaz o que saiu por motivo explícito.
 // Lote CONFIRMADO pela remessa não é mexido: a confirmação já descontou o que tinha entrado sozinho.
 async function aplicarLote(tx, lotId) {
-  const lot = await tx.scanActionLot.findUnique({ where: { sessionId: lotId }, include: { scans: { include: { photos: { select: { id: true }, take: 1 } } } } });
+  const lot = await tx.scanActionLot.findUnique({ where: { sessionId: lotId }, include: { scans: { include: { photos: { select: { barcode: true } } } } } });
   if (!lot || lot.mode !== 'receipt' || lot.status === 'confirmed') return { aplicadas: 0, desfeitas: 0 };
   const round = await replacementRound(tx, lot.toStoreId);
   const atual = await aplicadoPorLeitura(tx, lotId);
@@ -340,7 +351,8 @@ async function aplicarLote(tx, lotId) {
     if (temEntrada && (deveSair(read, lot) || trocou)) {
       if (await podeDesfazer(tx, lot.toStoreId, ja, read.clientScanId)) {
         planos.push({ tipo: 'sai', read, ja });
-        const modo = trocou ? await comoEntra(read) : null;
+        // é a MESMA entrada mudando de tamanho (card dividido): não é entrada nova, a foto não barra
+        const modo = trocou ? await comoEntra({ ...read, migracao: true }) : null;
         if (modo) planos.push({ tipo: 'entra', read, anterior: modo === 'anterior' });
       }
     } else if (!temEntrada) {
