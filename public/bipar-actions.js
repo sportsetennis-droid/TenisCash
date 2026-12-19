@@ -107,9 +107,18 @@
   function isInventory() { return action === 'inventory'||action === 'replacement'; }
   function store(id) { return stores.find(item => item.id === id); }
   function storeName(id) { const item = store(id); return item ? item.name + (item.code ? ' (' + item.code + ')' : '') : 'Loja não selecionada'; }
-  function normalizedSize(value) { const size = String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/^BR\s*/, '').replace(',', '.').trim(); return ['U', 'UNICO'].includes(size) ? 'UNICO' : size; }
+  function normalizedSize(value) { const size = String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/^BR\s*/, '').replace(',', '.').trim(); return ['U', 'UNICO'].includes(size) ? 'UNICO' : ({ XS: 'PP', S: 'P', L: 'G', XL: 'GG' })[size] || size; }
+  // Código sem tamanho no cadastro: o vendedor digita o da etiqueta e o servidor grava (dono 19/12).
+  // Também vale depois de recuperar o lote, quando a marca sizePending não volta do servidor.
+  function sizePending(item) { const size = String(item?.product?.size || '').trim(); return !!item?.product && (!!item.product.sizePending || !size || /^(?:\?|T-|REF:|UNICO-|SEM TAMANHO|DESCONHECIDO|N\/A)/i.test(size) || /^\d{8,}$/.test(size.replace(/\s/g, ''))); }
+  async function gravarTamanhoPendente(item, typed, draft = currentDraft) {
+    const storeId = draft?.context?.mode === 'transfer' ? draft.context.fromStoreId : draft?.context?.toStoreId;
+    const data = await api('/size', { barcode: item.barcode, size: String(typed || '').trim(), storeId: storeId || '' });
+    item.product = { ...item.product, size: data.size }; delete item.product.sizePending;
+    item.confirmedSize = data.size; item.error = ''; persist(draft); return data.size;
+  }
   function sizeConflict(item) { return !!item.confirmedSize && normalizedSize(item.confirmedSize) !== normalizedSize(item.product?.size); }
-  function requiresSizeInput(item) { return item.requiresSizeConfirmation !== false || /ADIDAS/i.test(item.product?.brand || '') || sizeConflict(item); }
+  function requiresSizeInput(item) { return sizePending(item) || item.requiresSizeConfirmation !== false || /ADIDAS/i.test(item.product?.brand || '') || sizeConflict(item); }
   function message(text, error = false) { $('action-message').textContent = text; $('action-message').hidden = !text; $('action-message').className = 'transfer-message' + (error ? ' transfer-error' : ''); }
   function saveSettings() { try { localStorage.setItem(settingsKey, JSON.stringify(settings)); } catch (_) {} }
   function context() {
@@ -665,8 +674,17 @@
         const label = document.createElement('label'); label.textContent = /ADIDAS/i.test(item.product.brand) ? 'Tamanho BR na etiqueta desta caixa' : 'Tamanho escrito na etiqueta desta peça';
         const size = document.createElement('input'); size.type = 'text'; size.maxLength = 20; size.autocomplete = 'off'; size.dataset.scanSize = item.clientScanId; size.value = item.confirmedSize || ''; size.placeholder = 'Leia na etiqueta e digite aqui'; size.setAttribute('aria-label', label.textContent + ' · ' + item.barcode);
         size.addEventListener('input', () => { if (busy || read(pendingKey, null) || inflight.has(item.clientScanId)) return; item.confirmedSize = size.value.trim(); invalidate(); persist(); refresh(); });
-        const hint = document.createElement('small'); hint.textContent = 'Em calçados, use BR. Se a etiqueta divergir do cadastro, separe a peça para corrigir antes de enviar.';
+        const hint = document.createElement('small'); hint.textContent = sizePending(item) ? 'Este código está sem tamanho no cadastro. Digite o tamanho da etiqueta (L vira G, XL vira GG) e toque em Gravar tamanho.' : 'Em calçados, use BR. Se a etiqueta divergir do cadastro, separe a peça para corrigir antes de enviar.';
         label.append(size); card.append(label, hint);
+        if (sizePending(item)) {
+          const save = document.createElement('button'); save.type = 'button'; save.className = 'btn btn-secondary'; save.textContent = 'Gravar tamanho';
+          save.disabled = busy || inflight.has(item.clientScanId) || !!item.working || !!read(pendingKey, null);
+          save.onclick = async () => { if (busy || item.working || inflight.has(item.clientScanId) || read(pendingKey, null) || !size.value.trim()) return;
+            const draft = currentDraft; save.disabled = true; item.working = true;
+            try { await gravarTamanhoPendente(item, size.value, draft); } catch (error) { item.error = error.message || 'Não foi possível gravar o tamanho.'; persist(draft); }
+            item.working = false; if (currentDraft === draft) { invalidate(); renderReadings(); refresh(); } };
+          card.append(save);
+        }
       } else if (!item.product) {
         const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'btn btn-secondary'; retry.textContent = 'Ler novamente esta peça'; retry.dataset.scanId = item.clientScanId; retry.disabled = busy || inflight.has(item.clientScanId) || !!read(pendingKey, null); retry.onclick = () => openCamera(item); card.append(retry);
       }
@@ -1194,11 +1212,11 @@
     const button = $('etiq-confirm-btn');
     let size = previousSize;
     if (needsSize && !size) {
-      size = document.createElement('input'); size.id = 'action-camera-size'; size.type = 'text'; size.maxLength = 20; size.placeholder = /ADIDAS/i.test(item.product?.brand) ? 'Digite o BR desta caixa' : 'Digite o tamanho da etiqueta'; size.value = item.confirmedSize || item.ocrSize || ''; size.setAttribute('aria-label', size.placeholder); size.style.cssText = 'display:block;min-height:48px;width:100%;max-width:320px;padding:10px;font-size:20px;margin:8px auto;color:#111;background:white;border-radius:8px';
+      size = document.createElement('input'); size.id = 'action-camera-size'; size.type = 'text'; size.maxLength = 20; size.placeholder = sizePending(item) ? 'Digite o tamanho da etiqueta (ex.: M, L, 38)' : /ADIDAS/i.test(item.product?.brand) ? 'Digite o BR desta caixa' : 'Digite o tamanho da etiqueta'; size.value = item.confirmedSize || item.ocrSize || ''; size.setAttribute('aria-label', size.placeholder); size.style.cssText = 'display:block;min-height:48px;width:100%;max-width:320px;padding:10px;font-size:20px;margin:8px auto;color:#111;background:white;border-radius:8px';
       $('etiq-confirm-det').after(size);
-      size.addEventListener('input', () => { button.disabled = inflight.has(item.clientScanId) || !size.value.trim() || normalizedSize(size.value) !== normalizedSize(item.product?.size); });
+      size.addEventListener('input', () => { button.disabled = inflight.has(item.clientScanId) || !size.value.trim() || (!sizePending(item) && normalizedSize(size.value) !== normalizedSize(item.product?.size)); });
     }
-    button.textContent = item.product ? needsSize ? 'TAMANHO CONFERIDO — PRÓXIMO' : 'PRÓXIMO' : 'RELER A MESMA PEÇA'; button.disabled = inflight.has(item.clientScanId) || !!(needsSize && normalizedSize(size.value) !== normalizedSize(item.product.size)); button.style.background = item.product ? '#167541' : '#925400';
+    button.textContent = item.product ? needsSize ? 'TAMANHO CONFERIDO — PRÓXIMO' : 'PRÓXIMO' : 'RELER A MESMA PEÇA'; button.disabled = inflight.has(item.clientScanId) || !!(needsSize && (sizePending(item) ? !size.value.trim() : normalizedSize(size.value) !== normalizedSize(item.product.size))); button.style.background = item.product ? '#167541' : '#925400';
     if (!item.product || needsSize) {
       const pending = document.createElement('button'); pending.id = 'action-camera-pending'; pending.type = 'button'; pending.dataset.click = 'next-pending'; pending.textContent = 'PRÓXIMO — MANTER PENDENTE'; pending.style.cssText = 'width:100%;max-width:340px;min-height:48px;margin-top:12px;padding:10px;font-size:15px;font-weight:800;color:white;background:#555;border:1px solid #aaa;border-radius:12px'; button.after(pending);
     }
@@ -1206,7 +1224,7 @@
   }
   function cameraDetails(item) {
     $('etiq-confirm-status').textContent = item.product ? requiresSizeInput(item) ? 'Confira o tamanho na etiqueta' : 'Peça identificada' : 'Peça ainda não identificada';
-    $('etiq-confirm-det').textContent = 'Código lido: ' + item.barcode + ' · ' + (item.product ? item.product.name + ' · Cadastro: ' + item.product.size : (item.error || 'Identificação pendente. Releia a etiqueta inteira desta peça.'));
+    $('etiq-confirm-det').textContent = 'Código lido: ' + item.barcode + ' · ' + (item.product ? item.product.name + (sizePending(item) ? ' · Sem tamanho no cadastro: digite o tamanho que está na etiqueta' : ' · Cadastro: ' + item.product.size) : (item.error || 'Identificação pendente. Releia a etiqueta inteira desta peça.'));
     $('etiq-confirm-det').style.setProperty('display', 'block', 'important');
     if (item.product && requiresSizeInput(item) && item.ocrSize) $('etiq-confirm-det').textContent += ' · OCR sugeriu BR ' + item.ocrSize + '; confira na caixa.';
   }
@@ -1239,7 +1257,14 @@
       if (command !== 'next' || !cameraRead || cameraRead.working) return;
       if (!cameraRead.product || cameraRead.photoCaptureError) { retryCameraRead(cameraRead); return; }
       if (requiresSizeInput(cameraRead)) {
-        const size = $('action-camera-size')?.value.trim() || ''; if (!size || normalizedSize(size) !== normalizedSize(cameraRead.product.size)) return;
+        const size = $('action-camera-size')?.value.trim() || '';
+        if (size && sizePending(cameraRead)) {
+          const item = cameraRead; item.working = true; $('etiq-confirm-btn').disabled = true;
+          try { await gravarTamanhoPendente(item, size); } catch (error) { item.working = false; $('etiq-confirm-btn').disabled = false; $('etiq-confirm-det').textContent = 'Código lido: ' + item.barcode + ' · ' + (error.message || 'Não foi possível gravar o tamanho.'); return; }
+          item.working = false; if (cameraRead !== item) return;
+          return nextCameraRead(); // gravado e confirmado pelo servidor: segue com o tamanho devolvido
+        }
+        if (!size || normalizedSize(size) !== normalizedSize(cameraRead.product.size)) return;
         cameraRead.confirmedSize = size;
       }
       nextCameraRead();

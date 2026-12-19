@@ -7,7 +7,7 @@ const { fiscalBarcodeTarget, learnScannerBarcode, validGtin } = require('./scann
 const { applyStoreStockDelta } = require('./storeStockLedger');
 const { markConfirmed } = require('./scanActionHistory');
 const barcodePolicy = require('../../public/scanner-barcode-policy');
-const { tamanhoRoupaPt } = require('./tamanhoRoupa');
+const { tamanhoRoupaPt, normalizarTamanhoDigitado } = require('./tamanhoRoupa');
 
 const SOURCE = 'bipar-actions-v1';
 const MAX_SCANS = 500;
@@ -146,9 +146,54 @@ async function lookup(db, actor, input = {}) {
   const ps = matches[0], expected = transfer?.items.find(item => item.productSizeId === ps.id);
   if (transfer && !expected) fail('Esta peça não pertence à transferência selecionada.');
   if (!transfer && !ps.product.active) fail('Cadastro inativo. Confira o produto antes de enviar.');
+  // Código sem tamanho no cadastro (ex.: Adidas T-<EAN>): em vez de travar, a peça
+  // volta identificada e o vendedor digita o tamanho da etiqueta (confirmSize).
+  if (!transfer && ps.product.active && !validSize(ps.size) && !ps.sizeConfirmedAt && barcodeKey(ps.barcode) === barcodeKey(barcode)) {
+    return { product: { productSizeId: ps.id, name: ps.product.name, brand: ps.product.brand, size: ps.size, barcode, imageUrl: ps.product.imageUrl || null, sizePending: true },
+      requiresSizeConfirmation: true, sizePending: true };
+  }
   if (!validSize(ps.size) || (expected && sizeKey(expected.size) !== sizeKey(ps.size))) fail('O tamanho deste código está pendente ou mudou após o envio. Confira o cadastro.');
   return { product: { productSizeId: ps.id, name: expected?.productName || ps.product.name, brand: expected?.brand || ps.product.brand,
     size: ps.size, barcode, imageUrl: ps.product.imageUrl || null }, requiresSizeConfirmation: requiresSizeConfirmation(ps, expected) };
+}
+// Vendedor confirma o tamanho de um código que está sem tamanho no cadastro,
+// lendo a etiqueta/caixa (dono 19/12). A etiqueta é a fonte; confirmado nunca é
+// sobrescrito. Adidas: tamanho igual em outro código não confirmado é chute e
+// volta a pendente (a caixa vence o chute). Outras marcas: conflito, não mexe.
+async function confirmSize(db, actor, input = {}) {
+  // Só quem está bipando por uma loja vinculada à própria conta grava tamanho.
+  if (!uuid(input.storeId)) fail('Selecione a loja desta ação.', 400);
+  const actual = await actorFor(db, actor, input.storeId.toLowerCase());
+  const barcode = String(input.barcode || '').trim();
+  if (!barcodePolicy.isScanCode(barcode) || !barcodeKey(barcode)) fail('Leia o código de barras da própria peça.', 400);
+  const size = normalizarTamanhoDigitado(input.size);
+  if (!size) fail('Tamanho inválido. Digite como está na etiqueta (ex.: P, M, G, GG ou 38). 2XL/XXL: chame o gerente.', 400);
+  const matches = (await resolveCodes(db, [{ barcode }])).get(barcodeKey(barcode)) || [];
+  if (!matches.length) fail('Código não identificado. Releia a etiqueta.', 404);
+  if (matches.length !== 1) fail('Código associado a mais de uma variante. Confira o cadastro.');
+  if (barcodeKey(matches[0].barcode) !== barcodeKey(barcode)) fail('Este código é um apelido de outro código. O gerente confere o tamanho no cadastro.');
+  return serializable(db, async tx => {
+    await lockRows(tx, 'ProductSize', [matches[0].id]);
+    const ps = await tx.productSize.findUnique({ where: { id: matches[0].id }, include: { product: true } });
+    if (!ps?.product?.active) fail('Cadastro inativo. Confira o produto.');
+    if (validSize(ps.size) || ps.sizeConfirmedAt) {
+      if (validSize(ps.size) && sizeKey(ps.size) === sizeKey(size)) return { productSizeId: ps.id, size: ps.size, already: true };
+      fail('Este código já tem o tamanho ' + ps.size + ' no cadastro. Confira a etiqueta.');
+    }
+    const adidas = /adidas/i.test(ps.product.brand || '');
+    const same = (await tx.productSize.findMany({ where: { productId: ps.productId, id: { not: ps.id } } }))
+      .filter(other => validSize(other.size) && sizeKey(other.size) === sizeKey(size));
+    if (same.some(other => other.sizeConfirmedAt) || (same.length && !adidas)) fail('O tamanho ' + size + ' já está em outro código deste produto. Separe a peça para o gerente conferir.');
+    // Código que está viajando numa transferência não perde o tamanho (o recebimento travaria).
+    if (same.length && await tx.stockTransferItem.count({ where: { productSizeId: { in: same.map(other => other.id) }, transfer: { status: 'in_transit' } } })) {
+      fail('O tamanho ' + size + ' está em outro código que está em transferência. Separe a peça para o gerente conferir.');
+    }
+    for (const other of same) await tx.productSize.update({ where: { id: other.id }, data: { size: 'T-' + (other.barcode || other.id) } });
+    await tx.productSize.update({ where: { id: ps.id }, data: { size, sizeConfirmedAt: new Date() } });
+    await tx.adminAction.create({ data: { adminId: actual.id, action: 'scan-size-confirm', description: 'Tamanho ' + size + ' confirmado pela etiqueta no código ' + barcode,
+      metadata: JSON.stringify({ productSizeId: ps.id, barcode, typed: String(input.size || '').slice(0, 20), size, previous: ps.size, remanejados: same.map(o => ({ id: o.id, barcode: o.barcode, size: o.size })) }) } });
+    return { productSizeId: ps.id, size };
+  });
 }
 function block(list, code, message, extra = {}) { list.push({ code, message, ...extra }); }
 async function inspectScans(db, scans, blockers, expected = null) {
@@ -333,4 +378,4 @@ async function receiveConfirm(db, actor, id, input = {}) {
     return { transfer: publicTransfer(saved), alreadySaved: false };
   });
 }
-module.exports = { SOURCE, MAX_SCANS, context, lookup, sendPreview, sendConfirm, pending, receivePreview, receiveConfirm };
+module.exports = { SOURCE, MAX_SCANS, context, lookup, confirmSize, sendPreview, sendConfirm, pending, receivePreview, receiveConfirm };
