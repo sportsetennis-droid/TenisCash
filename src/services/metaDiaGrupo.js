@@ -168,17 +168,38 @@ function fonts() {
   ];
   return FONTS;
 }
-function bgFor(code) {
-  const p = path.join(__dirname, '../assets/meta-story', `${code}.jpg`);
-  return fs.existsSync(p) ? 'data:image/jpeg;base64,' + fs.readFileSync(p).toString('base64') : null;
+// Fotos reais de cada loja (quadros dos vídeos que a própria loja postou, sem rosto): uma pasta por loja.
+// Dono 19/12: "não quero que seja a mesma, eu quero que mude" — cada story usa a foto da loja que está há
+// mais tempo sem sair (nunca a última usada).
+const STORY_DIR = path.join(__dirname, '../assets/meta-story');
+function photosFor(code) {
+  const d = path.join(STORY_DIR, code);
+  return fs.existsSync(d) ? fs.readdirSync(d).filter((f) => /\.jpe?g$/i.test(f)).sort() : [];
+}
+function bgFor(code, foto) {
+  const list = photosFor(code);
+  const f = foto && list.includes(foto) ? foto : list[0];
+  if (!f) { // loja ainda sem pasta: a foto única antiga
+    const one = path.join(STORY_DIR, `${code}.jpg`);
+    return fs.existsSync(one) ? 'data:image/jpeg;base64,' + fs.readFileSync(one).toString('base64') : null;
+  }
+  return 'data:image/jpeg;base64,' + fs.readFileSync(path.join(STORY_DIR, code, f)).toString('base64');
+}
+async function nextPhoto(prisma, code) {
+  const list = photosFor(code);
+  if (!list.length) return null;
+  const rows = await prisma.$queryRaw`SELECT "info"->'story'->>'foto' AS foto, MAX("sentAt") AS at FROM "MetaDiaEnvio"
+    WHERE "kind" = 'parabens' AND "info"->>'store' = ${code} AND "info"->'story'->>'foto' IS NOT NULL GROUP BY 1`.catch(() => []);
+  const last = new Map(rows.map((r) => [r.foto, new Date(r.at).getTime()]));
+  return list.slice().sort((a, b) => (last.get(a) || 0) - (last.get(b) || 0))[0]; // nunca usada (0) primeiro; depois a mais antiga
 }
 const h = (type, style, children) => ({ type, props: { style, children } });
 
 // Selo "META DO DIA BATIDA" (dono 18/12: "vc informa meta do dia batida"). Linguagem de lançamento (o vendedor é o nosso lançamento do dia): foto real da loja dele inteira,
 // nome grande embaixo, "atendendo até as 22h". Sem valor de venda (número interno).
 // A parte de cima fica livre: é onde aparece a fachada/letreiro da loja.
-async function renderStory({ first, storeCode, storeTitle, count, endMin }) {
-  const bg = bgFor(storeCode);
+async function renderStory({ first, storeCode, storeTitle, count, endMin, foto }) {
+  const bg = bgFor(storeCode, foto);
   if (!bg) throw new Error('sem foto da loja ' + storeCode);
   const size = first.length <= 6 ? 230 : first.length <= 9 ? 180 : 140;
   const tree = h('div', { width: 1080, height: 1920, display: 'flex', position: 'relative', fontFamily: 'Barlow' }, [
@@ -213,7 +234,8 @@ function baseUrl() { return String(process.env.META_DIA_BASE_URL || process.env.
 async function postStory(prisma, s) {
   const loja = s.store && lojas.LOJAS.find((l) => l.code === s.store.code);
   if (!loja || !loja.instagram) return { skipped: 'loja sem Instagram' };
-  const buf = await renderStory({ first: s.first, storeCode: loja.code, storeTitle: loja.titulo, count: s.count, endMin: s.end });
+  const foto = await nextPhoto(prisma, loja.code);
+  const buf = await renderStory({ first: s.first, storeCode: loja.code, storeTitle: loja.titulo, count: s.count, endMin: s.end, foto });
   const url = `${baseUrl()}/api/meta-dia/img/${keep(buf)}.jpg`;
   const acc = await require('../routes/igPublish').resolveAccount(loja.instagram);
   const ig = require('./instagramPublisher');
@@ -221,7 +243,7 @@ async function postStory(prisma, s) {
   try {
     await require('./criacao').anotarPost(prisma, null, { conta: acc.username || loja.instagram, formato: 'story', mediaId: r && r.mediaId, link: null, legenda: null, colaboradoras: [] }, { id: null });
   } catch (e) { console.error('[metaDia] registro do story:', e.message); }
-  return { ok: true, account: loja.instagram, mediaId: r && r.mediaId };
+  return { ok: true, account: loja.instagram, mediaId: r && r.mediaId, foto };
 }
 
 // ---------------- envio ----------------
@@ -323,4 +345,4 @@ async function envios(prisma, day) {
   return prisma.$queryRaw`SELECT "kind","key","ok","error","message","info","sentAt" FROM "MetaDiaEnvio" WHERE "day" = ${day} ORDER BY "sentAt"`;
 }
 
-module.exports = { ativo, setAtivo, ensureSchema, painel, tick, renderStory, image, envios, textoParabens, textoDuasHoras, textoUmaHora, PARABENS, DUAS_HORAS, UMA_HORA, postStory };
+module.exports = { nextPhoto, photosFor, ativo, setAtivo, ensureSchema, painel, tick, renderStory, image, envios, textoParabens, textoDuasHoras, textoUmaHora, PARABENS, DUAS_HORAS, UMA_HORA, postStory };
