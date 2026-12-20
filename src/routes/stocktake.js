@@ -316,6 +316,20 @@ router.get('/sellers', async (req, res) => {
   }
 });
 
+// Aparelhos com leituras de contagem ainda não enviadas (dono 14/11/2026). Só informa contagem;
+// nunca cria bipe nem mexe em estoque.
+const devicePending=()=>require('../services/scannerDevicePending');
+const devicePendingLast=new Map();
+// Fica ANTES da trava de administrador: quem informa é o celular do vendedor logado.
+router.post('/device-pending', express.json({limit:'32kb'}), authMiddleware, async (req,res)=>{
+  try{
+    const id=String(req.body?.deviceId||'');const now=Date.now();
+    if(now-(devicePendingLast.get(id)||0)<5000)return res.json({ok:true,throttled:true});
+    devicePendingLast.set(id,now);if(devicePendingLast.size>5000)devicePendingLast.clear();
+    res.json(await devicePending().report(prisma,req.body||{},req.headers['user-agent']));
+  }catch(e){res.status(e.status||500).json({ok:false,error:e.message});}
+});
+
 // POST /api/stocktake/bipe → registra bipe + retorna produto (se achou)
 //
 // HOTFIX-BIPE: bipe é SALVO PRIMEIRO (StocktakeBipe.create), só depois
@@ -1213,20 +1227,6 @@ router.get('/etiqueta-status', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-
-// Aparelhos com leituras de contagem ainda não enviadas (dono 14/11/2026). Só informa contagem;
-// nunca cria bipe nem mexe em estoque.
-const devicePending=()=>require('../services/scannerDevicePending');
-const devicePendingLast=new Map();
-// Fica ANTES da trava de administrador: quem informa é o celular do vendedor logado.
-router.post('/device-pending', express.json({limit:'32kb'}), authMiddleware, async (req,res)=>{
-  try{
-    const id=String(req.body?.deviceId||'');const now=Date.now();
-    if(now-(devicePendingLast.get(id)||0)<5000)return res.json({ok:true,throttled:true});
-    devicePendingLast.set(id,now);if(devicePendingLast.size>5000)devicePendingLast.clear();
-    res.json(await devicePending().report(prisma,req.body||{},req.headers['user-agent']));
-  }catch(e){res.status(e.status||500).json({ok:false,error:e.message});}
-});
 
 // ============== ADMIN ==============
 
