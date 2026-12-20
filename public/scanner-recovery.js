@@ -29,6 +29,11 @@
     } catch (_) { return null; }
   }
 
+  // Entrada desta pessoa neste aparelho: o relatório só é aceito de quem está logado.
+  function authToken() {
+    try { return root.sessionStorage.getItem('tc_transfer_token') || root.localStorage.getItem('loja_token') || root.localStorage.getItem('tc_token') || root.localStorage.getItem('tc_admin_token') || ''; } catch (_) { return ''; }
+  }
+
   // Mesmo critério do contador "no aparelho/aguardando envio" da tela de bipagem.
   function stateOf(item) {
     const currentPhoto = item.capId && Number(item.capIdPhotoRevision || 0) === Number(item.photoRevision || 0);
@@ -114,7 +119,7 @@
   }
 
   function report(state, force) {
-    const id = deviceId(); if (!id) return;
+    const id = deviceId(), token = authToken(); if (!id || !token) return;
     const sig = JSON.stringify([state.localCount, state.pendingCount, state.byRound.map(r => [r.roundId, r.local, r.pending])]);
     const last = read(REPORT_KEY, {});
     // Informa quando muda, e no máximo a cada 5 min mesmo sem mudança (aparelho "vivo").
@@ -122,7 +127,7 @@
     if (!force && !state.localCount && !state.pendingCount && !last.sig) return; // aparelho que nunca bipou: nada a informar
     try { root.localStorage.setItem(REPORT_KEY, JSON.stringify({ sig, at: Date.now() })); } catch (_) {}
     try {
-      root.fetch('/api/stocktake/device-pending', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+      root.fetch('/api/stocktake/device-pending', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, keepalive: true,
         body: JSON.stringify({ deviceId: id, page: root.location.pathname, ...state }) }).catch(() => {});
     } catch (_) {}
   }
