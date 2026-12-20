@@ -739,8 +739,11 @@
       // Older saved reads predate operationType. Resolve their original round
       // before allowing public inventory rules, never infer it from the screen.
       const round = window.ScannerRound?.current?.();
-      if (!round || round.id !== item.roundId || round.storeId !== item.storeId) return false;
-      operation = round.operationType || 'inventory';
+      if (round && round.id === item.roundId && round.storeId === item.storeId) operation = round.operationType || 'inventory';
+      // Outside the original round (transfer screen, another store) the type is
+      // unknown: use the strictest rule, only the same signed-in person sends it.
+      // The server still validates the round, store and scan identity.
+      else return !!item.roundId && !!actor && !!token && !!item.sellerId && actor.id === item.sellerId && allowed.includes(item.storeId);
     }
     if (operation !== 'inventory' && operation !== 'replacement') return false;
     // Legacy public inventory keeps its existing operator selection. A

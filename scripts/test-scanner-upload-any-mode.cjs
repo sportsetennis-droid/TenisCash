@@ -31,6 +31,21 @@ function section(start, end) { const a = html.indexOf(start); assert.ok(a >= 0, 
   const body = actions.slice(start, actions.indexOf('\n  }', start));
   assert.ok(!/isInventory\(\)/.test(body), 'canUploadStocktake não pode recusar por causa do modo da tela');
 
+  // Leitura antiga sem tipo, com a tela fora da rodada original: só a mesma pessoa logada envia.
+  const may = (actor, round, item = {}) => vm.runInNewContext(body + '\n  }\ncanUploadStocktake(item)', { window: { ScannerRound: { current: () => round } },
+    actor, token: actor ? 't' : '', allowed: ['loja03'], action: 'transfer', item: { roundId: 'r26', storeId: 'loja03', sellerId: 'u1', ...item } });
+  assert.equal(may({ id: 'u1' }, null), true, 'a mesma pessoa envia com a tela em transferência');
+  assert.equal(may({ id: 'u2' }, null), false, 'outra pessoa não envia a leitura');
+  assert.equal(may(null, null), false, 'sem login não envia');
+  assert.equal(may({ id: 'u1' }, null, { storeId: 'outra' }), false, 'loja não permitida não envia');
+  assert.equal(may({ id: 'u1' }, null, { roundId: null }), false, 'sem rodada não envia');
+  assert.equal(may(null, { id: 'r26', storeId: 'loja03', operationType: 'inventory' }), true, 'inventário da rodada aberta continua igual');
+
+  // 4) O aviso ao escritório leva o login e passa antes da trava de administrador.
+  const route = fs.readFileSync(path.join(__dirname, '../src/routes/stocktake.js'), 'utf8');
+  assert.ok(route.indexOf("router.post('/device-pending'") > 0 && route.indexOf("router.post('/device-pending'") < route.indexOf('router.use(authMiddleware, (req, res, next)'), 'celular do vendedor consegue informar');
+  assert.match(fs.readFileSync(path.join(__dirname, '../public/scanner-recovery.js'), 'utf8'), /Authorization: 'Bearer ' \+ token/);
+
   // 3) A fila de fotos e a retomada não têm mais trava de modo.
   const fila = section('  async function enviarFila() {', '  let etiqStatusOffset');
   assert.ok(!/isInventory\(\)\) return;/.test(fila), 'enviarFila não pode parar ao trocar de modo');
