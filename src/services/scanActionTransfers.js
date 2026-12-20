@@ -104,7 +104,11 @@ async function resolveCodes(db, scans, inactiveExpected = []) {
     // A product disabled after dispatch remains receivable as the exact sent
     // variant. Its reviewed alias is evidence too; it never enables a new send.
     const inactiveAliases = inactiveExpected.filter(size => !size.product.active && size.product.aiContext?.scannerBarcodeAliases?.[key]?.size === size.size);
-    result.set(key, [...new Map([...direct, ...aliases, ...inactiveAliases].map(row => [row.id, row])).values()]);
+    const found = [...new Map([...direct, ...aliases, ...inactiveAliases].map(row => [row.id, row])).values()];
+    // Card desativado com o mesmo código não disputa com o card ativo (mesma regra
+    // da contagem). Só continua valendo se for a variante enviada na transferência.
+    const usable = found.filter(row => row.product?.active || inactiveExpected.some(size => size.id === row.id));
+    result.set(key, usable.length ? usable : found);
   }
   return result;
 }
