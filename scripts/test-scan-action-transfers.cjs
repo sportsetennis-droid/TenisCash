@@ -369,6 +369,19 @@ async function test(name, work) {
     await receiveReview(f, second.transfer.id, f.receive([f.scan()]));
   });
 
+  await test('an inactive card sharing the barcode never disputes the active card; two active cards still block', async () => {
+    const f = await fixture();
+    const old = await db.product.create({ data: { name: 'Old inactive card', sku: 'OLD-' + randomUUID(), brand: 'OTHER', category: 'bola', price: 1, active: false,
+      sizes: { create: { size: '24', barcode: f.size.barcode, stock: 18 } } } });
+    assert.equal((await service.lookup(db, f.sender, { barcode: f.size.barcode })).product.productSizeId, f.size.id);
+    const sent = await sendOne(f);
+    const received = await service.lookup(db, f.receiver, { barcode: f.size.barcode, transferId: sent.transfer.id, storeId: f.to.id });
+    assert.equal(received.product.productSizeId, f.size.id);
+    await receiveReview(f, sent.transfer.id, f.receive([f.scan()]));
+    await db.product.update({ where: { id: old.id }, data: { active: true } });
+    await assert.rejects(service.lookup(db, f.sender, { barcode: f.size.barcode }), /mais de uma variante/);
+  });
+
   await test('an item made inactive after dispatch can still be received as the exact shipped variant', async () => {
     const f = await fixture(), sent = await sendOne(f);
     await db.product.update({ where: { id: f.product.id }, data: { active: false } });
