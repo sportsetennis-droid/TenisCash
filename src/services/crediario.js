@@ -3,7 +3,7 @@
 // Sem juros e sem multa: a parcela é o valor da compra dividido. Valores em centavos.
 
 const DEFAULT_LIMIT_CENTS = Number(process.env.CREDIARIO_LIMITE_PADRAO_CENTS || 50000); // R$ 500 (dono 15/12/2026)
-const MAX_INSTALLMENTS = Number(process.env.CREDIARIO_MAX_PARCELAS || 12);
+const MAX_INSTALLMENTS = Number(process.env.CREDIARIO_MAX_PARCELAS || 4); // até 4x (dono 21/12/2026)
 const TZ_MS = 3 * 3600000;
 const uid = () => require('crypto').randomUUID();
 const ymd = (d) => new Date(new Date(d).getTime() - TZ_MS).toISOString().slice(0, 10);

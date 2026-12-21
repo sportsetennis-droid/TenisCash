@@ -92,7 +92,7 @@
       <div class="card"><h2>Lançar compra</h2>
         <label>O que foi comprado</label><input id="pDesc" maxlength="200" placeholder="Ex.: Tênis Olympikus 42">
         <div class="row"><div><label>Valor total (R$)</label><input id="pTotal" inputmode="decimal" placeholder="0,00"></div>
-          <div><label>Parcelas</label><select id="pN">${Array.from({ length: DATA.maxInstallments || 12 }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></div></div>
+          <div><label>Parcelas</label><select id="pN">${Array.from({ length: DATA.maxInstallments || 4 }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></div></div>
         <div class="row"><div><label>Data da compra</label><input id="pDate" type="date" value="${today()}"></div><div><label>1º vencimento</label><input id="pFirst" type="date"></div></div>
         <div class="chk"><input id="pForce" type="checkbox"><label for="pForce" style="margin:0">Compra antiga: lançar mesmo acima do limite</label></div>
         <p><button id="addBuy">Lançar no cartão</button></p><p class="s">Sem juros. Se o 1º vencimento ficar vazio, é 1 mês depois da compra.</p></div>
