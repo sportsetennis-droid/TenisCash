@@ -834,6 +834,21 @@ router.get('/sellers', async (req, res) => {
   }
 });
 
+// ==================== BLOQUEIO TOTAL DE PESSOA (conta + telefone + CPF) ====================
+for (const acao of ['block', 'unblock']) {
+  router.post('/users/:id/' + acao, async (req, res) => {
+    try {
+      if (!['admin', 'superadmin'].includes(req.userRole)) return res.status(403).json({ error: 'Somente a administração pode bloquear' });
+      const bloqueio = require('../services/acessoBloqueado');
+      res.json(await bloqueio[acao](prisma, req.params.id, { note: req.body && req.body.note, actorId: req.userId }));
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message });
+      console.error('Erro no bloqueio:', err.message);
+      res.status(500).json({ error: 'Erro ao alterar o bloqueio' });
+    }
+  });
+}
+
 // ==================== REMOVER VENDEDOR (volta pra user) ====================
 router.post('/seller/remove', async (req, res) => {
   try {

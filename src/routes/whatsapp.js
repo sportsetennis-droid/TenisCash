@@ -338,6 +338,9 @@ router.post('/evolution', async (req, res) => {
     // CRM: todo contato que escreve no privado entra no CRM da S&T (com ou sem robô).
     const crmReg = !isGroup ? await crm.registerFromEvolution(instance, body).catch(() => null) : null;
 
+    // Número bloqueado pelo dono: a mensagem fica registrada, mas nada responde (agente, robô, funções).
+    if (await require('../services/acessoBloqueado').isBlocked(prisma, { phone }).catch(() => false)) return;
+
     // DONO: "IA OFF" / "IA ON" / "IA STATUS" — funciona com o robô ligado ou desligado.
     // Só confere na Evolution quando a mensagem pediria um poder (dono ou vendedor) — cliente comum segue igual.
     let genuine = null;
