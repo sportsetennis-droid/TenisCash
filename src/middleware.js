@@ -43,6 +43,9 @@ prisma.$use(async (params, next) => {
 // REGRA TOTAL (dono 28/11/2026): proibido markup abaixo de 100% — preço nunca abaixo de custo × 2.
 require('./services/markupMinimo').instalarTravaMarkup(prisma);
 
+// Bloqueio total de pessoa (dono 21/12/2026): telefone/CPF bloqueado não cria nem reativa conta.
+require('./services/acessoBloqueado').instalarTrava(prisma);
+
 // Liga Aberta F0: sem segredo padrão. Produção sem JWT_SECRET derruba o boot
 // (o Railway mantém a versão anterior); fora de produção, segredo aleatório.
 const JWT_SECRET = resolveJwtSecret();

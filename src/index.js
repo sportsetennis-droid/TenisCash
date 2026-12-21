@@ -216,6 +216,8 @@ app.use('/api/auth/', authLimiter);
 // JWT validation. Anonymous/public traffic and service webhook keys keep their
 // original authentication flow.
 app.use('/api', designIsolationMiddleware);
+// Telefone ou CPF bloqueado pelo dono não entra, não se cadastra e não recebe código.
+app.use(['/api/auth', '/api/tournaments', '/api/rh'], require('./services/acessoBloqueado').guard(require('./middleware').prisma));
 
 // Rotas
 // TEMPORÁRIO (remover após uso): re-pull foto 2026 COM COR, fora de /api/admin. Guard por ?g=.
