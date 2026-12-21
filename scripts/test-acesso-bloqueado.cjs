@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 if (!/@(127\.0\.0\.1|localhost)[:/]/.test(process.env.DATABASE_URL || '')) { console.error('Use só com banco local de teste.'); process.exit(1); }
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'ci-somente-teste';
+process.env.RESEND_API_KEY = process.env.RESEND_API_KEY || 're_teste'; // nada é enviado
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
