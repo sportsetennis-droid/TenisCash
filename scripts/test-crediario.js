@@ -10,7 +10,7 @@ assert.equal(p.reduce((s, x) => s + x.amountCents, 0), 10000);
 assert.equal(schedule(4990, 1, '2027-01-10')[0].amountCents, 4990);
 assert.throws(() => schedule(0, 1, '2027-01-10'));
 assert.throws(() => schedule(100, 0, '2027-01-10'));
-assert.throws(() => schedule(100, 13, '2027-01-10'));
+assert.throws(() => schedule(10000, 5, '2027-01-10'));
 assert.throws(() => schedule(100, 2, '10/01/2027'));
 const s = summarize({ limitCents: 50000 }, [
   { amountCents: 10000, paidCents: 10000, dueDate: '2026-11-10' },
