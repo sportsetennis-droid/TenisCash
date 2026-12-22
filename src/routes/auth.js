@@ -779,7 +779,17 @@ function servedSupervisorVersion() {
 router.post('/agent-control/poll', async (req, res) => {
   try {
     const store = await agentTokenStore(req);
-    if (!store) { agentPollState.invalidToken++; agentPollState.lastInvalidAt = new Date().toISOString(); return res.status(401).json({ error: 'token de agente inválido' }); }
+    if (!store) {
+      agentPollState.invalidToken++; agentPollState.lastInvalidAt = new Date().toISOString();
+      // Só o hash (sha256) da credencial apresentada + hostname: identifica a máquina sem expor segredo.
+      try {
+        const tok = String(req.headers['x-agent-token'] || '').trim();
+        const h = _agCrypto.createHash('sha256').update(tok).digest('hex');
+        agentPollState.invalidByHash = agentPollState.invalidByHash || {};
+        agentPollState.invalidByHash[h] = { host: (req.body && req.body.hostname) || null, sup: (req.body && req.body.supervisorVersion) || null, len: tok.length, at: new Date().toISOString() };
+      } catch (_) {}
+      return res.status(401).json({ error: 'token de agente inválido' });
+    }
     const b = req.body || {};
     agentPollState.byStore[store.code] = { at: new Date().toISOString(), host: b.hostname || null, sup: b.supervisorVersion || null };
     await prisma.machineHeartbeat.upsert({
