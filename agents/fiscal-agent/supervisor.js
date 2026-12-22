@@ -26,7 +26,7 @@ try {
   });
 } catch {}
 
-const VERSION = '1.2';
+const VERSION = '1.3';
 const CENTRAL = (process.env.CENTRAL_URL || 'https://teniscash.com.br').replace(/\/$/, '');
 const TOKEN = (process.env.AGENT_TOKEN || '').trim();
 const AGENT_PORT = parseInt(process.env.PORT || '8765', 10);
@@ -157,6 +157,21 @@ async function capturePull(args) {
   } catch (e) { return { ok: false, out: e.message }; }
 }
 
+// ---- outros agentes de loja na MESMA máquina (ex.: TenisCashAgent-Bessa-8766) ----
+// Uma máquina pode hospedar o agente de mais de uma loja, cada um numa tarefa
+// TenisCashAgent-<Loja>-<porta>. O watchdog acima só vê o AGENT_PORT; estes
+// ficavam parados sem ninguém perceber (Loja 02 sumiu desde julho/2026).
+const STORE_AGENTS_PS = `$out=@(); foreach($t in (Get-ScheduledTask -TaskName 'TenisCashAgent-*' -ErrorAction SilentlyContinue)){ $port=$null; if($t.TaskName -match '-(\\d{4,5})$'){ $port=[int]$Matches[1] }; $i=Get-ScheduledTaskInfo -TaskName $t.TaskName -ErrorAction SilentlyContinue; $a=$t.Actions | Select-Object -First 1; $wd=$a.WorkingDirectory; $tail=$null; foreach($f in @('agent.log','agent.err.log','stderr.log','error.log')){ if($wd -and (Test-Path (Join-Path $wd $f))){ $tail += "== $f ==\\n" + ((Get-Content (Join-Path $wd $f) -Tail 15 -ErrorAction SilentlyContinue) -join "\\n") + "\\n" } }; $out += [pscustomobject]@{task=$t.TaskName;state=$t.State.ToString();port=$port;listening=if($port){[bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)}else{$null};exe=$a.Execute;args=$a.Arguments;dir=$wd;lastResult=if($i){$i.LastTaskResult}else{$null};lastRun=if($i -and $i.LastRunTime){$i.LastRunTime.ToString('o')}else{$null};log=$tail} }; $out | ConvertTo-Json -Depth 4 -Compress`;
+
+async function storeAgentsStatus() { return ps(STORE_AGENTS_PS, 40000); }
+
+async function startStoreAgents() {
+  const r = await ps(`foreach($t in (Get-ScheduledTask -TaskName 'TenisCashAgent-*' -ErrorAction SilentlyContinue)){ if($t.State -ne 'Running'){ try { Start-ScheduledTask -TaskName $t.TaskName -ErrorAction Stop; 'iniciou ' + $t.TaskName } catch { 'falhou ' + $t.TaskName + ': ' + $_.Exception.Message } } }`, 40000);
+  await new Promise(s => setTimeout(s, 10000));
+  const st = await storeAgentsStatus();
+  return { ok: r.ok && st.ok, out: (r.out || '').trim() + '\n' + st.out };
+}
+
 async function executeCommand(cmd) {
   const type = String(cmd.type || '').trim();
   log('CMD recebido:', type, cmd.id || '');
@@ -172,6 +187,8 @@ async function executeCommand(cmd) {
     case 'restart-cameras': return restartCameras();
     case 'capture-list': return captureList(cmd.args);
     case 'capture-pull': return capturePull(cmd.args);
+    case 'agents-status': return storeAgentsStatus();
+    case 'start-store-agents': return startStoreAgents();
     case 'ping': return { ok: true, out: 'pong ' + VERSION };
     default: return { ok: false, out: 'comando desconhecido: ' + type };
   }
@@ -184,6 +201,7 @@ let lastRestart = 0;
 // funnel; sem isso ele só voltava com comando manual/AnyDesk. Re-afirmar periodicamente
 // (idempotente) faz o túnel subir SOZINHO quando a internet volta — 100% remoto.
 let funnelTicks = 0;
+let storeAgentTicks = 0;
 const FUNNEL_EVERY = parseInt(process.env.SUPERVISOR_FUNNEL_EVERY || '7', 10); // ~7*45s ≈ 5min
 
 async function tick() {
@@ -209,6 +227,16 @@ async function tick() {
     funnelTicks = 0;
     try { await ps('tailscale up --timeout=15s'); } catch { /* ignore */ }
     try { const r = await ps(`tailscale funnel --bg ${AGENT_PORT}`); log('funnel re-afirmado', (r.out || '').replace(/\s+/g, ' ').slice(0, 80)); } catch (e) { log('funnel re-afirmar falhou:', e.message); }
+  }
+
+  // 1c) auto-cura dos OUTROS agentes de loja desta máquina (a cada ~5 min)
+  storeAgentTicks++;
+  if (storeAgentTicks >= FUNNEL_EVERY) {
+    storeAgentTicks = 0;
+    try {
+      const r = await ps(`foreach($t in (Get-ScheduledTask -TaskName 'TenisCashAgent-*' -ErrorAction SilentlyContinue)){ if($t.State -ne 'Running'){ try { Start-ScheduledTask -TaskName $t.TaskName -ErrorAction Stop; 'religou ' + $t.TaskName } catch { 'falhou ' + $t.TaskName } } }`, 30000);
+      const o = (r.out || '').trim(); if (o) log('WATCHDOG agentes de loja:', o.replace(/\s+/g, ' ').slice(0, 200));
+    } catch (e) { log('WATCHDOG agentes de loja erro:', e.message); }
   }
 
   // 2) heartbeat + buscar comandos no central
