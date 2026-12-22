@@ -37,7 +37,7 @@ async function buildFiscalDiagnoseReport(prisma) {
     if (h.cert && !h.cert.expired && typeof h.cert.daysLeft === 'number' && h.cert.daysLeft <= 15) flags.push('CERTIFICADO VENCE EM ' + h.cert.daysLeft + ' DIAS');
     if (flags.length) achados.push('[' + s.code + '] ' + flags.join(' + '));
     log(
-      s.code + ' | agente ' + (s.fiscalAgentUrl ? (h.ok ? 'OK v' + (h.version || '?') : 'FORA DO AR') : '(sem URL)') +
+      s.code + ' | agente ' + (s.fiscalAgentUrl ? (h.ok ? 'OK v' + (h.version || '?') + (h.vigia && h.vigia.out ? ' [vigia ' + h.vigia.out + ']' : '') : 'FORA DO AR') : '(sem URL)') +
       ' | issuer ' + (i.active ? 'ativo' : 'INATIVO') +
       ' | amb ' + i.environment +
       ' | CSC ' + (i.csc ? 'sim' : 'NAO') +
