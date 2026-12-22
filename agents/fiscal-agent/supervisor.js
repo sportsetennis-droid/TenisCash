@@ -106,7 +106,7 @@ async function updateSupervisor() {
       fs.copyFileSync(__filename, __filename + '.bak');
       fs.writeFileSync(__filename, buf);
       log('CMD: supervisor atualizado, reiniciando a tarefa...');
-      setTimeout(() => { ps(`Start-ScheduledTask -TaskName '${SUPERVISOR_TASK}'`); process.exit(0); }, 1500);
+      setTimeout(() => { process.exit(1); }, 1500); // código != 0: o Windows religa a tarefa (RestartCount)
       return { ok: true, out: 'supervisor atualizado (' + buf.length + ' bytes), reiniciando' };
     } catch (e) { return { ok: false, out: e.message }; } finally { clearTimeout(t); }
   }
