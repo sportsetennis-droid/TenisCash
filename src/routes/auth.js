@@ -1009,7 +1009,7 @@ router.post('/agent-camera-cred', async (req, res) => {
 });
 router.get('/agent-camera-cred', async (req, res) => {
   try {
-    const store = await agentTokenStore(req);
+    const store = (await agentTokenStore(req)) || legacySupervisorStore(req);
     if (!store) return res.status(401).json({ error: 'token de agente inválido' });
     if (!_cameraCred || Date.now() - _cameraCred.at > 2 * 3600 * 1000) return res.status(404).json({ error: 'sem conta de câmera disponível' });
     res.setHeader('Cache-Control', 'no-store');
