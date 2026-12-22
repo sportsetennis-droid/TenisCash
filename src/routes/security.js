@@ -53,6 +53,15 @@ router.post('/cmd', async (req, res) => {
   } catch (err) { console.error('[security/cmd]', err); res.status(500).json({ error: err.message }); }
 });
 
+// Conta das câmeras digitada pelo dono (fica só na memória do servidor por 2 h;
+// o plano de câmeras manda o gravador instalar com ela). Nunca vai para banco nem log.
+router.post('/camera-cred', (req, res) => {
+  const user = String(req.body?.user || '').trim(), pass = String(req.body?.pass || '');
+  if (!user || !pass || user.length > 200 || pass.length > 200) return res.status(400).json({ error: 'Preencha usuário e senha' });
+  require('./auth').setCameraCred(user, pass, 'admin');
+  res.json({ ok: true });
+});
+
 // Resultado de um comando (a UI faz polling).
 router.get('/cmd/:id', async (req, res) => {
   try {
