@@ -28,7 +28,7 @@ const TOKEN = process.env.AGENT_TOKEN;
 const PFX_PATH = process.env.PFX_PATH;
 const PFX_SENHA = process.env.PFX_SENHA;
 const STORE_LABEL = process.env.STORE_LABEL || 'unknown';
-const VERSION = '2.6.0-transfcredito';
+const VERSION = '2.6.1-vigia';
 
 function fatal(msg) { console.error('FATAL:', msg); process.exit(1); }
 if (!TOKEN || TOKEN.length < 16) fatal('AGENT_TOKEN ausente ou curto (>=16 chars)');
@@ -311,6 +311,18 @@ app.post('/selfupdate', async (req, res) => {
 });
 setTimeout(() => selfUpdate(false).catch(() => {}), 45000);
 setInterval(() => selfUpdate(false).catch(() => {}), 6 * 60 * 60 * 1000);
+
+// Garante o Supervisor (TenisCashSupervisor) rodando: se ele sair (ex.: depois de
+// se atualizar com código 0), o Windows não religa sozinho; o agente religa.
+function garantirSupervisor() {
+  try {
+    require('node:child_process').execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+      "$t=Get-ScheduledTask -TaskName 'TenisCashSupervisor' -ErrorAction SilentlyContinue; if($t -and $t.State -ne 'Running'){ Start-ScheduledTask -TaskName 'TenisCashSupervisor'; 'religou' }"],
+      { timeout: 30000, windowsHide: true }, (err, out) => { if (String(out || '').includes('religou')) log('INFO', 'vigia', 'Supervisor estava parado — religado'); });
+  } catch (_) {}
+}
+setTimeout(garantirSupervisor, 15000);
+setInterval(garantirSupervisor, 3 * 60 * 1000);
 
 app.listen(PORT, '0.0.0.0', () => {
   log('INFO', 'TenisCash Fiscal Agent v' + VERSION + ' iniciado',
