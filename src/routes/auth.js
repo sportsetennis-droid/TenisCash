@@ -808,7 +808,7 @@ async function cameraPlanTick(storeCode, b) {
   const since = new Date(Date.now() - 30 * 60 * 1000);
   // origem: repassa a conta se alguma máquina do plano precisa e o central não tem
   for (const [h, plan] of Object.entries(CAMERA_PLAN)) {
-    if (plan.credFromHost === host && (!_cameraCred || Date.now() - _cameraCred.at > 90 * 60 * 1000)) {
+    if (plan.credFromHost === host && !_cameraCred) {
       const recent = await prisma.agentCommand.findFirst({ where: { storeCode, type: 'camera-cred-share', createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } } });
       if (!recent) await prisma.agentCommand.create({ data: { storeCode, type: 'camera-cred-share', createdBy: 'auto-camera-' + h } });
     }
@@ -995,15 +995,33 @@ setImmediate(() => _cleanupCameraArchive().catch(err => console.error('[camera-c
 // Repasse da conta das câmeras entre máquinas da rede (mesmo modelo Tapo nas lojas).
 // Fica SÓ na memória do servidor por 2 h — nunca em banco, log ou resposta pública.
 // Só máquina com credencial de agente válida envia ou lê.
-let _cameraCred = null;
-router.setCameraCred = (user, pass, from) => { _cameraCred = { user: String(user), pass: String(pass), from: from || 'admin', at: Date.now() }; };
+// Persistida CIFRADA (AES-256-GCM, chave derivada do JWT_SECRET) no volume /data,
+// para não se perder a cada deploy. Nunca vai para banco, log ou resposta pública.
+const _camCredFile = _agPath.join(_cameraArchiveDir, '..', '.camera-cred.bin');
+function _camKey() { return _agCrypto.createHash('sha256').update('camera-cred:' + String(process.env.JWT_SECRET || '')).digest(); }
+function _saveCamCred(c) {
+  try {
+    const iv = _agCrypto.randomBytes(12); const ci = _agCrypto.createCipheriv('aes-256-gcm', _camKey(), iv);
+    const enc = Buffer.concat([ci.update(JSON.stringify(c), 'utf8'), ci.final()]);
+    _agFs.mkdirSync(_agPath.dirname(_camCredFile), { recursive: true });
+    _agFs.writeFileSync(_camCredFile, Buffer.concat([iv, ci.getAuthTag(), enc]), { mode: 0o600 });
+  } catch (e) { console.error('[camera-cred] não gravou:', e.message); }
+}
+function _loadCamCred() {
+  try {
+    const b = _agFs.readFileSync(_camCredFile); const d = _agCrypto.createDecipheriv('aes-256-gcm', _camKey(), b.subarray(0, 12));
+    d.setAuthTag(b.subarray(12, 28)); return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'));
+  } catch { return null; }
+}
+let _cameraCred = _loadCamCred();
+router.setCameraCred = (user, pass, from) => { _cameraCred = { user: String(user), pass: String(pass), from: from || 'admin', at: Date.now() }; _saveCamCred(_cameraCred); };
 router.post('/agent-camera-cred', async (req, res) => {
   try {
     const store = await agentTokenStore(req);
     if (!store) return res.status(401).json({ error: 'token de agente inválido' });
     const u = String((req.body && req.body.user) || ''), pw = String((req.body && req.body.pass) || '');
     if (!u || !pw || u.length > 200 || pw.length > 200) return res.status(400).json({ error: 'conta inválida' });
-    _cameraCred = { user: u, pass: pw, from: store.code, at: Date.now() };
+    _cameraCred = { user: u, pass: pw, from: store.code, at: Date.now() }; _saveCamCred(_cameraCred);
     res.json({ ok: true });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -1011,7 +1029,7 @@ router.get('/agent-camera-cred', async (req, res) => {
   try {
     const store = (await agentTokenStore(req)) || legacySupervisorStore(req);
     if (!store) return res.status(401).json({ error: 'token de agente inválido' });
-    if (!_cameraCred || Date.now() - _cameraCred.at > 2 * 3600 * 1000) return res.status(404).json({ error: 'sem conta de câmera disponível' });
+    if (!_cameraCred) return res.status(404).json({ error: 'sem conta de câmera disponível' });
     res.setHeader('Cache-Control', 'no-store');
     res.json({ user: _cameraCred.user, pass: _cameraCred.pass });
   } catch (err) { res.status(500).json({ error: err.message }); }
