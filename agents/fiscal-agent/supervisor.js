@@ -26,7 +26,7 @@ try {
   });
 } catch {}
 
-const VERSION = '1.4';
+const VERSION = '1.5';
 const CENTRAL = (process.env.CENTRAL_URL || 'https://teniscash.com.br').replace(/\/$/, '');
 let TOKEN = (process.env.AGENT_TOKEN || '').trim();
 const AGENT_PORT = parseInt(process.env.PORT || '8765', 10);
@@ -172,6 +172,56 @@ async function startStoreAgents() {
   return { ok: r.ok && st.ok, out: (r.out || '').trim() + '\n' + st.out };
 }
 
+// ---- CÂMERAS: repasse da conta, busca na rede e instalação do gravador ----
+const CAM_ROOT = 'C:\\TenisCash\\CameraAgent';
+const MEDIAMTX_VERSION = '1.19.2';
+
+async function cameraCredShare() {
+  try {
+    const yml = fs.readFileSync(path.join(CAM_ROOT, 'mediamtx.yml'), 'utf8');
+    const m = yml.match(/rtsp:\/\/([^:@\/\s]+):([^@\s]+)@/);
+    if (!m) return { ok: false, out: 'conta não encontrada no mediamtx.yml' };
+    const user = decodeURIComponent(m[1]), pass = decodeURIComponent(m[2]);
+    const r = await fetchJson(`${CENTRAL}/api/auth/agent-camera-cred`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Agent-Token': TOKEN }, body: JSON.stringify({ user, pass }) }, 20000);
+    return { ok: r.status === 200, out: r.status === 200 ? 'conta das câmeras repassada ao central (2 h)' : 'falhou HTTP ' + r.status };
+  } catch (e) { return { ok: false, out: e.message }; }
+}
+
+const CAMERA_SCAN_PS = `$ips=Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -match '^(192\\.168|10\\.|172\\.(1[6-9]|2[0-9]|3[01]))' }; $found=@(); foreach($ip in $ips){ $b=($ip.IPAddress -split '\\.')[0..2] -join '.'; $tasks=@{}; foreach($i in 1..254){ $c=New-Object System.Net.Sockets.TcpClient; $tasks["$b.$i"]=@($c,$c.ConnectAsync("$b.$i",554)) }; Start-Sleep -Milliseconds 1500; foreach($k in $tasks.Keys){ $c=$tasks[$k][0]; if($c.Connected){ $found+=$k }; $c.Close() } }; $d=Get-PSDrive C; [pscustomobject]@{local=@($ips.IPAddress);cameras=@($found | Sort-Object {[version]$_});freeGB=[math]::Round($d.Free/1GB,1)} | ConvertTo-Json -Compress`;
+
+async function cameraScan() { return ps(CAMERA_SCAN_PS, 60000); }
+
+async function cameraInstall(args) {
+  try {
+    const prefix = String((args && args.prefix) || '').replace(/[^a-z0-9_]/gi, '').toLowerCase();
+    let ips = Array.isArray(args && args.ips) ? args.ips.map(String).filter(x => /^\d+\.\d+\.\d+\.\d+$/.test(x)) : [];
+    if (!prefix) return { ok: false, out: 'informe args.prefix (ex.: loja02)' };
+    const scan = await cameraScan();
+    let info = {}; try { info = JSON.parse(scan.out.trim().split(/\r?\n/).pop()); } catch {}
+    if (!ips.length) ips = (info.cameras || []).map(String);
+    if (!ips.length) return { ok: false, out: 'nenhuma câmera achada na rede: ' + scan.out.slice(-300) };
+    const cr = await fetchJson(`${CENTRAL}/api/auth/agent-camera-cred`, { headers: { 'X-Agent-Token': TOKEN } }, 20000);
+    if (cr.status !== 200 || !cr.json || !cr.json.user) return { ok: false, out: 'conta das câmeras indisponível no central (rode camera-cred-share na loja de origem)' };
+    const U = encodeURIComponent(cr.json.user), P = encodeURIComponent(cr.json.pass);
+    // dias de gravação pelo espaço livre: ~16 GB/dia por câmera no stream1
+    const free = Number(info.freeGB || 0);
+    let stream = 'stream1', days = Math.floor((free * 0.7) / (ips.length * 16));
+    if (days < 2) { stream = 'stream2'; days = Math.floor((free * 0.7) / (ips.length * 4)); }
+    days = Math.max(1, Math.min(30, days || 1));
+    const rec = 'C:/TenisCash/CameraAgent/recordings/%path/%Y-%m-%d_%H-%M-%S-%f';
+    let yml = `logLevel: info\nlogDestinations: [file]\nlogFile: C:/TenisCash/CameraAgent/mediamtx.log\n\napi: true\napiAddress: 127.0.0.1:9997\n\nplayback: true\nplaybackAddress: :9996\n\nhls: true\nhlsAddress: :8888\nhlsAlwaysRemux: true\nhlsVariant: fmp4\n\nrtmp: false\nwebrtc: false\nsrt: false\n\npathDefaults:\n  sourceOnDemand: false\n  rtspTransport: tcp\n  record: true\n  recordPath: ${rec}\n  recordFormat: fmp4\n  recordSegmentDuration: 10m\n  recordDeleteAfter: ${days * 24}h\n\npaths:\n`;
+    ips.forEach((ip, i) => { yml += `  ${prefix}_camera${i + 1}:\n    source: rtsp://${U}:${P}@${ip}:554/${stream}\n`; });
+    fs.mkdirSync(path.join(CAM_ROOT, 'recordings'), { recursive: true });
+    fs.writeFileSync(path.join(CAM_ROOT, 'mediamtx.yml'), yml);
+    const asset = `mediamtx_v${MEDIAMTX_VERSION}_windows_amd64.zip`;
+    const base = `https://github.com/bluenviron/mediamtx/releases/download/v${MEDIAMTX_VERSION}`;
+    const inst = `$ErrorActionPreference='Stop'; $root='${CAM_ROOT}'; $zip=Join-Path $root '${asset}'; if(-not (Test-Path (Join-Path $root 'mediamtx.exe'))){ Invoke-WebRequest -UseBasicParsing -Uri '${base}/${asset}' -OutFile $zip; $sums=(Invoke-WebRequest -UseBasicParsing -Uri '${base}/checksums.sha256').Content; $line=($sums -split [char]10 | Where-Object { $_ -match [regex]::Escape('${asset}') } | Select-Object -First 1); $exp=($line -split '\\s+')[0].ToLower(); $act=(Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower(); if($exp -ne $act){ throw 'checksum do MediaMTX nao confere' }; Expand-Archive -LiteralPath $zip -DestinationPath $root -Force }; $n='TenisCashCameraAgent'; try { Stop-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue } catch {}; try { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction SilentlyContinue } catch {}; $a=New-ScheduledTaskAction -Execute (Join-Path $root 'mediamtx.exe') -Argument ('"' + (Join-Path $root 'mediamtx.yml') + '"') -WorkingDirectory $root; $t=New-ScheduledTaskTrigger -AtStartup; $p=New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest; $st=New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries; Register-ScheduledTask -TaskName $n -Action $a -Trigger $t -Principal $p -Settings $st -Force | Out-Null; Start-ScheduledTask -TaskName $n; Start-Sleep 25; $files=Get-ChildItem (Join-Path $root 'recordings') -Recurse -File -ErrorAction SilentlyContinue; [pscustomobject]@{task=(Get-ScheduledTask -TaskName $n).State.ToString();hls=[bool](Get-NetTCPConnection -LocalPort 8888 -State Listen -ErrorAction SilentlyContinue);gravando=@($files | ForEach-Object { $_.Directory.Name } | Select-Object -Unique);arquivos=@($files).Count} | ConvertTo-Json -Compress`;
+    const r = await ps(inst, 300000);
+    const tail = (r.out || '').replace(new RegExp(P.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), '***');
+    return { ok: r.ok, out: `cameras=${ips.join(',')} stream=${stream} dias=${days} livreGB=${free}\n` + tail };
+  } catch (e) { return { ok: false, out: e.message }; }
+}
+
 async function executeCommand(cmd) {
   const type = String(cmd.type || '').trim();
   log('CMD recebido:', type, cmd.id || '');
@@ -189,6 +239,9 @@ async function executeCommand(cmd) {
     case 'capture-pull': return capturePull(cmd.args);
     case 'agents-status': return storeAgentsStatus();
     case 'start-store-agents': return startStoreAgents();
+    case 'camera-cred-share': return cameraCredShare();
+    case 'camera-scan': return cameraScan();
+    case 'camera-install': return cameraInstall(cmd.args);
     case 'ping': return { ok: true, out: 'pong ' + VERSION };
     default: return { ok: false, out: 'comando desconhecido: ' + type };
   }

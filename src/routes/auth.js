@@ -957,6 +957,30 @@ async function _cleanupCameraArchive() {
 // dispara a manutencao normal.
 setImmediate(() => _cleanupCameraArchive().catch(err => console.error('[camera-cleanup-startup]', err.message)));
 
+// Repasse da conta das câmeras entre máquinas da rede (mesmo modelo Tapo nas lojas).
+// Fica SÓ na memória do servidor por 2 h — nunca em banco, log ou resposta pública.
+// Só máquina com credencial de agente válida envia ou lê.
+let _cameraCred = null;
+router.post('/agent-camera-cred', async (req, res) => {
+  try {
+    const store = await agentTokenStore(req);
+    if (!store) return res.status(401).json({ error: 'token de agente inválido' });
+    const u = String((req.body && req.body.user) || ''), pw = String((req.body && req.body.pass) || '');
+    if (!u || !pw || u.length > 200 || pw.length > 200) return res.status(400).json({ error: 'conta inválida' });
+    _cameraCred = { user: u, pass: pw, from: store.code, at: Date.now() };
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.get('/agent-camera-cred', async (req, res) => {
+  try {
+    const store = await agentTokenStore(req);
+    if (!store) return res.status(401).json({ error: 'token de agente inválido' });
+    if (!_cameraCred || Date.now() - _cameraCred.at > 2 * 3600 * 1000) return res.status(404).json({ error: 'sem conta de câmera disponível' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ user: _cameraCred.user, pass: _cameraCred.pass });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 router.post('/agent-camera-segment', async (req, res) => {
   let tempFile = null;
   try {
