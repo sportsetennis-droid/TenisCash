@@ -759,6 +759,10 @@ router.get('/agent-update/file/:name', async (req, res) => {
 // O Supervisor de cada máquina faz PULL: bate heartbeat e busca comandos.
 // Credencial = o próprio AGENT_TOKEN (validado contra Store.fiscalAgentToken).
 // =====================================================================
+// Diagnóstico do canal das máquinas (sem segredo): exposto em /api/health → agentControl.
+const agentPollState = { ok: 0, invalidToken: 0, errors: 0, lastOkAt: null, lastOkStore: null, lastInvalidAt: null, lastErrorAt: null, lastError: null, byStore: {} };
+router.agentPollState = agentPollState;
+
 async function agentTokenStore(req) {
   const tok = String(req.headers['x-agent-token'] || req.query.token || '').trim();
   if (tok.length < 16) return null;
@@ -775,8 +779,9 @@ function servedSupervisorVersion() {
 router.post('/agent-control/poll', async (req, res) => {
   try {
     const store = await agentTokenStore(req);
-    if (!store) return res.status(401).json({ error: 'token de agente inválido' });
+    if (!store) { agentPollState.invalidToken++; agentPollState.lastInvalidAt = new Date().toISOString(); return res.status(401).json({ error: 'token de agente inválido' }); }
     const b = req.body || {};
+    agentPollState.byStore[store.code] = { at: new Date().toISOString(), host: b.hostname || null, sup: b.supervisorVersion || null };
     await prisma.machineHeartbeat.upsert({
       where: { storeCode: store.code },
       update: { hostname: b.hostname || null, agentHealthy: !!b.agentHealthy, agentVersion: b.agentVersion || null, supervisorVersion: b.supervisorVersion || null, lastSeen: new Date() },
@@ -793,8 +798,10 @@ router.post('/agent-control/poll', async (req, res) => {
     } catch (e) { console.error('[agent-control/poll] auto-update supervisor', e.message); }
     const pending = await prisma.agentCommand.findMany({ where: { storeCode: store.code, status: 'pending' }, orderBy: { createdAt: 'asc' }, take: 5 });
     if (pending.length) await prisma.agentCommand.updateMany({ where: { id: { in: pending.map(c => c.id) } }, data: { status: 'sent' } });
+    agentPollState.ok++; agentPollState.lastOkAt = new Date().toISOString(); agentPollState.lastOkStore = store.code;
     res.json({ commands: pending.map(c => ({ id: c.id, type: c.type, args: c.args })) });
   } catch (err) {
+    agentPollState.errors++; agentPollState.lastErrorAt = new Date().toISOString(); agentPollState.lastError = String(err && err.message || err).slice(0, 300);
     console.error('[agent-control/poll]', err);
     res.status(500).json({ error: err.message });
   }
