@@ -26,9 +26,9 @@ try {
   });
 } catch {}
 
-const VERSION = '1.3';
+const VERSION = '1.4';
 const CENTRAL = (process.env.CENTRAL_URL || 'https://teniscash.com.br').replace(/\/$/, '');
-const TOKEN = (process.env.AGENT_TOKEN || '').trim();
+let TOKEN = (process.env.AGENT_TOKEN || '').trim();
 const AGENT_PORT = parseInt(process.env.PORT || '8765', 10);
 const AGENT_TASK = process.env.AGENT_TASK || 'TenisCashFiscalAgent';
 const SUPERVISOR_TASK = process.env.SUPERVISOR_TASK || 'TenisCashSupervisor';
@@ -262,6 +262,38 @@ async function tick() {
   }
 }
 
+// ---- credencial: usa a do agente que REALMENTE roda nesta porta ----
+// Em julho/2026 as credenciais dos agentes foram trocadas, mas o .env do
+// supervisor ficou com a antiga e o central passou a recusar o heartbeat.
+// Aqui o supervisor lê o .env da pasta de cada tarefa TenisCash* e adota o
+// AGENT_TOKEN do agente cuja PORT = AGENT_PORT (o que responde /health).
+async function adoptCurrentAgentToken() {
+  try {
+    const r = await ps(`Get-ScheduledTask -TaskName 'TenisCash*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Actions | Select-Object -First 1 } | Where-Object { $_.WorkingDirectory } | ForEach-Object { $_.WorkingDirectory }`, 30000);
+    const dirs = [...new Set(String(r.out || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean))];
+    if (!dirs.includes(__dirname)) dirs.push(__dirname);
+    for (const d of dirs) {
+      let env; try { env = fs.readFileSync(path.join(d, '.env'), 'utf8'); } catch { continue; }
+      const get = (k) => { const m = env.match(new RegExp('^\\s*' + k + '\\s*=\\s*(.*)$', 'm')); return m ? m[1].trim().replace(/^["']|["']$/g, '') : ''; };
+      const port = parseInt(get('PORT') || '8765', 10);
+      const tok = get('AGENT_TOKEN');
+      if (port !== AGENT_PORT || tok.length < 16) continue;
+      if (tok === TOKEN) return;
+      TOKEN = tok;
+      log('credencial: adotada a do agente da porta ' + AGENT_PORT + ' (pasta ' + d + ')');
+      if (path.resolve(d) !== path.resolve(__dirname)) {
+        try {
+          const own = path.join(__dirname, '.env');
+          const cur = fs.readFileSync(own, 'utf8');
+          fs.copyFileSync(own, own + '.bak-credencial');
+          fs.writeFileSync(own, /^\s*AGENT_TOKEN\s*=.*$/m.test(cur) ? cur.replace(/^\s*AGENT_TOKEN\s*=.*$/m, 'AGENT_TOKEN=' + tok) : cur + '\r\nAGENT_TOKEN=' + tok + '\r\n');
+        } catch (e) { log('credencial: não gravou no .env do supervisor:', e.message); }
+      }
+      return;
+    }
+  } catch (e) { log('credencial: falha ao procurar:', e.message); }
+}
+
 log(`Supervisor v${VERSION} no ar — host=${HOST} agentPort=${AGENT_PORT} central=${CENTRAL} poll=${POLL_MS}ms`);
-tick().catch(e => log('tick erro:', e.message));
+adoptCurrentAgentToken().finally(() => tick().catch(e => log('tick erro:', e.message)));
 setInterval(() => tick().catch(e => log('tick erro:', e.message)), POLL_MS);
