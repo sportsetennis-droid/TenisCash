@@ -853,7 +853,13 @@ router.post('/agent-control/poll', async (req, res) => {
     // repositório serve recebe update-supervisor sozinha (no máx. 1 a cada 30 min).
     try {
       const served = servedSupervisorVersion();
-      if (served && b.supervisorVersion && String(b.supervisorVersion) !== served) {
+      // < 1.7 não se religa depois de se atualizar (a tarefa do Windows não volta):
+      // essas máquinas NÃO recebem update remoto, só pegam a versão nova no reinício.
+      const supNum = parseFloat(String(b.supervisorVersion || '0'));
+      if (b.supervisorVersion && supNum < 1.7) {
+        await prisma.agentCommand.updateMany({ where: { storeCode: store.code, type: 'update-supervisor', status: 'pending' }, data: { status: 'failed', result: 'cancelado: supervisor ' + b.supervisorVersion + ' não se religa após atualizar' } }).catch(() => {});
+      }
+      if (served && b.supervisorVersion && supNum >= 1.7 && String(b.supervisorVersion) !== served) {
         const recent = await prisma.agentCommand.findFirst({ where: { storeCode: store.code, type: 'update-supervisor', createdAt: { gte: new Date(Date.now() - 5 * 60 * 1000) } } });
         if (!recent) await prisma.agentCommand.create({ data: { storeCode: store.code, type: 'update-supervisor', createdBy: 'auto-supervisor-' + served } });
       }
