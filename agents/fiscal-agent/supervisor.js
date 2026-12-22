@@ -320,6 +320,10 @@ function ensureVigiaTask() {
     "$ErrorActionPreference='SilentlyContinue'",
     "$sup = Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -match 'supervisor\\.js' }",
     "if(-not $sup){ Start-ScheduledTask -TaskName '" + SUPERVISOR_TASK + "'; Start-Sleep -Seconds 20; $sup = Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -match 'supervisor\\.js' }; if(-not $sup){ Start-Process -FilePath '" + nodeExe + "' -ArgumentList 'supervisor.js' -WorkingDirectory '" + dir + "' -WindowStyle Hidden } }",
+    // Wi-Fi das câmeras: se a máquina saiu da rede delas, reconecta sozinha (perfil já salvo no Windows).
+    "$wifi = '" + String(process.env.CAMERA_WIFI || 'SPORTS&TENNIS').replace(/'/g, "''") + "'",
+    "$naRede = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -like '" + String(process.env.CAMERA_NET || '192.168.0.').replace(/'/g, "''") + "*' }",
+    "if(-not $naRede){ $perfis = (netsh wlan show profiles) -join ' '; if($perfis -match [regex]::Escape($wifi)){ netsh wlan set profileparameter name=\"$wifi\" connectionmode=auto | Out-Null; netsh wlan connect name=\"$wifi\" | Out-Null } }",
     "foreach($n in @('TenisCashCameraAgent')){ $t = Get-ScheduledTask -TaskName $n; if($t -and $t.State -ne 'Running'){ Start-ScheduledTask -TaskName $n } }",
   ].join("\r\n");
   try { fs.writeFileSync(vigia, body, 'utf8'); } catch (e) { log('vigia: não gravou script:', e.message); return; }
