@@ -796,6 +796,8 @@ app.get('/api/health', (req, res) => {
   try { whatsappWebhookAuth = require('./routes/whatsapp').webhookAuthStats || null; } catch (_) {}
   let cupomNuvemshop = null;
   try { cupomNuvemshop = require('./services/cupomNuvemshopGuarda').getCupomNuvemshopGuardaState(); } catch (_) {}
+  let agentControl = null;
+  try { agentControl = require('./routes/auth').agentPollState || null; } catch (_) {}
   let nuvemshopCardMirror = null;
   try { nuvemshopCardMirror = require('./services/nuvemshopCardMirror').getNuvemshopCardMirrorState(); } catch (_) {}
   let cuidadorDeMarca = null;
@@ -829,6 +831,7 @@ app.get('/api/health', (req, res) => {
     nuvemshopAutoUpload,
     nuvemshopCardMirror,
     cupomNuvemshop,
+    agentControl,
     whatsappWebhookAuth,
     ia,
     audioLocal,
