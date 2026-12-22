@@ -796,6 +796,31 @@ async function agentTokenStore(req) {
   return prisma.store.findFirst({ where: { fiscalAgentToken: tok }, select: { id: true, code: true } });
 }
 
+// Plano de câmeras por MÁQUINA (hostname): o central manda as ordens sozinho.
+// LOJA02 Bessa (DESKTOP-RS4674N) grava com a mesma conta Tapo da Tambaú (sportsetennis).
+const CAMERA_PLAN = { 'DESKTOP-RS4674N': { prefix: 'loja02', credFromHost: 'sportsetennis' } };
+const _hostStore = {};
+function supAtLeast(v, min) { const a = String(v || '0').split('.').map(Number), b = min.split('.').map(Number); return (a[0] - b[0]) || ((a[1] || 0) - (b[1] || 0)); }
+async function cameraPlanTick(storeCode, b) {
+  const host = String(b.hostname || '');
+  _hostStore[host] = { storeCode, sup: b.supervisorVersion };
+  if (supAtLeast(b.supervisorVersion, '1.5') < 0) return;
+  const since = new Date(Date.now() - 30 * 60 * 1000);
+  // origem: repassa a conta se alguma máquina do plano precisa e o central não tem
+  for (const [h, plan] of Object.entries(CAMERA_PLAN)) {
+    if (plan.credFromHost === host && (!_cameraCred || Date.now() - _cameraCred.at > 90 * 60 * 1000)) {
+      const recent = await prisma.agentCommand.findFirst({ where: { storeCode, type: 'camera-cred-share', createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } } });
+      if (!recent) await prisma.agentCommand.create({ data: { storeCode, type: 'camera-cred-share', createdBy: 'auto-camera-' + h } });
+    }
+  }
+  const plan = CAMERA_PLAN[host];
+  if (!plan || !_cameraCred) return;
+  const tag = 'auto-camera-install-' + host;
+  const done = await prisma.agentCommand.findFirst({ where: { createdBy: tag, OR: [{ status: { in: ['pending', 'sent', 'done'] } }, { createdAt: { gte: since } }] } });
+  if (!done) await prisma.agentCommand.create({ data: { storeCode, type: 'camera-install', args: { prefix: plan.prefix }, createdBy: tag } });
+}
+router.cameraPlanState = () => ({ hosts: _hostStore, credDisponivel: !!_cameraCred });
+
 let _supVer = null;
 function servedSupervisorVersion() {
   if (_supVer !== null) return _supVer;
@@ -829,10 +854,11 @@ router.post('/agent-control/poll', async (req, res) => {
     try {
       const served = servedSupervisorVersion();
       if (served && b.supervisorVersion && String(b.supervisorVersion) !== served) {
-        const recent = await prisma.agentCommand.findFirst({ where: { storeCode: store.code, type: 'update-supervisor', createdAt: { gte: new Date(Date.now() - 30 * 60 * 1000) } } });
+        const recent = await prisma.agentCommand.findFirst({ where: { storeCode: store.code, type: 'update-supervisor', createdAt: { gte: new Date(Date.now() - 5 * 60 * 1000) } } });
         if (!recent) await prisma.agentCommand.create({ data: { storeCode: store.code, type: 'update-supervisor', createdBy: 'auto-supervisor-' + served } });
       }
     } catch (e) { console.error('[agent-control/poll] auto-update supervisor', e.message); }
+    try { await cameraPlanTick(store.code, b); } catch (e) { console.error('[agent-control/poll] plano de câmeras', e.message); }
     const pending = await prisma.agentCommand.findMany({ where: { storeCode: store.code, status: 'pending' }, orderBy: { createdAt: 'asc' }, take: 5 });
     if (pending.length) await prisma.agentCommand.updateMany({ where: { id: { in: pending.map(c => c.id) } }, data: { status: 'sent' } });
     agentPollState.ok++; agentPollState.lastOkAt = new Date().toISOString(); agentPollState.lastOkStore = store.code;

@@ -797,7 +797,7 @@ app.get('/api/health', (req, res) => {
   let cupomNuvemshop = null;
   try { cupomNuvemshop = require('./services/cupomNuvemshopGuarda').getCupomNuvemshopGuardaState(); } catch (_) {}
   let agentControl = null;
-  try { agentControl = require('./routes/auth').agentPollState || null; } catch (_) {}
+  try { const _ar = require('./routes/auth'); agentControl = Object.assign({}, _ar.agentPollState || {}, { cameras: _ar.cameraPlanState ? _ar.cameraPlanState() : null }); } catch (_) {}
   let nuvemshopCardMirror = null;
   try { nuvemshopCardMirror = require('./services/nuvemshopCardMirror').getNuvemshopCardMirrorState(); } catch (_) {}
   let cuidadorDeMarca = null;
