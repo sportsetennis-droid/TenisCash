@@ -26,7 +26,7 @@ try {
   });
 } catch {}
 
-const VERSION = '1.7';
+const VERSION = '1.8';
 const CENTRAL = (process.env.CENTRAL_URL || 'https://teniscash.com.br').replace(/\/$/, '');
 let TOKEN = (process.env.AGENT_TOKEN || '').trim();
 const AGENT_PORT = parseInt(process.env.PORT || '8765', 10);
@@ -309,6 +309,33 @@ let funnelTicks = 0;
 let storeAgentTicks = 0;
 const FUNNEL_EVERY = parseInt(process.env.SUPERVISOR_FUNNEL_EVERY || '7', 10); // ~7*45s ≈ 5min
 
+// Tarefa independente do Windows (TenisCashVigia, SYSTEM, a cada 5 min e no boot):
+// liga o supervisor e o gravador de câmeras se algum estiver parado. Não depende
+// deste processo estar vivo: é o que religa tudo quando ele cai.
+function ensureVigiaTask() {
+  const dir = __dirname.replace(/'/g, "''");
+  const nodeExe = process.execPath.replace(/'/g, "''");
+  const vigia = path.join(__dirname, 'vigia.ps1');
+  const body = [
+    "$ErrorActionPreference='SilentlyContinue'",
+    "$sup = Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -match 'supervisor\\.js' }",
+    "if(-not $sup){ Start-ScheduledTask -TaskName '" + SUPERVISOR_TASK + "'; Start-Sleep -Seconds 20; $sup = Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -match 'supervisor\\.js' }; if(-not $sup){ Start-Process -FilePath '" + nodeExe + "' -ArgumentList 'supervisor.js' -WorkingDirectory '" + dir + "' -WindowStyle Hidden } }",
+    // Wi-Fi das câmeras: se a máquina saiu da rede delas, reconecta sozinha (perfil já salvo no Windows).
+    "$wifi = '" + String(process.env.CAMERA_WIFI || 'SPORTS&TENNIS').replace(/'/g, "''") + "'",
+    "$naRede = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -like '" + String(process.env.CAMERA_NET || '192.168.0.').replace(/'/g, "''") + "*' }",
+    "if(-not $naRede){ $perfis = (netsh wlan show profiles) -join ' '; if($perfis -match [regex]::Escape($wifi)){ netsh wlan set profileparameter name=\"$wifi\" connectionmode=auto | Out-Null; netsh wlan connect name=\"$wifi\" | Out-Null } }",
+    "foreach($n in @('TenisCashCameraAgent')){ $t = Get-ScheduledTask -TaskName $n; if($t -and $t.State -ne 'Running'){ Start-ScheduledTask -TaskName $n } }",
+  ].join("\r\n");
+  try { fs.writeFileSync(vigia, body, 'utf8'); } catch (e) { log('vigia: não gravou script:', e.message); return; }
+  const v = vigia.replace(/'/g, "''");
+  const reg = "$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + v + "\"'; " +
+    "$t1 = New-ScheduledTaskTrigger -AtStartup; $t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5); " +
+    "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 3) -MultipleInstances IgnoreNew; " +
+    "$p = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest; " +
+    "Register-ScheduledTask -TaskName 'TenisCashVigia' -Action $a -Trigger @($t1,$t2) -Settings $s -Principal $p -Force | Out-Null; 'ok'";
+  ps(reg, 60000).then((r) => log('vigia (tarefa TenisCashVigia):', (r.out || '').trim().slice(0, 200) || (r.ok ? 'ok' : 'falhou'))).catch(() => {});
+}
+
 async function tick() {
   // 1) watchdog
   const h = await checkAgent();
@@ -400,6 +427,7 @@ async function adoptCurrentAgentToken() {
 }
 
 if (require.main === module) {
+  ensureVigiaTask();
   log(`Supervisor v${VERSION} no ar — host=${HOST} agentPort=${AGENT_PORT} central=${CENTRAL} poll=${POLL_MS}ms`);
   adoptCurrentAgentToken().finally(() => tick().catch(e => log('tick erro:', e.message)));
   setInterval(() => tick().catch(e => log('tick erro:', e.message)), POLL_MS);
