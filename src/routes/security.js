@@ -20,7 +20,7 @@ const CAMERA_ARCHIVE_DIR = process.env.CAMERA_ARCHIVE_DIR || (process.platform =
 const CAMERA_LIVE_DIR = process.env.CAMERA_LIVE_DIR || (process.platform === 'win32'
   ? path.join(process.cwd(), 'data', 'camera-live')
   : '/data/camera-live');
-const CMD_TYPES = ['restart-agent', 'update-agent', 'update-supervisor', 'tailscale-up', 'funnel-up', 'get-health', 'get-log', 'camera-status', 'restart-cameras', 'capture-list', 'capture-pull', 'ping'];
+const CMD_TYPES = ['restart-agent', 'update-agent', 'update-supervisor', 'tailscale-up', 'funnel-up', 'get-health', 'get-log', 'camera-status', 'restart-cameras', 'capture-list', 'capture-pull', 'agents-status', 'start-store-agents', 'ping'];
 
 // Estado de TODAS as maquinas (heartbeat dos Supervisores).
 router.get('/machines', async (req, res) => {
