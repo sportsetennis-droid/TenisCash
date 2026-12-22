@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Conta das câmeras — Sports & Tennis</title>
+<style>
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#111;color:#fff;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  main{max-width:480px;margin:0 auto;padding:24px 18px}
+  h1{font-size:22px;margin:8px 0 6px;color:#E5571E}
+  p{color:#bbb;font-size:15px;line-height:1.45}
+  label{display:block;margin:18px 0 6px;font-weight:600}
+  input{width:100%;box-sizing:border-box;min-height:48px;border-radius:10px;border:1px solid #444;background:#1d1d1d;color:#fff;font-size:17px;padding:0 14px}
+  button{width:100%;min-height:52px;margin-top:24px;border:0;border-radius:12px;background:#E5571E;color:#fff;font-size:18px;font-weight:700}
+  #msg{margin-top:18px;font-size:16px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Conta das câmeras</h1>
+  <p>No app Tapo: Câmera → Configurações avançadas → Conta da câmera. A conta fica só na memória do servidor por 2 horas, até o gravador da loja ser instalado.</p>
+  <form id="f" autocomplete="off">
+    <label for="u">Usuário</label>
+    <input id="u" autocapitalize="none" autocorrect="off" required>
+    <label for="p">Senha</label>
+    <input id="p" type="password" required>
+    <button type="submit">Enviar</button>
+  </form>
+  <div id="msg"></div>
+</main>
+<script>
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById('msg');
+  const token = localStorage.getItem('tc_admin_token');
+  if (!token) { msg.textContent = 'Entre no admin do TenisCash neste aparelho e abra esta página de novo.'; return; }
+  msg.textContent = 'Enviando...';
+  try {
+    const r = await fetch('/api/admin/security/camera-cred', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ user: document.getElementById('u').value, pass: document.getElementById('p').value }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) { msg.textContent = 'Recebido. O gravador da loja será instalado em até 2 minutos.'; document.getElementById('p').value = ''; }
+    else msg.textContent = j.error || ('Erro ' + r.status);
+  } catch (err) { msg.textContent = 'Sem conexão: ' + err.message; }
+});
+</script>
+</body>
+</html>

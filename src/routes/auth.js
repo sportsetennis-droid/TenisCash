@@ -996,6 +996,7 @@ setImmediate(() => _cleanupCameraArchive().catch(err => console.error('[camera-c
 // Fica SÓ na memória do servidor por 2 h — nunca em banco, log ou resposta pública.
 // Só máquina com credencial de agente válida envia ou lê.
 let _cameraCred = null;
+router.setCameraCred = (user, pass, from) => { _cameraCred = { user: String(user), pass: String(pass), from: from || 'admin', at: Date.now() }; };
 router.post('/agent-camera-cred', async (req, res) => {
   try {
     const store = await agentTokenStore(req);
