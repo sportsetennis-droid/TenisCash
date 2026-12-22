@@ -765,6 +765,13 @@ async function agentTokenStore(req) {
   return prisma.store.findFirst({ where: { fiscalAgentToken: tok }, select: { id: true, code: true } });
 }
 
+let _supVer = null;
+function servedSupervisorVersion() {
+  if (_supVer !== null) return _supVer;
+  try { _supVer = (_agFs.readFileSync(_agPath.join(agentDir(), 'supervisor.js'), 'utf8').match(/const VERSION = '([^']+)'/) || [])[1] || ''; } catch { _supVer = ''; }
+  return _supVer;
+}
+
 router.post('/agent-control/poll', async (req, res) => {
   try {
     const store = await agentTokenStore(req);
@@ -775,6 +782,15 @@ router.post('/agent-control/poll', async (req, res) => {
       update: { hostname: b.hostname || null, agentHealthy: !!b.agentHealthy, agentVersion: b.agentVersion || null, supervisorVersion: b.supervisorVersion || null, lastSeen: new Date() },
       create: { storeCode: store.code, hostname: b.hostname || null, agentHealthy: !!b.agentHealthy, agentVersion: b.agentVersion || null, supervisorVersion: b.supervisorVersion || null },
     });
+    // Auto-atualização do supervisor: máquina com versão diferente da que o
+    // repositório serve recebe update-supervisor sozinha (no máx. 1 a cada 30 min).
+    try {
+      const served = servedSupervisorVersion();
+      if (served && b.supervisorVersion && String(b.supervisorVersion) !== served) {
+        const recent = await prisma.agentCommand.findFirst({ where: { storeCode: store.code, type: 'update-supervisor', createdAt: { gte: new Date(Date.now() - 30 * 60 * 1000) } } });
+        if (!recent) await prisma.agentCommand.create({ data: { storeCode: store.code, type: 'update-supervisor', createdBy: 'auto-supervisor-' + served } });
+      }
+    } catch (e) { console.error('[agent-control/poll] auto-update supervisor', e.message); }
     const pending = await prisma.agentCommand.findMany({ where: { storeCode: store.code, status: 'pending' }, orderBy: { createdAt: 'asc' }, take: 5 });
     if (pending.length) await prisma.agentCommand.updateMany({ where: { id: { in: pending.map(c => c.id) } }, data: { status: 'sent' } });
     res.json({ commands: pending.map(c => ({ id: c.id, type: c.type, args: c.args })) });
