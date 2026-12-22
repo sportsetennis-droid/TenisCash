@@ -800,6 +800,9 @@ async function getStatus() {
 loadPersistedStatus().catch(() => {});
 
 module.exports = {
+  copyPlaylistWindow,
+  extractFrames,
+  runFfmpeg,
   evidencePath,
   getStatus,
   isConfigured,

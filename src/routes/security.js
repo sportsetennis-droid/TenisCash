@@ -223,4 +223,61 @@ router.post('/camera-ai/events/:id/review', async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------
+// Contador de pessoas na porta (detector local, sem custo por imagem).
+// Só números por hora; o quadro do snapshot não fica salvo.
+// ---------------------------------------------------------------------
+const peopleCounter = require('../services/peopleCounter');
+function pcDoorParams(req, res) {
+  const store = String(req.params.store || '').toUpperCase();
+  const camera = String(req.params.camera || '').toLowerCase();
+  if (!/^LOJA\d{2}$/.test(store) || !/^loja\d{2}_camera\d+$/.test(camera)) {
+    res.status(400).json({ error: 'loja/câmera inválida' });
+    return null;
+  }
+  if (!peopleCounter.isDoor(store, camera)) {
+    res.status(404).json({ error: 'câmera não está em PEOPLE_COUNTER_DOORS' });
+    return null;
+  }
+  return { store, camera };
+}
+
+router.get('/people-counter/status', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(await peopleCounter.getStatus());
+  } catch (err) { console.error('[security/people-counter/status]', err); res.status(500).json({ error: 'Falha ao consultar o contador.' }); }
+});
+
+router.get('/people-counter/counts', async (req, res) => {
+  try {
+    const store = req.query.store ? String(req.query.store).toUpperCase() : '';
+    if (store && !/^LOJA\d{2}$/.test(store)) return res.status(400).json({ error: 'loja inválida' });
+    const date = req.query.date ? String(req.query.date) : '';
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'data inválida (AAAA-MM-DD)' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(await peopleCounter.getCounts({ date, store }));
+  } catch (err) { console.error('[security/people-counter/counts]', err); res.status(500).json({ error: 'Falha ao consultar as contagens.' }); }
+});
+
+router.get('/people-counter/snapshot/:store/:camera', async (req, res) => {
+  const door = pcDoorParams(req, res); if (!door) return;
+  try {
+    const jpg = await peopleCounter.snapshot(door.store, door.camera);
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.end(jpg);
+  } catch (err) { res.status(404).json({ error: 'Sem vídeo ao vivo desta câmera agora.' }); }
+});
+
+router.put('/people-counter/line/:store/:camera', async (req, res) => {
+  const door = pcDoorParams(req, res); if (!door) return;
+  try {
+    res.json({ ok: true, line: await peopleCounter.setLine(door.store, door.camera, req.body || {}) });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ error: err.message });
+    console.error('[security/people-counter/line]', err); res.status(500).json({ error: 'Falha ao salvar a linha.' });
+  }
+});
+
 module.exports = router;

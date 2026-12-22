@@ -223,6 +223,9 @@ jobs:
       - name: Requires resolvem no git? (pega MODULE_NOT_FOUND / 502)
         run: node scripts/check-requires.js
 
+      - name: Contador de pessoas — detector (decodificação), linha e rastreio de entradas/saídas
+        run: npm run test:people-counter
+
       - name: Financeiro e Stone — centavos, plano de contas, auditoria, pedido da maquininha (sem banco)
         run: npm run test:fin
 
