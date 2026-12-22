@@ -740,7 +740,8 @@ router.get('/agent-update/manifest', async (req, res) => {
 
 router.get('/agent-update/file/:name', async (req, res) => {
   try {
-    if (!(await agentTokenOk(req))) return res.status(401).json({ error: 'token de agente inválido' });
+    const legacyOk = _agPath.basename(String(req.params.name)) === 'supervisor.js' && !!legacySupervisorStore(req);
+    if (!legacyOk && !(await agentTokenOk(req))) return res.status(401).json({ error: 'token de agente inválido' });
     const name = _agPath.basename(String(req.params.name)); // sem path traversal
     if (!AGENT_FILES.includes(name)) return res.status(404).json({ error: 'arquivo não publicado' });
     const full = _agPath.join(agentDir(), name);
@@ -763,6 +764,23 @@ router.get('/agent-update/file/:name', async (req, res) => {
 const agentPollState = { ok: 0, invalidToken: 0, errors: 0, lastOkAt: null, lastOkStore: null, lastInvalidAt: null, lastErrorAt: null, lastError: null, byStore: {} };
 router.agentPollState = agentPollState;
 
+// Credenciais ANTIGAS dos supervisores (de antes da troca de julho/2026), só pelo
+// sha256 — nunca o segredo. Valem APENAS no canal do supervisor (poll, result e
+// download do supervisor.js), para a máquina receber a v1.4, que passa a usar
+// sozinha a credencial atual do agente da própria máquina. Tirar depois da migração.
+const LEGACY_SUPERVISOR_HASHES = {
+  '8c87ecc06a2bf48da2193b8e4408b39ba2f3d2a2d2779d88a0e46fa19b37e8d3': 'LOJA02', // DESKTOP-RS4674N
+  '83595f217f66615dda56e1e0462236404975e7891b9db5e67a8a07e1d39064dc': 'LOJA05', // sportsetennis
+  '6e9678c9de04cde7daa3daa91691ef96c9f7aef2aa515e9431ff61b9d6a03420': 'LOJA01', // DESKTOP
+  '3a8e7977560c2c8aba05132bd78d541398c1af74d19ea4fd35453d1671428ab5': 'LOJA03', // DESKTOP-1EV7OD9
+};
+function legacySupervisorStore(req) {
+  const tok = String(req.headers['x-agent-token'] || '').trim();
+  if (tok.length < 16) return null;
+  const code = LEGACY_SUPERVISOR_HASHES[_agCrypto.createHash('sha256').update(tok).digest('hex')];
+  return code ? { id: null, code, legacy: true } : null;
+}
+
 async function agentTokenStore(req) {
   const tok = String(req.headers['x-agent-token'] || req.query.token || '').trim();
   if (tok.length < 16) return null;
@@ -778,7 +796,7 @@ function servedSupervisorVersion() {
 
 router.post('/agent-control/poll', async (req, res) => {
   try {
-    const store = await agentTokenStore(req);
+    const store = (await agentTokenStore(req)) || legacySupervisorStore(req);
     if (!store) {
       agentPollState.invalidToken++; agentPollState.lastInvalidAt = new Date().toISOString();
       // Só o hash (sha256) da credencial apresentada + hostname: identifica a máquina sem expor segredo.
@@ -791,7 +809,7 @@ router.post('/agent-control/poll', async (req, res) => {
       return res.status(401).json({ error: 'token de agente inválido' });
     }
     const b = req.body || {};
-    agentPollState.byStore[store.code] = { at: new Date().toISOString(), host: b.hostname || null, sup: b.supervisorVersion || null };
+    agentPollState.byStore[store.code] = { at: new Date().toISOString(), host: b.hostname || null, sup: b.supervisorVersion || null, legacy: !!store.legacy };
     await prisma.machineHeartbeat.upsert({
       where: { storeCode: store.code },
       update: { hostname: b.hostname || null, agentHealthy: !!b.agentHealthy, agentVersion: b.agentVersion || null, supervisorVersion: b.supervisorVersion || null, lastSeen: new Date() },
@@ -819,7 +837,7 @@ router.post('/agent-control/poll', async (req, res) => {
 
 router.post('/agent-control/result', async (req, res) => {
   try {
-    const store = await agentTokenStore(req);
+    const store = (await agentTokenStore(req)) || legacySupervisorStore(req);
     if (!store) return res.status(401).json({ error: 'token de agente inválido' });
     const { commandId, ok, output } = req.body || {};
     if (!commandId) return res.status(400).json({ error: 'commandId obrigatório' });
