@@ -738,10 +738,19 @@ router.get('/agent-update/manifest', async (req, res) => {
   }
 });
 
+const _supDownloadPing = new Map();
 router.get('/agent-update/file/:name', async (req, res) => {
   try {
     const legacyOk = _agPath.basename(String(req.params.name)) === 'supervisor.js' && !!legacySupervisorStore(req);
     if (!legacyOk && !(await agentTokenOk(req))) return res.status(401).json({ error: 'token de agente inválido' });
+    // Supervisor v1.0 tem um defeito: só grava o arquivo se a 1ª tentativa NÃO for 200
+    // (ele refaz o download na 2ª). Para esse caso, a 1ª resposta é 409 e a 2ª (em até 60 s) é o arquivo.
+    if (_agPath.basename(String(req.params.name)) === 'supervisor.js') {
+      const k = _agCrypto.createHash('sha256').update(String(req.headers['x-agent-token'] || '')).digest('hex');
+      const last = _supDownloadPing.get(k);
+      if (!last || Date.now() - last > 60000) { _supDownloadPing.set(k, Date.now()); return res.status(409).json({ retry: true }); }
+      _supDownloadPing.delete(k);
+    }
     const name = _agPath.basename(String(req.params.name)); // sem path traversal
     if (!AGENT_FILES.includes(name)) return res.status(404).json({ error: 'arquivo não publicado' });
     const full = _agPath.join(agentDir(), name);
