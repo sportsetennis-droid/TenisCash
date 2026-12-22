@@ -48,7 +48,7 @@ router.post('/cmd', async (req, res) => {
     const type = String(req.body?.type || '');
     const name = req.body?.name;
     if (!store || !CMD_TYPES.includes(type)) return res.status(400).json({ error: 'store/type inválido' });
-    const c = await prisma.agentCommand.create({ data: { storeCode: store, type, args: (type === 'capture-pull' && name) ? { name } : ((type === 'camera-install' || type === 'camera-cloud-install') && req.body?.args) ? req.body.args : undefined, createdBy: 'security-ui' } });
+    const c = await prisma.agentCommand.create({ data: { storeCode: store, type, args: (type === 'capture-pull' && name) ? { name } : ((type === 'camera-install' || type === 'camera-cloud-install') && req.body?.args) ? req.body.args : undefined, createdBy: (type === 'update-supervisor' && req.body?.forcar === true) ? 'forcado-security-ui' : 'security-ui' } });
     res.json({ id: c.id });
   } catch (err) { console.error('[security/cmd]', err); res.status(500).json({ error: err.message }); }
 });

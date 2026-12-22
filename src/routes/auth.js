@@ -862,7 +862,7 @@ router.post('/agent-control/poll', async (req, res) => {
       // essas máquinas NÃO recebem update remoto, só pegam a versão nova no reinício.
       const supNum = parseFloat(String(b.supervisorVersion || '0'));
       if (b.supervisorVersion && supNum < 1.7) {
-        await prisma.agentCommand.updateMany({ where: { storeCode: store.code, type: 'update-supervisor', status: 'pending' }, data: { status: 'failed', result: 'cancelado: supervisor ' + b.supervisorVersion + ' não se religa após atualizar' } }).catch(() => {});
+        await prisma.agentCommand.updateMany({ where: { storeCode: store.code, type: 'update-supervisor', status: 'pending', NOT: { createdBy: { startsWith: 'forcado-' } } }, data: { status: 'failed', result: 'cancelado: supervisor ' + b.supervisorVersion + ' não se religa após atualizar' } }).catch(() => {});
       }
       if (served && b.supervisorVersion && supNum >= 1.7 && String(b.supervisorVersion) !== served) {
         const recent = await prisma.agentCommand.findFirst({ where: { storeCode: store.code, type: 'update-supervisor', createdAt: { gte: new Date(Date.now() - 5 * 60 * 1000) } } });
