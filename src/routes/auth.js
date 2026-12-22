@@ -816,7 +816,12 @@ async function cameraPlanTick(storeCode, b) {
   const plan = CAMERA_PLAN[host];
   if (!plan || !_cameraCred) return;
   const tag = 'auto-camera-install-' + host;
-  const done = await prisma.agentCommand.findFirst({ where: { createdBy: tag, OR: [{ status: { in: ['pending', 'sent', 'done'] } }, { createdAt: { gte: since } }] } });
+  // Supervisor < 1.7: o zip do MediaMTX sobrescreve a configuração na 1ª instalação;
+  // a 2ª (com o .exe já baixado) grava a configuração certa. Então são 2 rodadas.
+  const precisa = supAtLeast(b.supervisorVersion, '1.7') < 0 ? 2 : 1;
+  const feitos = await prisma.agentCommand.count({ where: { createdBy: tag, status: 'done' } });
+  const emCurso = await prisma.agentCommand.findFirst({ where: { createdBy: tag, OR: [{ status: 'pending' }, { status: 'sent', updatedAt: { gte: new Date(Date.now() - 20 * 60 * 1000) } }, { createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } }, { status: 'failed', createdAt: { gte: since } }] } });
+  const done = feitos >= precisa || emCurso;
   if (!done) await prisma.agentCommand.create({ data: { storeCode, type: 'camera-install', args: { prefix: plan.prefix }, createdBy: tag } });
 }
 router.cameraPlanState = () => ({ hosts: _hostStore, credDisponivel: !!_cameraCred });
