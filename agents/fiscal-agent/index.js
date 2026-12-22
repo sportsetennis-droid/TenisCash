@@ -28,7 +28,7 @@ const TOKEN = process.env.AGENT_TOKEN;
 const PFX_PATH = process.env.PFX_PATH;
 const PFX_SENHA = process.env.PFX_SENHA;
 const STORE_LABEL = process.env.STORE_LABEL || 'unknown';
-const VERSION = '2.6.1-vigia';
+const VERSION = '2.6.2-vigia';
 
 function fatal(msg) { console.error('FATAL:', msg); process.exit(1); }
 if (!TOKEN || TOKEN.length < 16) fatal('AGENT_TOKEN ausente ou curto (>=16 chars)');
@@ -110,6 +110,7 @@ app.get('/health', (req, res) => {
     pfxExists: fs.existsSync(PFX_PATH),
     pfxSize: fs.existsSync(PFX_PATH) ? fs.statSync(PFX_PATH).size : 0,
     version: VERSION,
+    vigia: vigiaState,
     cert: _certInfo,
     pfxDir: scanPfxDir(),
     timestamp: new Date().toISOString(),
@@ -313,13 +314,27 @@ setTimeout(() => selfUpdate(false).catch(() => {}), 45000);
 setInterval(() => selfUpdate(false).catch(() => {}), 6 * 60 * 60 * 1000);
 
 // Garante o Supervisor (TenisCashSupervisor) rodando: se ele sair (ex.: depois de
-// se atualizar com código 0), o Windows não religa sozinho; o agente religa.
+// se atualizar), o Windows não religa sozinho. 1º tenta a tarefa; se não subir,
+// liga o supervisor.js direto, desanexado, a partir da pasta da tarefa.
+let vigiaState = { at: null, out: null };
+const VIGIA_PS = "$ErrorActionPreference='Continue'; $t=Get-ScheduledTask -TaskName 'TenisCashSupervisor' -ErrorAction SilentlyContinue; " +
+  "if(-not $t){ $d='C:\\TenisCashAgent' } else { $d=$t.Actions[0].WorkingDirectory; if(-not $d){ $d='C:\\TenisCashAgent' } }; " +
+  "$vivo = Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'supervisor\\.js' }; " +
+  "if($vivo){ 'vivo:'+$t.State; exit }; " +
+  "$r=''; if($t){ try { Start-ScheduledTask -TaskName 'TenisCashSupervisor' -ErrorAction Stop; $r='tarefa' } catch { $r='tarefa-erro:'+$_.Exception.Message } }; " +
+  "Start-Sleep -Seconds 8; $vivo = Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'supervisor\\.js' }; " +
+  "if(-not $vivo -and (Test-Path (Join-Path $d 'supervisor.js'))){ $n=(Get-Command node -ErrorAction SilentlyContinue).Source; if(-not $n){ $n=Join-Path $env:ProgramFiles 'nodejs\\node.exe' }; " +
+  "Start-Process -FilePath $n -ArgumentList 'supervisor.js' -WorkingDirectory $d -WindowStyle Hidden; $r+=' direto' }; " +
+  "'religou:'+$r+' dir='+$d+' state='+$t.State+' last='+$t.LastTaskResult";
 function garantirSupervisor() {
   try {
-    require('node:child_process').execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
-      "$t=Get-ScheduledTask -TaskName 'TenisCashSupervisor' -ErrorAction SilentlyContinue; if($t -and $t.State -ne 'Running'){ Start-ScheduledTask -TaskName 'TenisCashSupervisor'; 'religou' }"],
-      { timeout: 30000, windowsHide: true }, (err, out) => { if (String(out || '').includes('religou')) log('INFO', 'vigia', 'Supervisor estava parado — religado'); });
-  } catch (_) {}
+    require('node:child_process').execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', VIGIA_PS],
+      { timeout: 60000, windowsHide: true }, (err, out, errOut) => {
+        const o = String(out || '').trim() || ('erro: ' + String((err && err.message) || errOut || '').slice(0, 200));
+        vigiaState = { at: new Date().toISOString(), out: o.slice(0, 300) };
+        if (!o.startsWith('vivo')) log('INFO', 'vigia', o);
+      });
+  } catch (e) { vigiaState = { at: new Date().toISOString(), out: 'erro: ' + e.message }; }
 }
 setTimeout(garantirSupervisor, 15000);
 setInterval(garantirSupervisor, 3 * 60 * 1000);
