@@ -13,7 +13,7 @@
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 
 // .env parser CRLF-safe (mesmo do agente)
 try {
@@ -26,7 +26,7 @@ try {
   });
 } catch {}
 
-const VERSION = '1.6';
+const VERSION = '1.7';
 const CENTRAL = (process.env.CENTRAL_URL || 'https://teniscash.com.br').replace(/\/$/, '');
 let TOKEN = (process.env.AGENT_TOKEN || '').trim();
 const AGENT_PORT = parseInt(process.env.PORT || '8765', 10);
@@ -36,7 +36,7 @@ const POLL_MS = parseInt(process.env.SUPERVISOR_POLL_MS || '45000', 10);
 const HOST = os.hostname();
 const LOG_FILE = path.join(__dirname, 'supervisor.log');
 
-if (!TOKEN || TOKEN.length < 16) { console.error('FATAL: AGENT_TOKEN ausente/curto no .env'); process.exit(1); }
+if (require.main === module && (!TOKEN || TOKEN.length < 16)) { console.error('FATAL: AGENT_TOKEN ausente/curto no .env'); process.exit(1); }
 
 function log(...a) {
   const line = `[${new Date().toISOString()}] ${a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ')}\n`;
@@ -92,6 +92,23 @@ async function runUpdater() {
   return { ok: r.ok, out: 'update disparado em tarefa detached — conclui em ~1min (confira depois com capture-list/get-health)' };
 }
 
+// Religador desanexado: sobrevive à saída deste processo, religa a tarefa do
+// supervisor e, se mesmo assim não houver node rodando supervisor.js, liga direto.
+function restarterScript() {
+  const q = (x) => String(x).replace(/'/g, "''");
+  return `Start-Sleep -Seconds 6; try { Start-ScheduledTask -TaskName '${q(SUPERVISOR_TASK)}' -ErrorAction Stop } catch {}; Start-Sleep -Seconds 20; if(-not (Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'supervisor\\.js' })){ Start-Process -FilePath '${q(process.execPath)}' -ArgumentList 'supervisor.js' -WorkingDirectory '${q(__dirname)}' -WindowStyle Hidden }`;
+}
+// powershell.exe lançado direto com detached (DETACHED_PROCESS, sem console) sai
+// com código 0 sem rodar nada (testado 22/12). Por isso: cmd 'start' abre o
+// powershell num console próprio, fora da árvore deste processo.
+function spawnRestarter(script = restarterScript()) {
+  const b64 = Buffer.from(script, 'utf16le').toString('base64');
+  const c = spawn('cmd.exe', ['/d', '/s', '/c', 'start "" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ' + b64],
+    { detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true });
+  c.unref();
+  return c.pid;
+}
+
 async function updateSupervisor() {
   // re-baixa este arquivo do central e sai — a tarefa religa com a versão nova
   const r = await fetchJson(`${CENTRAL}/api/auth/agent-update/file/supervisor.js`, { headers: { 'X-Agent-Token': TOKEN } }, 30000);
@@ -106,7 +123,10 @@ async function updateSupervisor() {
       fs.copyFileSync(__filename, __filename + '.bak');
       fs.writeFileSync(__filename, buf);
       log('CMD: supervisor atualizado, reiniciando a tarefa...');
-      setTimeout(() => { process.exit(1); }, 1500); // código != 0: o Windows religa a tarefa (RestartCount)
+      // O Agendador NÃO religa a tarefa por código de saída (RestartCount só vale
+      // para falha ao iniciar): sem isto o supervisor ficava morto depois do update.
+      spawnRestarter();
+      setTimeout(() => { process.exit(0); }, 1500);
       return { ok: true, out: 'supervisor atualizado (' + buf.length + ' bytes), reiniciando' };
     } catch (e) { return { ok: false, out: e.message }; } finally { clearTimeout(t); }
   }
@@ -173,7 +193,7 @@ async function startStoreAgents() {
 }
 
 // ---- CÂMERAS: repasse da conta, busca na rede e instalação do gravador ----
-const CAM_ROOT = 'C:\\TenisCash\\CameraAgent';
+const CAM_ROOT = process.env.CAMERA_ROOT || 'C:\\TenisCash\\CameraAgent';
 const MEDIAMTX_VERSION = '1.19.2';
 
 async function cameraCredShare() {
@@ -191,6 +211,40 @@ const CAMERA_SCAN_PS = `$ips=Get-NetIPAddress -AddressFamily IPv4 -ErrorAction S
 
 async function cameraScan() { return ps(CAMERA_SCAN_PS, 60000); }
 
+// Codifica a conta para a URL rtsp:// — inclusive !'()* que o encodeURIComponent
+// deixa passar (o ' quebraria o YAML/PowerShell). Fica só [A-Za-z0-9%-._~].
+function rtspEnc(s) { return encodeURIComponent(String(s)).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()); }
+
+// Monta o mediamtx.yml e o PowerShell da instalação (puro, testável sem a loja).
+// partes: download (baixa+confere+extrai só o .exe), task (tarefa SYSTEM), verify
+// (espera gravação NOVA de cada câmera e devolve JSON).
+function buildCameraInstall({ prefix, ips, user, pass, freeGB, root = CAM_ROOT }) {
+  const U = rtspEnc(user), P = rtspEnc(pass);
+  // dias de gravação pelo espaço livre: ~16 GB/dia por câmera no stream1
+  const free = Number(freeGB || 0);
+  let stream = 'stream1', days = Math.floor((free * 0.7) / (ips.length * 16));
+  if (days < 2) { stream = 'stream2'; days = Math.floor((free * 0.7) / (ips.length * 4)); }
+  days = Math.max(1, Math.min(30, days || 1));
+  const fwd = root.replace(/\\/g, '/');
+  const rec = `${fwd}/recordings/%path/%Y-%m-%d_%H-%M-%S-%f`;
+  let yml = `logLevel: info\nlogDestinations: [file]\nlogFile: ${fwd}/mediamtx.log\n\napi: true\napiAddress: 127.0.0.1:9997\n\nplayback: true\nplaybackAddress: :9996\n\nhls: true\nhlsAddress: :8888\nhlsAlwaysRemux: true\nhlsVariant: fmp4\n\nrtmp: false\nwebrtc: false\nsrt: false\nmoq: false\n\npathDefaults:\n  sourceOnDemand: false\n  rtspTransport: tcp\n  record: true\n  recordPath: ${rec}\n  recordFormat: fmp4\n  recordSegmentDuration: 10m\n  recordDeleteAfter: ${days * 24}h\n\npaths:\n`;
+  const names = ips.map((ip, i) => `${prefix}_camera${i + 1}`);
+  ips.forEach((ip, i) => { yml += `  ${names[i]}:\n    source: rtsp://${U}:${P}@${ip}:554/${stream}\n`; });
+  const asset = `mediamtx_v${MEDIAMTX_VERSION}_windows_amd64.zip`;
+  const base = `https://github.com/bluenviron/mediamtx/releases/download/v${MEDIAMTX_VERSION}`;
+  const q = root.replace(/'/g, "''");
+  // ProgressPreference: sem isso o Invoke-WebRequest do PS 5.1 baixa ~10x mais lento.
+  // Tls12: Windows antigo ainda oferece TLS 1.0 e o GitHub recusa.
+  // O zip traz um mediamtx.yml padrão: extrai em pasta temporária e copia SÓ o .exe,
+  // senão o Expand-Archive -Force sobrescreve o nosso yml.
+  const download = `$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}; $root='${q}'; $exe=Join-Path $root 'mediamtx.exe'; if(-not (Test-Path -LiteralPath $exe)){ $zip=Join-Path $root '${asset}'; $sumf=Join-Path $root 'checksums.sha256'; Invoke-WebRequest -UseBasicParsing -TimeoutSec 600 -Uri '${base}/${asset}' -OutFile $zip; Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -Uri '${base}/checksums.sha256' -OutFile $sumf; $line=(Get-Content -LiteralPath $sumf | Where-Object { $_ -match [regex]::Escape('${asset}') } | Select-Object -First 1); if(-not $line){ throw 'checksum oficial do MediaMTX nao encontrado' }; $exp=($line -split '\\s+')[0].ToLower(); $act=(Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLower(); if($exp -ne $act){ Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue; throw 'checksum do MediaMTX nao confere' }; $tmp=Join-Path $root '_mediamtx_zip'; if(Test-Path -LiteralPath $tmp){ Remove-Item -LiteralPath $tmp -Recurse -Force }; Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force; Copy-Item -LiteralPath (Join-Path $tmp 'mediamtx.exe') -Destination $exe -Force; Remove-Item -LiteralPath $tmp -Recurse -Force; Remove-Item -LiteralPath $zip,$sumf -Force -ErrorAction SilentlyContinue }; $t0=(Get-Date).AddSeconds(-2)`;
+  const task = `$n='TenisCashCameraAgent'; try { Stop-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue } catch {}; try { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction SilentlyContinue } catch {}; $a=New-ScheduledTaskAction -Execute $exe -Argument ('"' + (Join-Path $root 'mediamtx.yml') + '"') -WorkingDirectory $root; $t=New-ScheduledTaskTrigger -AtStartup; $p=New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest; $st=New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries; Register-ScheduledTask -TaskName $n -Action $a -Trigger $t -Principal $p -Settings $st -Force | Out-Null; Start-ScheduledTask -TaskName $n; Start-Sleep 3; $taskState=(Get-ScheduledTask -TaskName $n).State.ToString()`;
+  // espera até 90 s por arquivo NOVO (depois de $t0) de cada câmera — arquivo antigo não prova nada
+  const want = names.map(x => `'${x}'`).join(',');
+  const verify = `$want=@(${want}); $deadline=(Get-Date).AddSeconds(90); do { Start-Sleep 5; $files=@(Get-ChildItem -LiteralPath (Join-Path $root 'recordings') -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $t0 -and $_.Length -gt 0 }); $rec=@($files | ForEach-Object { $_.Directory.Name } | Select-Object -Unique); $falta=@($want | Where-Object { $rec -notcontains $_ }) } while($falta.Count -gt 0 -and (Get-Date) -lt $deadline); [pscustomobject]@{task=$taskState;hls=[bool](Get-NetTCPConnection -LocalPort 8888 -State Listen -ErrorAction SilentlyContinue);gravando=$rec;semGravar=$falta;arquivosNovos=$files.Count} | ConvertTo-Json -Compress`;
+  return { yml, stream, days, free, names, download, task, verify, inst: `${download}; ${task}; ${verify}` };
+}
+
 async function cameraInstall(args) {
   try {
     const prefix = String((args && args.prefix) || '').replace(/[^a-z0-9_]/gi, '').toLowerCase();
@@ -200,25 +254,23 @@ async function cameraInstall(args) {
     let info = {}; try { info = JSON.parse(scan.out.trim().split(/\r?\n/).pop()); } catch {}
     if (!ips.length) ips = (info.cameras || []).map(String);
     if (!ips.length) return { ok: false, out: 'nenhuma câmera achada na rede: ' + scan.out.slice(-300) };
+    let freeGB = Number(info.freeGB || 0);
+    if (!freeGB) { try { const s = fs.statfsSync(path.parse(CAM_ROOT).root); freeGB = Math.round(s.bavail * s.bsize / 1073741824 * 10) / 10; } catch {} }
     const cr = await fetchJson(`${CENTRAL}/api/auth/agent-camera-cred`, { headers: { 'X-Agent-Token': TOKEN } }, 20000);
     if (cr.status !== 200 || !cr.json || !cr.json.user) return { ok: false, out: 'conta das câmeras indisponível no central (rode camera-cred-share na loja de origem)' };
-    const U = encodeURIComponent(cr.json.user), P = encodeURIComponent(cr.json.pass);
-    // dias de gravação pelo espaço livre: ~16 GB/dia por câmera no stream1
-    const free = Number(info.freeGB || 0);
-    let stream = 'stream1', days = Math.floor((free * 0.7) / (ips.length * 16));
-    if (days < 2) { stream = 'stream2'; days = Math.floor((free * 0.7) / (ips.length * 4)); }
-    days = Math.max(1, Math.min(30, days || 1));
-    const rec = 'C:/TenisCash/CameraAgent/recordings/%path/%Y-%m-%d_%H-%M-%S-%f';
-    let yml = `logLevel: info\nlogDestinations: [file]\nlogFile: C:/TenisCash/CameraAgent/mediamtx.log\n\napi: true\napiAddress: 127.0.0.1:9997\n\nplayback: true\nplaybackAddress: :9996\n\nhls: true\nhlsAddress: :8888\nhlsAlwaysRemux: true\nhlsVariant: fmp4\n\nrtmp: false\nwebrtc: false\nsrt: false\n\npathDefaults:\n  sourceOnDemand: false\n  rtspTransport: tcp\n  record: true\n  recordPath: ${rec}\n  recordFormat: fmp4\n  recordSegmentDuration: 10m\n  recordDeleteAfter: ${days * 24}h\n\npaths:\n`;
-    ips.forEach((ip, i) => { yml += `  ${prefix}_camera${i + 1}:\n    source: rtsp://${U}:${P}@${ip}:554/${stream}\n`; });
+    const b = buildCameraInstall({ prefix, ips, user: cr.json.user, pass: cr.json.pass || '', freeGB });
     fs.mkdirSync(path.join(CAM_ROOT, 'recordings'), { recursive: true });
-    fs.writeFileSync(path.join(CAM_ROOT, 'mediamtx.yml'), yml);
-    const asset = `mediamtx_v${MEDIAMTX_VERSION}_windows_amd64.zip`;
-    const base = `https://github.com/bluenviron/mediamtx/releases/download/v${MEDIAMTX_VERSION}`;
-    const inst = `$ErrorActionPreference='Stop'; $root='${CAM_ROOT}'; $zip=Join-Path $root '${asset}'; if(-not (Test-Path (Join-Path $root 'mediamtx.exe'))){ Invoke-WebRequest -UseBasicParsing -Uri '${base}/${asset}' -OutFile $zip; $sumf=Join-Path $root 'checksums.sha256'; Invoke-WebRequest -UseBasicParsing -Uri '${base}/checksums.sha256' -OutFile $sumf; $line=(Get-Content -LiteralPath $sumf | Where-Object { $_ -match [regex]::Escape('${asset}') } | Select-Object -First 1); if(-not $line){ throw 'checksum oficial do MediaMTX nao encontrado' }; $exp=($line -split '\\s+')[0].ToLower(); $act=(Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower(); if($exp -ne $act){ throw 'checksum do MediaMTX nao confere' }; Expand-Archive -LiteralPath $zip -DestinationPath $root -Force }; $n='TenisCashCameraAgent'; try { Stop-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue } catch {}; try { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction SilentlyContinue } catch {}; $a=New-ScheduledTaskAction -Execute (Join-Path $root 'mediamtx.exe') -Argument ('"' + (Join-Path $root 'mediamtx.yml') + '"') -WorkingDirectory $root; $t=New-ScheduledTaskTrigger -AtStartup; $p=New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest; $st=New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries; Register-ScheduledTask -TaskName $n -Action $a -Trigger $t -Principal $p -Settings $st -Force | Out-Null; Start-ScheduledTask -TaskName $n; Start-Sleep 25; $files=Get-ChildItem (Join-Path $root 'recordings') -Recurse -File -ErrorAction SilentlyContinue; [pscustomobject]@{task=(Get-ScheduledTask -TaskName $n).State.ToString();hls=[bool](Get-NetTCPConnection -LocalPort 8888 -State Listen -ErrorAction SilentlyContinue);gravando=@($files | ForEach-Object { $_.Directory.Name } | Select-Object -Unique);arquivos=@($files).Count} | ConvertTo-Json -Compress`;
-    const r = await ps(inst, 300000);
-    const tail = (r.out || '').replace(new RegExp(P.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), '***');
-    return { ok: r.ok, out: `cameras=${ips.join(',')} stream=${stream} dias=${days} livreGB=${free}\n` + tail };
+    fs.writeFileSync(path.join(CAM_ROOT, 'mediamtx.yml'), b.yml);
+    // 15 min: download de ~20 MB do GitHub na internet lenta da loja + 90 s de conferência
+    const r = await ps(b.inst, 900000);
+    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    let tail = r.out || '';
+    for (const secret of [String(cr.json.pass || ''), rtspEnc(cr.json.pass || ''), encodeURIComponent(String(cr.json.pass || ''))]) {
+      if (secret.length >= 3) tail = tail.replace(new RegExp(esc(secret), 'g'), '***');
+    }
+    let res = null; try { res = JSON.parse(tail.trim().split(/\r?\n/).pop()); } catch {}
+    const gravando = !!(res && Array.isArray(res.semGravar) && res.semGravar.length === 0 && res.arquivosNovos > 0);
+    return { ok: r.ok && gravando, out: `cameras=${ips.join(',')} stream=${b.stream} dias=${b.days} livreGB=${freeGB}${r.ok && !gravando ? ' AVISO: instalou mas nem toda câmera está gravando' : ''}\n` + tail };
   } catch (e) { return { ok: false, out: e.message }; }
 }
 
@@ -347,6 +399,10 @@ async function adoptCurrentAgentToken() {
   } catch (e) { log('credencial: falha ao procurar:', e.message); }
 }
 
-log(`Supervisor v${VERSION} no ar — host=${HOST} agentPort=${AGENT_PORT} central=${CENTRAL} poll=${POLL_MS}ms`);
-adoptCurrentAgentToken().finally(() => tick().catch(e => log('tick erro:', e.message)));
-setInterval(() => tick().catch(e => log('tick erro:', e.message)), POLL_MS);
+if (require.main === module) {
+  log(`Supervisor v${VERSION} no ar — host=${HOST} agentPort=${AGENT_PORT} central=${CENTRAL} poll=${POLL_MS}ms`);
+  adoptCurrentAgentToken().finally(() => tick().catch(e => log('tick erro:', e.message)));
+  setInterval(() => tick().catch(e => log('tick erro:', e.message)), POLL_MS);
+}
+
+module.exports = { buildCameraInstall, rtspEnc, CAMERA_SCAN_PS, VERSION, restarterScript, spawnRestarter };
