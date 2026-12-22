@@ -2680,6 +2680,15 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     console.error('[metaDia] falha ao iniciar:', e.message);
   }
 
+  // Contador de pessoas na porta (detector local YOLOX-Nano, sem custo por imagem).
+  // Liga só com PEOPLE_COUNTER_DOORS='LOJA05:loja05_camera1,...'; vazio = desligado.
+  try {
+    const peopleCounter = require('./services/peopleCounter');
+    if (peopleCounter.start()) console.log('[peopleCounter] ligado:', process.env.PEOPLE_COUNTER_DOORS);
+  } catch (e) {
+    console.error('[peopleCounter] falha ao iniciar:', e.message);
+  }
+
   // Roleta do dia (dono 17/12/2026): sorteia o embaixador às 08h, gira sozinha ao meio-dia se ninguém girou,
   // fecha às 22h e avisa o vencedor. Passo a cada 5 min, idempotente. Desliga pelo painel (/roleta-admin.html).
   try {

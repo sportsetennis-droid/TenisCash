@@ -48,6 +48,31 @@
 </header>
 <div class="wrap">
   <div id="grid" class="grid"><div style="color:var(--mut)">Carregando máquinas…</div></div>
+  <section id="pcSec" style="margin-top:22px;display:none">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <h2 style="font-size:16px;margin:0;flex:1">🚶 Entradas na loja (câmera da porta)</h2>
+      <input type="date" id="pcDate" onchange="loadPeople()" style="background:#1d2935;color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:8px;min-height:40px">
+    </div>
+    <div class="sub" style="font-size:12px;color:var(--mut);margin-bottom:10px">Conta quem cruza a linha da porta. Só números por hora: sem reconhecimento de rosto e sem guardar imagem.</div>
+    <div id="pcGrid" class="grid"></div>
+  </section>
+</div>
+<div id="pcEditor" style="position:fixed;inset:0;background:#06090dee;z-index:45;display:none;flex-direction:column">
+  <div class="vh" style="padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center">
+    <b id="pcEdName" style="flex:1">—</b><button onclick="pcEdClose()">✕</button>
+  </div>
+  <div style="flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative">
+    <div style="position:relative;max-width:100%;max-height:100%">
+      <img id="pcSnap" alt="" style="max-width:100%;max-height:70vh;display:block">
+      <canvas id="pcCanvas" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none"></canvas>
+    </div>
+    <div id="pcSnapMsg" style="position:absolute;color:var(--mut)"></div>
+  </div>
+  <div style="padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <span style="font-size:12px;color:var(--mut);flex:1;min-width:180px">Toque em 2 pontos na soleira da porta. A seta verde mostra o lado de DENTRO da loja.</span>
+    <button onclick="pcFlip()">⇅ Inverter entrada</button>
+    <button class="pri" onclick="pcSave()">Salvar linha</button>
+  </div>
 </div>
 
 <!-- VISUALIZADOR DE GRAVACAO -->
@@ -156,6 +181,77 @@ function closeViewer(){ document.getElementById('viewer').classList.remove('show
 
 loadMachines();
 setInterval(()=>{ if(!document.getElementById('viewer').classList.contains('show')) loadMachines(); }, 30000);
+</script>
+<script>
+// ---------- CONTADOR DE PESSOAS ----------
+const PC_STORE_NAMES = { LOJA02:'Bessa', LOJA03:'Rainha da Borborema', LOJA04:'Ecommerce', LOJA05:'Tambaú', LOJA06:'Tambiá' };
+let pcStatus = null, pcEd = null;
+function pcToday(){ const d=new Date(Date.now()-3*3600000); return d.toISOString().slice(0,10); }
+async function loadPeople(){
+  const sec=document.getElementById('pcSec');
+  const sr=await api('GET','/people-counter/status'); if(!sr||!sr.ok) return;
+  pcStatus=await sr.json();
+  if(!pcStatus.enabled){ sec.style.display='none'; return; }
+  sec.style.display='';
+  const dateEl=document.getElementById('pcDate'); if(!dateEl.value) dateEl.value=pcToday();
+  const cr=await api('GET','/people-counter/counts?date='+dateEl.value); if(!cr||!cr.ok) return;
+  const data=await cr.json();
+  const html=data.stores.map(s=>{
+    const cams=pcStatus.cameras.filter(c=>c.store===s.store);
+    const max=Math.max(1,...s.hours.map(h=>h.entries));
+    const hours=s.hours.filter(h=>h.hour>=8&&h.hour<=22);
+    const bars=hours.map(h=>`<div title="${h.hour}h: ${h.entries} entradas" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px"><div style="width:100%;height:70px;display:flex;align-items:flex-end"><div style="width:100%;background:#F2561D;border-radius:3px 3px 0 0;height:${Math.round(h.entries/max*100)}%"></div></div><span style="font-size:9px;color:var(--mut)">${h.hour}</span></div>`).join('');
+    const conv=s.conversion==null?'—':s.conversion.toLocaleString('pt-BR')+'%';
+    const camLines=cams.map(c=>`<div class="line">${c.camera} · linha ${c.line&&c.line.configured?'<b>calibrada</b>':'<b style="color:#ffb84d">padrão (calibrar)</b>'}${c.lastError?' · <span style="color:var(--off)">'+c.lastError+'</span>':''} <button style="min-height:32px;padding:4px 8px" onclick="pcEdOpen('${c.store}','${c.camera}')">✎ linha</button></div>`).join('');
+    return `<div class="m"><div class="top"><span class="name">${PC_STORE_NAMES[s.store]||s.store}</span><span class="v">${s.store}</span></div>
+      <div style="display:flex;gap:14px;margin:4px 0 10px"><div><div style="font-size:26px;font-weight:800">${s.entries}</div><div class="v">entradas</div></div>
+      <div><div style="font-size:26px;font-weight:800">${s.sales}</div><div class="v">vendas</div></div>
+      <div><div style="font-size:26px;font-weight:800">${conv}</div><div class="v">conversão</div></div></div>
+      <div style="display:flex;gap:2px;align-items:flex-end">${bars}</div>${camLines}</div>`;
+  }).join('');
+  document.getElementById('pcGrid').innerHTML=html||'<div style="color:var(--mut)">Sem contagem neste dia.</div>';
+}
+function pcDraw(){
+  const cv=document.getElementById('pcCanvas'), img=document.getElementById('pcSnap');
+  cv.width=img.clientWidth; cv.height=img.clientHeight;
+  const g=cv.getContext('2d'); g.clearRect(0,0,cv.width,cv.height);
+  const L=pcEd&&pcEd.line; if(!L) return;
+  const X=v=>v*cv.width, Y=v=>v*cv.height;
+  g.lineWidth=4; g.strokeStyle='#F2561D'; g.beginPath(); g.moveTo(X(L.x1),Y(L.y1)); g.lineTo(X(L.x2),Y(L.y2)); g.stroke();
+  // seta para o lado de dentro: normal (-dy, dx) * inSide
+  const mx=(X(L.x1)+X(L.x2))/2, my=(Y(L.y1)+Y(L.y2))/2;
+  let nx=-(Y(L.y2)-Y(L.y1)), ny=X(L.x2)-X(L.x1); const n=Math.hypot(nx,ny)||1; nx=nx/n*40*L.inSide; ny=ny/n*40*L.inSide;
+  g.strokeStyle='#2ecc71'; g.fillStyle='#2ecc71'; g.beginPath(); g.moveTo(mx,my); g.lineTo(mx+nx,my+ny); g.stroke();
+  g.beginPath(); g.arc(mx+nx,my+ny,6,0,7); g.fill(); g.font='bold 13px sans-serif'; g.fillText('DENTRO',mx+nx+8,my+ny+4);
+}
+async function pcEdOpen(store,camera){
+  const cam=pcStatus.cameras.find(c=>c.store===store&&c.camera===camera);
+  pcEd={store,camera,line:cam&&cam.line?{...cam.line}:{x1:.05,y1:.5,x2:.95,y2:.5,inSide:1},pending:null};
+  document.getElementById('pcEdName').textContent=(PC_STORE_NAMES[store]||store)+' · '+camera;
+  document.getElementById('pcEditor').style.display='flex';
+  const msg=document.getElementById('pcSnapMsg'); msg.textContent='Buscando quadro ao vivo…';
+  const img=document.getElementById('pcSnap');
+  const r=await api('GET','/people-counter/snapshot/'+store+'/'+camera);
+  if(!r||!r.ok){ msg.textContent='Sem vídeo ao vivo desta câmera agora.'; return; }
+  const url=URL.createObjectURL(await r.blob()); if(img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+  img.onload=()=>{ msg.textContent=''; pcDraw(); }; img.src=url;
+}
+function pcEdClose(){ document.getElementById('pcEditor').style.display='none'; pcEd=null; }
+function pcFlip(){ if(pcEd){ pcEd.line.inSide=-pcEd.line.inSide; pcDraw(); } }
+document.getElementById('pcCanvas').addEventListener('pointerdown',e=>{
+  if(!pcEd) return; const r=e.target.getBoundingClientRect();
+  const p={x:Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),y:Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))};
+  if(!pcEd.pending){ pcEd.pending=p; toast('Agora toque no 2º ponto'); }
+  else { pcEd.line={x1:pcEd.pending.x,y1:pcEd.pending.y,x2:p.x,y2:p.y,inSide:pcEd.line.inSide||1}; pcEd.pending=null; pcDraw(); }
+});
+async function pcSave(){
+  if(!pcEd) return;
+  const r=await api('PUT','/people-counter/line/'+pcEd.store+'/'+pcEd.camera,pcEd.line); if(!r) return;
+  const j=await r.json(); if(!r.ok){ toast(j.error||'Falha ao salvar'); return; }
+  toast('Linha salva. A contagem segue com ela a partir de agora.'); pcEdClose(); loadPeople();
+}
+loadPeople();
+setInterval(()=>{ if(document.getElementById('pcEditor').style.display!=='flex') loadPeople(); }, 60000);
 </script>
 </body>
 </html>
