@@ -26,7 +26,7 @@ try {
   });
 } catch {}
 
-const VERSION = '1.7';
+const VERSION = '1.9';
 const CENTRAL = (process.env.CENTRAL_URL || 'https://teniscash.com.br').replace(/\/$/, '');
 let TOKEN = (process.env.AGENT_TOKEN || '').trim();
 const AGENT_PORT = parseInt(process.env.PORT || '8765', 10);
@@ -134,12 +134,14 @@ async function updateSupervisor() {
 }
 
 async function cameraStatus() {
-  const command = `$names=@('TenisCashCameraAgent','TenisCashCameraRecorder','TenisCashCameraCloudLive'); $tasks=@(); foreach($name in $names){ $task=Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue; $tasks += [pscustomobject]@{name=$name;state=if($task){$task.State.ToString()}else{'MISSING'}} }; $segments=Get-ChildItem -LiteralPath 'C:\\TenisCash\\CameraAgent\\recordings' -Filter '*.mp4' -File -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1; [pscustomobject]@{tasks=$tasks;hls=[bool](Get-NetTCPConnection -LocalPort 8888 -State Listen -ErrorAction SilentlyContinue);latestRecording=if($segments){$segments.LastWriteTime.ToString('o')}else{$null}} | ConvertTo-Json -Depth 4 -Compress`;
+  const command = `$names=@('TenisCashCameraAgent','TenisCashCameraRecorder','TenisCashCameraCloudLive','TenisCashCameraCloudUpload'); $tasks=@(); foreach($name in $names){ $task=Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue; $tasks += [pscustomobject]@{name=$name;state=if($task){$task.State.ToString()}else{'MISSING'}} }; $segments=Get-ChildItem -LiteralPath 'C:\\TenisCash\\CameraAgent\\recordings' -Filter '*.mp4' -File -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1; [pscustomobject]@{tasks=$tasks;hls=[bool](Get-NetTCPConnection -LocalPort 8888 -State Listen -ErrorAction SilentlyContinue);latestRecording=if($segments){$segments.LastWriteTime.ToString('o')}else{$null}} | ConvertTo-Json -Depth 4 -Compress`;
   return ps(command, 30000);
 }
 
 async function restartCameras() {
-  const command = `$names=@('TenisCashCameraCloudLive','TenisCashCameraRecorder','TenisCashCameraAgent'); foreach($name in $names){ try { Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue } catch {} }; Start-Sleep -Seconds 2; Start-ScheduledTask -TaskName 'TenisCashCameraAgent' -ErrorAction Stop; Start-Sleep -Seconds 6; Start-ScheduledTask -TaskName 'TenisCashCameraRecorder' -ErrorAction Stop; Start-ScheduledTask -TaskName 'TenisCashCameraCloudLive' -ErrorAction Stop; Start-Sleep -Seconds 5; $tasks=@(); foreach($name in @('TenisCashCameraAgent','TenisCashCameraRecorder','TenisCashCameraCloudLive')){ $task=Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue; $tasks += [pscustomobject]@{name=$name;state=if($task){$task.State.ToString()}else{'MISSING'}} }; [pscustomobject]@{tasks=$tasks;hls=[bool](Get-NetTCPConnection -LocalPort 8888 -State Listen -ErrorAction SilentlyContinue)} | ConvertTo-Json -Depth 4 -Compress`;
+  // Loja 05 grava com o ffmpeg (Recorder); as outras gravam no próprio MediaMTX e
+  // sobem pela CloudUpload. Só religa a tarefa que existe nesta máquina.
+  const command = `$all=@('TenisCashCameraAgent','TenisCashCameraRecorder','TenisCashCameraCloudLive','TenisCashCameraCloudUpload'); $names=@($all | Where-Object { Get-ScheduledTask -TaskName $_ -ErrorAction SilentlyContinue }); foreach($name in $names){ try { Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue } catch {} }; Start-Sleep -Seconds 2; if($names -contains 'TenisCashCameraAgent'){ Start-ScheduledTask -TaskName 'TenisCashCameraAgent' -ErrorAction Stop; Start-Sleep -Seconds 6 }; foreach($name in @($names | Where-Object { $_ -ne 'TenisCashCameraAgent' })){ Start-ScheduledTask -TaskName $name -ErrorAction Stop }; Start-Sleep -Seconds 5; $tasks=@(); foreach($name in $all){ $task=Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue; $tasks += [pscustomobject]@{name=$name;state=if($task){$task.State.ToString()}else{'MISSING'}} }; [pscustomobject]@{tasks=$tasks;hls=[bool](Get-NetTCPConnection -LocalPort 8888 -State Listen -ErrorAction SilentlyContinue)} | ConvertTo-Json -Depth 4 -Compress`;
   return ps(command, 45000);
 }
 
@@ -274,6 +276,371 @@ async function cameraInstall(args) {
   } catch (e) { return { ok: false, out: e.message }; }
 }
 
+// ---- CÂMERAS NA NUVEM: ao vivo + gravações vão para o central (qualquer loja) ----
+// Mesmo caminho da Loja 05 (infra/live): o ao vivo sai do HLS local do MediaMTX
+// (:8888) e as gravações saem da pasta recordings/<prefixo>_cameraN. O central
+// só aceita câmera com o prefixo da loja do token, então o instalador procura o
+// .env cujo AGENT_TOKEN é da loja pedida. Os scripts rodam como SYSTEM e ficam
+// numa pasta só SYSTEM+Administradores (nenhum usuário comum troca o que roda
+// como SYSTEM). Scripts só com ASCII e sem crase: o PowerShell 5.1 lê .ps1 sem
+// BOM como ANSI.
+const FFMPEG_ZIP = 'ffmpeg-master-latest-win64-lgpl.zip';
+const FFMPEG_BASE = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest';
+
+function psq(s) { return String(s).replace(/'/g, "''"); }
+
+const CLOUD_TOKEN_PS = String.raw`
+function Get-AgentToken {
+    if (-not (Test-Path -LiteralPath $envFile)) { return $null }
+    $line = Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^\s*AGENT_TOKEN\s*=' } | Select-Object -First 1
+    if (-not $line) { return $null }
+    $value = ($line -replace '^\s*AGENT_TOKEN\s*=', '').Trim().Trim('"').Trim("'")
+    if ($value.Length -lt 16) { return $null }
+    return $value
+}
+`;
+
+function cloudHeader({ root, envPath, central, logName }) {
+  return String.raw`$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+$root = '` + psq(root) + String.raw`'
+$envFile = '` + psq(envPath) + String.raw`'
+$central = '` + psq(central) + String.raw`'
+$cloud = Join-Path $root 'cloud'
+$logFile = Join-Path $cloud '` + logName + String.raw`'
+$nl = [string][char]10
+function Write-CloudLog([string]$message) {
+    $line = '[{0}] {1}' -f (Get-Date).ToUniversalTime().ToString('o'), $message
+    try { Add-Content -LiteralPath $logFile -Value $line -Encoding UTF8 } catch {}
+    try { if ((Get-Item -LiteralPath $logFile).Length -gt 5MB) { Move-Item -LiteralPath $logFile -Destination ($logFile + '.old') -Force } } catch {}
+}
+` + CLOUD_TOKEN_PS;
+}
+
+function buildCloudLiveScript({ root, envPath, central, cameras }) {
+  const cams = cameras.map(c => `'${psq(c)}'`).join(', ');
+  return cloudHeader({ root, envPath, central, logName: 'cloud-live.log' }) + String.raw`
+$cloudUrl = $central + '/api/auth/agent-camera-live'
+$cameras = @(` + cams + String.raw`)
+$cacheRoot = Join-Path $cloud 'live'
+New-Item -ItemType Directory -Path $cacheRoot -Force | Out-Null
+$playlistHashes = @{}
+$lastErrors = @{}
+
+function Get-ResponseText($response) {
+    if ($response.Content -is [byte[]]) { return [Text.Encoding]::UTF8.GetString($response.Content) }
+    return [string]$response.Content
+}
+
+function Get-LatestPlaylist([string]$playlistText, [int]$keepCount = 3) {
+    $lines = @($playlistText -split '\r?\n')
+    $segmentIndexes = @()
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $value = $lines[$i].Trim()
+        if ($value -and -not $value.StartsWith('#')) { $segmentIndexes += $i }
+    }
+    if ($segmentIndexes.Count -le $keepCount) { return $playlistText }
+    $originalSequence = 0
+    $sequenceLine = @($lines | Where-Object { $_ -match '^#EXT-X-MEDIA-SEQUENCE:(\d+)$' })[0]
+    if ($sequenceLine -match '^#EXT-X-MEDIA-SEQUENCE:(\d+)$') { $originalSequence = [int64]$Matches[1] }
+    $newSequence = $originalSequence + ($segmentIndexes.Count - $keepCount)
+    $result = [Collections.Generic.List[string]]::new()
+    $firstSegmentTag = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^#EXTINF:') { $firstSegmentTag = $i; break } }
+    if ($firstSegmentTag -lt 0) { return $playlistText }
+    for ($i = 0; $i -lt $firstSegmentTag; $i++) {
+        if ($lines[$i] -match '^#EXT-X-MEDIA-SEQUENCE:') { $result.Add('#EXT-X-MEDIA-SEQUENCE:' + $newSequence) } else { $result.Add($lines[$i]) }
+    }
+    foreach ($uriIndex in @($segmentIndexes | Select-Object -Last $keepCount)) {
+        $start = $uriIndex - 1
+        while ($start -ge $firstSegmentTag -and $lines[$start].Trim().StartsWith('#')) { $start-- }
+        $start++
+        for ($i = $start; $i -le $uriIndex; $i++) { $result.Add($lines[$i]) }
+    }
+    if ($lines -contains '#EXT-X-ENDLIST') { $result.Add('#EXT-X-ENDLIST') }
+    return ($result -join $nl) + $nl
+}
+
+function Send-LiveFile([string]$token, [string]$camera, [IO.FileInfo]$file) {
+    $headers = @{ 'X-Agent-Token' = $token; 'X-Camera-Name' = $camera; 'X-Live-File-Name' = $file.Name }
+    Invoke-WebRequest -UseBasicParsing -Uri $cloudUrl -Method Post -Headers $headers -ContentType 'application/octet-stream' -InFile $file.FullName -TimeoutSec 45 | Out-Null
+}
+
+function Publish-CameraLive([string]$token, [string]$camera) {
+    $cameraDir = Join-Path $cacheRoot $camera
+    New-Item -ItemType Directory -Path $cameraDir -Force | Out-Null
+    $masterUrl = 'http://127.0.0.1:8888/' + $camera + '/index.m3u8'
+    $master = Invoke-WebRequest -UseBasicParsing -Uri $masterUrl -SessionVariable cameraSession -TimeoutSec 15
+    $variant = @((Get-ResponseText $master) -split '\r?\n' | Where-Object { $_ -and -not $_.StartsWith('#') })[0]
+    if (-not $variant) { throw 'playlist sem variante de video' }
+    $variantUrl = [Uri]::new([Uri]$masterUrl, $variant.Trim()).AbsoluteUri
+    $media = Invoke-WebRequest -UseBasicParsing -Uri $variantUrl -WebSession $cameraSession -TimeoutSec 15
+    $playlistText = Get-LatestPlaylist -playlistText (Get-ResponseText $media) -keepCount 3
+    $resourceNames = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($line in ($playlistText -split '\r?\n')) {
+        $value = $line.Trim()
+        if ($value -match '^#EXT-X-MAP:.*URI="([^"]+)"') { [void]$resourceNames.Add($Matches[1]) }
+        elseif ($value -and -not $value.StartsWith('#')) { [void]$resourceNames.Add($value) }
+    }
+    if (-not $resourceNames.Count) { throw 'playlist sem fragmentos' }
+    foreach ($resourceName in $resourceNames) {
+        $safeName = [IO.Path]::GetFileName(([string]$resourceName -split '\?')[0])
+        if ($safeName -notmatch '^[A-Fa-f0-9]+_video\d+_(?:init|seg\d+)\.mp4$') { throw ('nome de fragmento invalido: ' + $safeName) }
+        $filePath = Join-Path $cameraDir $safeName
+        $sentPath = $filePath + '.sent'
+        $refreshInit = $safeName -match '_init\.mp4$' -and (Test-Path -LiteralPath $sentPath) -and (Get-Item -LiteralPath $sentPath).LastWriteTime -lt (Get-Date).AddMinutes(-5)
+        if (-not (Test-Path -LiteralPath $sentPath) -or $refreshInit) {
+            if (-not (Test-Path -LiteralPath $filePath)) {
+                $resourceUrl = [Uri]::new([Uri]$variantUrl, [string]$resourceName).AbsoluteUri
+                $tempPath = $filePath + '.tmp'
+                Invoke-WebRequest -UseBasicParsing -Uri $resourceUrl -WebSession $cameraSession -OutFile $tempPath -TimeoutSec 30
+                Move-Item -LiteralPath $tempPath -Destination $filePath -Force
+            }
+            Send-LiveFile -token $token -camera $camera -file (Get-Item -LiteralPath $filePath)
+            Set-Content -LiteralPath $sentPath -Value (Get-Date).ToUniversalTime().ToString('o') -Encoding ASCII
+        }
+    }
+    $playlistPath = Join-Path $cameraDir 'index.m3u8'
+    [IO.File]::WriteAllText($playlistPath, $playlistText, [Text.UTF8Encoding]::new($false))
+    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $playlistPath).Hash
+    if ($playlistHashes[$camera] -ne $hash) {
+        Send-LiveFile -token $token -camera $camera -file (Get-Item -LiteralPath $playlistPath)
+        $playlistHashes[$camera] = $hash
+    }
+    $cutoff = (Get-Date).AddMinutes(-20)
+    Get-ChildItem -LiteralPath $cameraDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'index.m3u8' -and $_.LastWriteTime -lt $cutoff } | Remove-Item -Force -ErrorAction SilentlyContinue
+}
+
+Write-CloudLog ('START cameras=' + ($cameras -join ','))
+$token = $null
+$tokenAt = [datetime]::MinValue
+while ($true) {
+    if (-not $token -or ((Get-Date) - $tokenAt).TotalMinutes -gt 5) { $token = Get-AgentToken; $tokenAt = Get-Date }
+    if (-not $token) { Write-CloudLog 'SEM_CREDENCIAL'; Start-Sleep -Seconds 30; continue }
+    foreach ($camera in $cameras) {
+        try {
+            Publish-CameraLive -token $token -camera $camera
+            if ($lastErrors[$camera]) { Write-CloudLog ('OK camera=' + $camera); $lastErrors[$camera] = $null }
+        } catch {
+            $message = $_.Exception.Message
+            if ($lastErrors[$camera] -ne $message) { Write-CloudLog ('RETRY camera=' + $camera + ' erro=' + $message); $lastErrors[$camera] = $message }
+        }
+    }
+    Start-Sleep -Seconds 1
+}
+`;
+}
+
+function buildCloudUploadScript({ root, envPath, central, prefix }) {
+  return cloudHeader({ root, envPath, central, logName: 'cloud-upload.log' }) + String.raw`
+$cloudUrl = $central + '/api/auth/agent-camera-segment'
+$prefix = '` + psq(prefix) + String.raw`'
+$recRoot = Join-Path $root 'recordings'
+$stateRoot = Join-Path $cloud 'uploaded'
+$partsRoot = Join-Path $cloud 'parts'
+$ffmpeg = Join-Path $root 'ffmpeg.exe'
+$directLimit = 85MB
+$cloudLimit = 90MB
+$maxAgeHours = 24
+$ffZip = '` + FFMPEG_ZIP + String.raw`'
+$ffBase = '` + FFMPEG_BASE + String.raw`'
+$script:ffNextTry = [datetime]::MinValue
+$script:waitLogged = $false
+New-Item -ItemType Directory -Path $stateRoot -Force | Out-Null
+New-Item -ItemType Directory -Path $partsRoot -Force | Out-Null
+
+# Segmento do MediaMTX tem 10 min e pode passar do limite do central (90 MB).
+# Esses sao cortados em partes de 2 min com o ffmpeg (copia, sem recomprimir).
+function Ensure-Ffmpeg {
+    if (Test-Path -LiteralPath $ffmpeg) { return $true }
+    if ((Get-Date) -lt $script:ffNextTry) { return $false }
+    $script:ffNextTry = (Get-Date).AddMinutes(30)
+    try {
+        $existing = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($existing) { Copy-Item -LiteralPath $existing.Source -Destination $ffmpeg -Force; Write-CloudLog 'FFMPEG copiado do sistema'; return $true }
+        $dl = Join-Path $cloud 'ffmpeg_dl'
+        if (Test-Path -LiteralPath $dl) { Remove-Item -LiteralPath $dl -Recurse -Force }
+        New-Item -ItemType Directory -Path $dl -Force | Out-Null
+        $zip = Join-Path $dl $ffZip
+        $sums = Join-Path $dl 'checksums.sha256'
+        Write-CloudLog 'FFMPEG baixando'
+        Invoke-WebRequest -UseBasicParsing -TimeoutSec 3600 -Uri ($ffBase + '/' + $ffZip) -OutFile $zip
+        Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -Uri ($ffBase + '/checksums.sha256') -OutFile $sums
+        $line = Get-Content -LiteralPath $sums | Where-Object { $_ -match ('\s' + [regex]::Escape($ffZip) + '$') } | Select-Object -First 1
+        if (-not $line) { throw 'checksum oficial do ffmpeg nao encontrado' }
+        $expected = ($line -split '\s+')[0].ToLower()
+        $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLower()
+        if ($expected -ne $actual) { throw 'checksum do ffmpeg nao confere' }
+        $x = Join-Path $dl 'x'
+        Expand-Archive -LiteralPath $zip -DestinationPath $x -Force
+        $exe = Get-ChildItem -LiteralPath $x -Recurse -File -Filter 'ffmpeg.exe' | Select-Object -First 1
+        if (-not $exe) { throw 'ffmpeg.exe nao veio no pacote' }
+        Copy-Item -LiteralPath $exe.FullName -Destination $ffmpeg -Force
+        Remove-Item -LiteralPath $dl -Recurse -Force -ErrorAction SilentlyContinue
+        Write-CloudLog 'FFMPEG pronto'
+        return $true
+    } catch {
+        Write-CloudLog ('FFMPEG falhou: ' + $_.Exception.Message + ' (nova tentativa em 30 min)')
+        return $false
+    }
+}
+
+function Send-Segment([string]$token, [string]$camera, [string]$path, [string]$name) {
+    $headers = @{ 'X-Agent-Token' = $token; 'X-Camera-Name' = $camera; 'X-Segment-Name' = $name }
+    $lastError = $null
+    foreach ($attempt in 1..3) {
+        try {
+            Invoke-WebRequest -UseBasicParsing -Uri $cloudUrl -Method Post -Headers $headers -ContentType 'application/octet-stream' -InFile $path -TimeoutSec 600 | Out-Null
+            return
+        } catch { $lastError = $_.Exception.Message; Start-Sleep -Seconds (5 * $attempt) }
+    }
+    throw $lastError
+}
+
+function Send-Recording([string]$token, [IO.FileInfo]$file) {
+    $camera = $file.Directory.Name
+    if ($file.Length -le $directLimit) {
+        Send-Segment -token $token -camera $camera -path $file.FullName -name $file.Name
+        Write-CloudLog ('UPLOADED camera=' + $camera + ' arquivo=' + $file.Name + ' bytes=' + $file.Length)
+        return $true
+    }
+    if (-not (Ensure-Ffmpeg)) {
+        if (-not $script:waitLogged) { Write-CloudLog 'AGUARDANDO_FFMPEG para segmentos grandes'; $script:waitLogged = $true }
+        return $false
+    }
+    $partDir = Join-Path $partsRoot $camera
+    if (Test-Path -LiteralPath $partDir) { Remove-Item -LiteralPath $partDir -Recurse -Force }
+    New-Item -ItemType Directory -Path $partDir -Force | Out-Null
+    $base = [IO.Path]::GetFileNameWithoutExtension($file.Name)
+    $pattern = Join-Path $partDir ($base + '_p%02d.mp4')
+    $errFile = Join-Path $cloud 'ffmpeg-split.log'
+    $argList = '-hide_banner -loglevel error -y -i "' + $file.FullName + '" -map 0 -c copy -f segment -segment_time 120 -reset_timestamps 1 -segment_format_options movflags=+faststart "' + $pattern + '"'
+    $proc = Start-Process -FilePath $ffmpeg -ArgumentList $argList -NoNewWindow -Wait -PassThru -RedirectStandardError $errFile
+    if ($proc.ExitCode -ne 0) { throw ('ffmpeg saiu com ' + $proc.ExitCode + ' em ' + $file.Name) }
+    $parts = @(Get-ChildItem -LiteralPath $partDir -File -Filter '*.mp4' | Sort-Object Name)
+    if (-not $parts.Count) { throw ('ffmpeg nao gerou partes de ' + $file.Name) }
+    foreach ($part in $parts) {
+        if ($part.Length -gt $cloudLimit) { Write-CloudLog ('LOCAL_ONLY camera=' + $camera + ' arquivo=' + $part.Name + ' bytes=' + $part.Length); continue }
+        Send-Segment -token $token -camera $camera -path $part.FullName -name $part.Name
+    }
+    Remove-Item -LiteralPath $partDir -Recurse -Force -ErrorAction SilentlyContinue
+    Write-CloudLog ('UPLOADED camera=' + $camera + ' arquivo=' + $file.Name + ' partes=' + $parts.Count)
+    return $true
+}
+
+Write-CloudLog ('START prefixo=' + $prefix)
+$lastCleanup = [datetime]::MinValue
+while ($true) {
+    $sleep = 30
+    try {
+        $token = Get-AgentToken
+        if (-not $token) { throw 'credencial do agente nao encontrada' }
+        $cutoff = (Get-Date).AddHours(-$maxAgeHours)
+        $settled = (Get-Date).AddMinutes(-1)
+        $pending = @()
+        foreach ($dir in @(Get-ChildItem -LiteralPath $recRoot -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match ('^' + [regex]::Escape($prefix) + '_camera\d+$') })) {
+            $files = @(Get-ChildItem -LiteralPath $dir.FullName -File -Filter '*.mp4' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime)
+            # o arquivo mais novo de cada camera ainda esta sendo gravado
+            if ($files.Count -lt 2) { continue }
+            foreach ($file in $files[0..($files.Count - 2)]) {
+                if ($file.Length -le 0 -or $file.LastWriteTime -lt $cutoff -or $file.LastWriteTime -gt $settled) { continue }
+                if (Test-Path -LiteralPath (Join-Path (Join-Path $stateRoot $dir.Name) ($file.Name + '.ok'))) { continue }
+                $pending += $file
+            }
+        }
+        # mais recente primeiro: o que o dono mais procura e o que acabou de acontecer
+        foreach ($file in @($pending | Sort-Object LastWriteTime -Descending | Select-Object -First 5)) {
+            if (Send-Recording -token $token -file $file) {
+                $stateDir = Join-Path $stateRoot $file.Directory.Name
+                New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
+                Set-Content -LiteralPath (Join-Path $stateDir ($file.Name + '.ok')) -Value (Get-Date).ToUniversalTime().ToString('o') -Encoding ASCII
+            }
+        }
+        if ($pending.Count -gt 5) { $sleep = 2 }
+        if (((Get-Date) - $lastCleanup).TotalHours -ge 1) {
+            $lastCleanup = Get-Date
+            Get-ChildItem -LiteralPath $stateRoot -Recurse -File -Filter '*.ok' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-3) } | Remove-Item -Force -ErrorAction SilentlyContinue
+        }
+    } catch {
+        Write-CloudLog ('RETRY erro=' + $_.Exception.Message)
+        $sleep = 60
+    }
+    Start-Sleep -Seconds $sleep
+}
+`;
+}
+
+// Monta os 2 scripts e o PowerShell da instalação (puro, testável sem a loja).
+function buildCameraCloud({ prefix, cameras, envPath, root = CAM_ROOT, central = CENTRAL }) {
+  const live = buildCloudLiveScript({ root, envPath, central, cameras });
+  const upload = buildCloudUploadScript({ root, envPath, central, prefix });
+  const q = psq(root);
+  const want = cameras.map(c => `'${psq(c)}'`).join(',');
+  // SIDs (não nomes): Windows em português chama o grupo de "Administradores".
+  const install = String.raw`$ErrorActionPreference='Stop'; $root='` + q + String.raw`'; $cloud=Join-Path $root 'cloud'; $rec=Join-Path $root 'recordings'; New-Item -ItemType Directory -Path $cloud -Force | Out-Null; New-Item -ItemType Directory -Path $rec -Force | Out-Null; $acl=@(); foreach($d in @($rec,$cloud)){ & icacls $d /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /C /Q | Out-Null; $acl += [pscustomobject]@{pasta=$d;ok=($LASTEXITCODE -eq 0)} }; $t0=(Get-Date).AddSeconds(-2); $p=New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest; $tr=New-ScheduledTaskTrigger -AtStartup; $st=New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew; foreach($x in @(@('TenisCashCameraCloudLive','cloud-live.ps1'),@('TenisCashCameraCloudUpload','cloud-upload.ps1'))){ $n=$x[0]; try { Stop-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue } catch {}; try { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction SilentlyContinue } catch {}; $a=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $cloud $x[1]) + '"') -WorkingDirectory $cloud; Register-ScheduledTask -TaskName $n -Action $a -Trigger $tr -Principal $p -Settings $st -Force | Out-Null; Start-ScheduledTask -TaskName $n }; $want=@(` + want + String.raw`); $deadline=(Get-Date).AddSeconds(75); do { Start-Sleep 5; $ok=@($want | Where-Object { $f=Join-Path (Join-Path (Join-Path $cloud 'live') $_) 'index.m3u8'; (Test-Path -LiteralPath $f) -and (Get-Item -LiteralPath $f).LastWriteTime -ge $t0 }); $falta=@($want | Where-Object { $ok -notcontains $_ }) } while($falta.Count -gt 0 -and (Get-Date) -lt $deadline); $lg=Join-Path $cloud 'cloud-live.log'; $tail=if(Test-Path -LiteralPath $lg){ (Get-Content -LiteralPath $lg -Tail 4) -join ' | ' }else{''}; [pscustomobject]@{live=(Get-ScheduledTask -TaskName 'TenisCashCameraCloudLive').State.ToString();upload=(Get-ScheduledTask -TaskName 'TenisCashCameraCloudUpload').State.ToString();aoVivoNaNuvem=$ok;semAoVivo=$falta;ffmpeg=(Test-Path -LiteralPath (Join-Path $root 'ffmpeg.exe'));acl=$acl;log=$tail} | ConvertTo-Json -Depth 4 -Compress`;
+  return { live, upload, install };
+}
+
+// Lista os .env candidatos: o do supervisor + a pasta de cada tarefa TenisCash*.
+async function agentEnvCandidates() {
+  const r = await ps(`Get-ScheduledTask -TaskName 'TenisCash*' -ErrorAction SilentlyContinue | ForEach-Object { $_.Actions | Select-Object -First 1 } | Where-Object { $_.WorkingDirectory } | ForEach-Object { $_.WorkingDirectory }`, 30000);
+  const dirs = [__dirname, ...String(r.out || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean)];
+  const out = []; const seen = new Set();
+  for (const d of dirs) {
+    const f = path.join(d, '.env');
+    if (seen.has(f.toLowerCase())) continue; seen.add(f.toLowerCase());
+    let env; try { env = fs.readFileSync(f, 'utf8'); } catch { continue; }
+    const m = env.match(/^\s*AGENT_TOKEN\s*=\s*(.*)$/m);
+    const tok = m ? m[1].trim().replace(/^["']|["']$/g, '') : '';
+    if (tok.length >= 16) out.push({ envPath: f, token: tok });
+  }
+  return out;
+}
+
+// O central confere token → loja → prefixo da câmera → nome do arquivo, nessa
+// ordem. Um nome de arquivo inválido de propósito separa as três respostas sem
+// gravar nada: 401 = token ruim, "câmera inválida" = token de outra loja.
+async function tokenServesPrefix(token, prefix) {
+  try {
+    const r = await fetch(`${CENTRAL}/api/auth/agent-camera-live`, { method: 'POST', headers: { 'X-Agent-Token': token, 'X-Camera-Name': `${prefix}_camera1`, 'X-Live-File-Name': 'teste-de-loja.txt', 'Content-Type': 'application/octet-stream' }, body: '' });
+    const t = await r.text();
+    return r.status === 400 && /HLS/i.test(t);
+  } catch { return false; }
+}
+
+async function cameraCloudInstall(args) {
+  let secrets = [];
+  const mask = (s) => { let o = String(s || ''); for (const x of secrets) if (x && x.length >= 8) o = o.split(x).join('***'); return o; };
+  try {
+    let prefix = String((args && args.prefix) || '').replace(/[^a-z0-9_]/gi, '').toLowerCase();
+    const store = String((args && args.store) || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!prefix && /^LOJA\d{2}$/.test(store)) prefix = store.toLowerCase();
+    if (!/^loja\d{2}$/.test(prefix)) return { ok: false, out: 'informe args.prefix (ex.: loja02)' };
+    if (store && store.toLowerCase() !== prefix) return { ok: false, out: `prefixo ${prefix} não é da loja ${store}` };
+    let yml = '';
+    try { yml = fs.readFileSync(path.join(CAM_ROOT, 'mediamtx.yml'), 'utf8'); } catch { return { ok: false, out: 'mediamtx.yml não encontrado: rode camera-install antes' }; }
+    const cameras = [...new Set([...yml.matchAll(new RegExp(`^\\s+(${prefix}_camera\\d+):\\s*$`, 'gm'))].map(m => m[1]))]
+      .sort((a, b) => Number(a.split('camera')[1]) - Number(b.split('camera')[1]));
+    if (!cameras.length) return { ok: false, out: `nenhuma câmera ${prefix}_cameraN no mediamtx.yml` };
+    const cands = await agentEnvCandidates();
+    secrets = cands.map(c => c.token);
+    let chosen = null;
+    for (const c of cands) { if (await tokenServesPrefix(c.token, prefix)) { chosen = c; break; } }
+    if (!chosen) return { ok: false, out: `nenhum AGENT_TOKEN desta máquina é aceito pelo central para ${prefix.toUpperCase()} (${cands.length} .env conferidos)` };
+    const b = buildCameraCloud({ prefix, cameras, envPath: chosen.envPath });
+    const cloudDir = path.join(CAM_ROOT, 'cloud');
+    fs.mkdirSync(cloudDir, { recursive: true });
+    fs.writeFileSync(path.join(cloudDir, 'cloud-live.ps1'), b.live, 'ascii');
+    fs.writeFileSync(path.join(cloudDir, 'cloud-upload.ps1'), b.upload, 'ascii');
+    const r = await ps(b.install, 240000);
+    const tail = mask(r.out || '');
+    let res = null; try { res = JSON.parse(tail.trim().split(/\r?\n/).pop()); } catch {}
+    const live = !!(res && Array.isArray(res.semAoVivo) && res.semAoVivo.length === 0);
+    return { ok: r.ok && live, out: `cameras=${cameras.join(',')} credencial=${path.dirname(chosen.envPath)}${r.ok && !live ? ' AVISO: instalou mas nem toda câmera chegou ao vivo na nuvem' : ''}\n` + tail };
+  } catch (e) { return { ok: false, out: mask(e.message) }; }
+}
+
 async function executeCommand(cmd) {
   const type = String(cmd.type || '').trim();
   log('CMD recebido:', type, cmd.id || '');
@@ -294,6 +661,7 @@ async function executeCommand(cmd) {
     case 'camera-cred-share': return cameraCredShare();
     case 'camera-scan': return cameraScan();
     case 'camera-install': return cameraInstall(cmd.args);
+    case 'camera-cloud-install': return cameraCloudInstall(cmd.args);
     case 'ping': return { ok: true, out: 'pong ' + VERSION };
     default: return { ok: false, out: 'comando desconhecido: ' + type };
   }
@@ -405,4 +773,4 @@ if (require.main === module) {
   setInterval(() => tick().catch(e => log('tick erro:', e.message)), POLL_MS);
 }
 
-module.exports = { buildCameraInstall, rtspEnc, CAMERA_SCAN_PS, VERSION, restarterScript, spawnRestarter };
+module.exports = { buildCameraInstall, buildCameraCloud, tokenServesPrefix, rtspEnc, CAMERA_SCAN_PS, VERSION, restarterScript, spawnRestarter };

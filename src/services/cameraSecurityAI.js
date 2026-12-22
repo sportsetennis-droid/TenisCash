@@ -59,7 +59,7 @@ const VALID_CATEGORIES = new Set([
   'OTHER',
 ]);
 
-function parseTargets(raw = process.env.CAMERA_SECURITY_AI_TARGETS || 'LOJA05:1-6') {
+function parseTargets(raw = process.env.CAMERA_SECURITY_AI_TARGETS || 'LOJA05:1-6,LOJA02:1-5') {
   const targets = [];
   for (const group of String(raw).split(',')) {
     const match = /^\s*(LOJA\d{2})\s*:\s*(\d+)(?:-(\d+))?\s*$/i.exec(group);

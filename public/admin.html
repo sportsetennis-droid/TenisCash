@@ -1115,6 +1115,7 @@ tr:hover td{background:rgba(0,0,0,0.02)}
       <div style="font-size:16px;font-weight:800;margin-bottom:13px">Status da implantação</div>
       <div style="display:grid;gap:10px;font-size:13px;color:var(--text2)">
         <div>✓ Lojas 01, 02, 03, 05 e 06 separadas no painel.</div>
+        <div>✓ Loja 02 conectada com 5 câmeras (ao vivo e gravações na nuvem TenisCash).</div>
         <div>✓ Loja 05 conectada com 6 câmeras Tapo TC60 em Full HD.</div>
         <div>✓ Loja 06 preparada com 1 câmera Tapo TC60.</div>
         <div>✓ Ao vivo seguro, gravação local contínua e cópia na nuvem TenisCash.</div>
@@ -1128,7 +1129,11 @@ tr:hover td{background:rgba(0,0,0,0.02)}
       let cameraAISecurityTimer = null;
       const CAMERA_AI_STORES = {
         '01': { name:'Loja 01', cameras:[] },
-        '02': { name:'Loja 02', cameras:[] },
+        '02': { name:'Loja 02', cameras:[
+          { id:'cam01', name:'Câmera 01' }, { id:'cam02', name:'Câmera 02' },
+          { id:'cam03', name:'Câmera 03' }, { id:'cam04', name:'Câmera 04' },
+          { id:'cam05', name:'Câmera 05' }
+        ]},
         '03': { name:'Loja 03', cameras:[] },
         '05': { name:'Loja 05', cameras:[
           { id:'cam01', name:'Câmera 01' }, { id:'cam02', name:'Câmera 02' },
