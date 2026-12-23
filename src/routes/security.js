@@ -20,7 +20,7 @@ const CAMERA_ARCHIVE_DIR = process.env.CAMERA_ARCHIVE_DIR || (process.platform =
 const CAMERA_LIVE_DIR = process.env.CAMERA_LIVE_DIR || (process.platform === 'win32'
   ? path.join(process.cwd(), 'data', 'camera-live')
   : '/data/camera-live');
-const CMD_TYPES = ['restart-agent', 'update-agent', 'update-supervisor', 'tailscale-up', 'funnel-up', 'get-health', 'get-log', 'camera-status', 'restart-cameras', 'capture-list', 'capture-pull', 'agents-status', 'start-store-agents', 'camera-cred-share', 'camera-scan', 'camera-install', 'camera-cloud-install', 'rustdesk-install', 'camera-pull', 'camera-diag', 'ping'];
+const CMD_TYPES = ['restart-agent', 'update-agent', 'update-supervisor', 'tailscale-up', 'funnel-up', 'get-health', 'get-log', 'camera-status', 'restart-cameras', 'capture-list', 'capture-pull', 'agents-status', 'start-store-agents', 'camera-cred-share', 'camera-scan', 'camera-install', 'camera-cloud-install', 'rustdesk-install', 'camera-pull', 'camera-diag', 'camera-file-pull', 'ping'];
 
 // Estado de TODAS as maquinas (heartbeat dos Supervisores).
 router.get('/machines', async (req, res) => {
@@ -48,7 +48,7 @@ router.post('/cmd', async (req, res) => {
     const type = String(req.body?.type || '');
     const name = req.body?.name;
     if (!store || !CMD_TYPES.includes(type)) return res.status(400).json({ error: 'store/type inválido' });
-    const c = await prisma.agentCommand.create({ data: { storeCode: store, type, args: (type === 'capture-pull' && name) ? { name } : (type === 'rustdesk-install' && req.body?.args?.resetPassword === true) ? { resetPassword: true } : ((type === 'camera-install' || type === 'camera-cloud-install' || type === 'camera-pull') && req.body?.args) ? req.body.args : undefined, createdBy: (type === 'update-supervisor' && req.body?.forcar === true) ? 'forcado-security-ui' : 'security-ui' } });
+    const c = await prisma.agentCommand.create({ data: { storeCode: store, type, args: (type === 'capture-pull' && name) ? { name } : (type === 'rustdesk-install' && req.body?.args?.resetPassword === true) ? { resetPassword: true } : ((type === 'camera-install' || type === 'camera-cloud-install' || type === 'camera-pull' || type === 'camera-file-pull') && req.body?.args) ? req.body.args : undefined, createdBy: (type === 'update-supervisor' && req.body?.forcar === true) ? 'forcado-security-ui' : 'security-ui' } });
     res.json({ id: c.id });
   } catch (err) { console.error('[security/cmd]', err); res.status(500).json({ error: err.message }); }
 });
