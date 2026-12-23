@@ -26,7 +26,7 @@ try {
   });
 } catch {}
 
-const VERSION = '1.12';
+const VERSION = '1.13';
 const CENTRAL = (process.env.CENTRAL_URL || 'https://teniscash.com.br').replace(/\/$/, '');
 let TOKEN = (process.env.AGENT_TOKEN || '').trim();
 const AGENT_PORT = parseInt(process.env.PORT || '8765', 10);
@@ -844,6 +844,40 @@ async function cameraDiag() {
   } catch (e) { return { ok: false, out: e.message + '\n' + out.join('\n') }; }
 }
 
+// ---- camera-file-pull: manda os ARQUIVOS de gravação (segmentos de 10 min do
+// MediaMTX) de uma janela de horário, lidos direto do disco pelo supervisor
+// (SYSTEM). Não depende do playback: serve mesmo quando o leitor não abre o
+// arquivo. args { camera, from:'2026-12-22T21:45:00-03:00', to:'...' }.
+async function cameraFilePull(args) {
+  try {
+    const camera = String((args && args.camera) || '').toLowerCase();
+    if (!/^loja\d{2}_camera\d+$/.test(camera)) return { ok: false, out: 'informe args.camera' };
+    const from = new Date(String((args && args.from) || '')), to = new Date(String((args && args.to) || ''));
+    if (isNaN(from) || isNaN(to) || to <= from || to - from > 3 * 3600e3) return { ok: false, out: 'informe args.from/args.to (máx 3 h)' };
+    const dir = path.join(CAM_ROOT, 'recordings', camera);
+    const all = [];
+    const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const fp = path.join(d, f.name); if (f.isDirectory()) walk(fp); else { const m = f.name.match(/^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})/); if (m && f.name.endsWith('.mp4')) all.push({ fp, name: f.name, start: new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) }); } } };
+    walk(dir);
+    all.sort((a, b) => a.start - b.start);
+    const pick = all.filter((f, i) => { const next = all[i + 1]; const end = next ? next.start : new Date(f.start.getTime() + 15 * 60e3); return f.start < to && end > from; });
+    if (!pick.length) return { ok: false, out: `${camera}: nenhum arquivo na janela (${all.length} arquivos na pasta, de ${all[0] ? all[0].name : '-'} a ${all.length ? all[all.length - 1].name : '-'})` };
+    const out = []; let okCount = 0;
+    for (const f of pick) {
+      const size = fs.statSync(f.fp).size;
+      if (size > 88 * 1024 * 1024) { out.push(`${f.name} ${(size / 1e6).toFixed(0)}MB acima do limite`); continue; }
+      const buf = fs.readFileSync(f.fp);
+      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 600000);
+      try {
+        const r = await fetch(`${CENTRAL}/api/auth/agent-camera-segment`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Agent-Token': TOKEN, 'X-Camera-Name': camera, 'X-Segment-Name': 'file_' + f.name }, body: buf, signal: ctrl.signal });
+        if (r.ok) okCount++;
+        out.push(`${f.name} ${(size / 1e6).toFixed(1)}MB ${r.ok ? 'enviado' : 'HTTP ' + r.status + ' ' + (await r.text()).slice(0, 100)}`);
+      } catch (e) { out.push(`${f.name} envio falhou: ${e.message}`); }
+      finally { clearTimeout(t); }
+    }
+    return { ok: okCount > 0, out: `${camera}: ${okCount}/${pick.length} arquivo(s) enviados\n` + out.join('\n') };
+  } catch (e) { return { ok: false, out: e.message }; }
+}
+
 async function executeCommand(cmd) {
   const type = String(cmd.type || '').trim();
   log('CMD recebido:', type, cmd.id || '');
@@ -868,6 +902,7 @@ async function executeCommand(cmd) {
     case 'rustdesk-install': return rustdeskEnsure(cmd.args || {});
     case 'camera-pull': return cameraPull(cmd.args);
     case 'camera-diag': return cameraDiag();
+    case 'camera-file-pull': return cameraFilePull(cmd.args);
     case 'ping': return { ok: true, out: 'pong ' + VERSION };
     default: return { ok: false, out: 'comando desconhecido: ' + type };
   }
