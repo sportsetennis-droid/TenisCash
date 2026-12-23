@@ -26,7 +26,7 @@ try {
   });
 } catch {}
 
-const VERSION = '1.13';
+const VERSION = '1.14';
 const CENTRAL = (process.env.CENTRAL_URL || 'https://teniscash.com.br').replace(/\/$/, '');
 let TOKEN = (process.env.AGENT_TOKEN || '').trim();
 const AGENT_PORT = parseInt(process.env.PORT || '8765', 10);
@@ -578,7 +578,7 @@ function buildCameraCloud({ prefix, cameras, envPath, root = CAM_ROOT, central =
   const q = psq(root);
   const want = cameras.map(c => `'${psq(c)}'`).join(',');
   // SIDs (não nomes): Windows em português chama o grupo de "Administradores".
-  const install = String.raw`$ErrorActionPreference='Stop'; $root='` + q + String.raw`'; $cloud=Join-Path $root 'cloud'; $rec=Join-Path $root 'recordings'; New-Item -ItemType Directory -Path $cloud -Force | Out-Null; New-Item -ItemType Directory -Path $rec -Force | Out-Null; $acl=@(); foreach($d in @($rec,$cloud)){ & icacls $d /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /C /Q | Out-Null; $acl += [pscustomobject]@{pasta=$d;ok=($LASTEXITCODE -eq 0)} }; $t0=(Get-Date).AddSeconds(-2); $p=New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest; $tr=New-ScheduledTaskTrigger -AtStartup; $st=New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew; foreach($x in @(@('TenisCashCameraCloudLive','cloud-live.ps1'),@('TenisCashCameraCloudUpload','cloud-upload.ps1'))){ $n=$x[0]; try { Stop-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue } catch {}; try { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction SilentlyContinue } catch {}; $a=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $cloud $x[1]) + '"') -WorkingDirectory $cloud; Register-ScheduledTask -TaskName $n -Action $a -Trigger $tr -Principal $p -Settings $st -Force | Out-Null; Start-ScheduledTask -TaskName $n }; $want=@(` + want + String.raw`); $deadline=(Get-Date).AddSeconds(75); do { Start-Sleep 5; $ok=@($want | Where-Object { $f=Join-Path (Join-Path (Join-Path $cloud 'live') $_) 'index.m3u8'; (Test-Path -LiteralPath $f) -and (Get-Item -LiteralPath $f).LastWriteTime -ge $t0 }); $falta=@($want | Where-Object { $ok -notcontains $_ }) } while($falta.Count -gt 0 -and (Get-Date) -lt $deadline); $lg=Join-Path $cloud 'cloud-live.log'; $tail=if(Test-Path -LiteralPath $lg){ (Get-Content -LiteralPath $lg -Tail 4) -join ' | ' }else{''}; [pscustomobject]@{live=(Get-ScheduledTask -TaskName 'TenisCashCameraCloudLive').State.ToString();upload=(Get-ScheduledTask -TaskName 'TenisCashCameraCloudUpload').State.ToString();aoVivoNaNuvem=$ok;semAoVivo=$falta;ffmpeg=(Test-Path -LiteralPath (Join-Path $root 'ffmpeg.exe'));acl=$acl;log=$tail} | ConvertTo-Json -Depth 4 -Compress`;
+  const install = String.raw`$ErrorActionPreference='Stop'; $root='` + q + String.raw`'; $cloud=Join-Path $root 'cloud'; $rec=Join-Path $root 'recordings'; New-Item -ItemType Directory -Path $cloud -Force | Out-Null; New-Item -ItemType Directory -Path $rec -Force | Out-Null; $acl=@(); $cu=(Get-ScheduledTask -TaskName 'TenisCashCameraAgent' -ErrorAction SilentlyContinue).Principal.UserId; foreach($d in @($rec,$cloud)){ $g=@('*S-1-5-18:(OI)(CI)F','*S-1-5-32-544:(OI)(CI)F'); if($cu -and $cu -notmatch '^(SYSTEM|NT AUTHORITY\\SYSTEM)$'){ $g += ($cu + ':(OI)(CI)M') }; & icacls $d /inheritance:r /grant:r @g /C /Q | Out-Null; $ok=($LASTEXITCODE -eq 0); & icacls (Join-Path $d '*') /reset /T /C /Q | Out-Null; $acl += [pscustomobject]@{pasta=$d;ok=$ok} }; $t0=(Get-Date).AddSeconds(-2); $p=New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest; $tr=New-ScheduledTaskTrigger -AtStartup; $st=New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew; foreach($x in @(@('TenisCashCameraCloudLive','cloud-live.ps1'),@('TenisCashCameraCloudUpload','cloud-upload.ps1'))){ $n=$x[0]; try { Stop-ScheduledTask -TaskName $n -ErrorAction SilentlyContinue } catch {}; try { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction SilentlyContinue } catch {}; $a=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $cloud $x[1]) + '"') -WorkingDirectory $cloud; Register-ScheduledTask -TaskName $n -Action $a -Trigger $tr -Principal $p -Settings $st -Force | Out-Null; Start-ScheduledTask -TaskName $n }; $want=@(` + want + String.raw`); $deadline=(Get-Date).AddSeconds(75); do { Start-Sleep 5; $ok=@($want | Where-Object { $f=Join-Path (Join-Path (Join-Path $cloud 'live') $_) 'index.m3u8'; (Test-Path -LiteralPath $f) -and (Get-Item -LiteralPath $f).LastWriteTime -ge $t0 }); $falta=@($want | Where-Object { $ok -notcontains $_ }) } while($falta.Count -gt 0 -and (Get-Date) -lt $deadline); $lg=Join-Path $cloud 'cloud-live.log'; $tail=if(Test-Path -LiteralPath $lg){ (Get-Content -LiteralPath $lg -Tail 4) -join ' | ' }else{''}; [pscustomobject]@{live=(Get-ScheduledTask -TaskName 'TenisCashCameraCloudLive').State.ToString();upload=(Get-ScheduledTask -TaskName 'TenisCashCameraCloudUpload').State.ToString();aoVivoNaNuvem=$ok;semAoVivo=$falta;ffmpeg=(Test-Path -LiteralPath (Join-Path $root 'ffmpeg.exe'));acl=$acl;log=$tail} | ConvertTo-Json -Depth 4 -Compress`;
   return { live, upload, install };
 }
 
@@ -878,6 +878,14 @@ async function cameraFilePull(args) {
   } catch (e) { return { ok: false, out: e.message }; }
 }
 
+// ---- camera-acl-fix: a trava da 1.9 rodou icacls com (OI)(CI) e /T também nos
+// ARQUIVOS: arquivo não aceita herança, ficou com a lista de acesso vazia e nem o
+// SYSTEM nem o MediaMTX abrem. Aqui: Administradores viram donos, a pasta fica só
+// com SYSTEM + Administradores + a conta que roda o MediaMTX, e cada arquivo volta
+// a herdar da pasta. Funcionário comum continua sem acesso.
+const CAMERA_ACL_PS = String.raw`$out=@(); $cu=(Get-ScheduledTask -TaskName 'TenisCashCameraAgent' -ErrorAction SilentlyContinue).Principal.UserId; foreach($d in @('C:\TenisCash\CameraAgent\recordings','C:\TenisCash\CameraAgent\cloud')){ if(-not (Test-Path -LiteralPath $d)){ continue }; & takeown /F $d /R /A /D S 2>&1 | Out-Null; if($LASTEXITCODE -ne 0){ & takeown /F $d /R /A /D Y 2>&1 | Out-Null }; $t=$LASTEXITCODE; $g=@('*S-1-5-18:(OI)(CI)F','*S-1-5-32-544:(OI)(CI)F'); if($cu -and $cu -notmatch 'SYSTEM$'){ $g += ($cu + ':(OI)(CI)M') }; & icacls $d /inheritance:r /grant:r @g /C /Q | Out-Null; $a=$LASTEXITCODE; & icacls (Join-Path $d '*') /reset /T /C /Q | Out-Null; $b=$LASTEXITCODE; $out += [pscustomobject]@{pasta=$d;takeown=$t;pasta_acl=$a;arquivos=$b;contaCamera=$cu} }; $out | ConvertTo-Json -Compress`;
+async function cameraAclFix() { return ps(CAMERA_ACL_PS, 600000); }
+
 async function executeCommand(cmd) {
   const type = String(cmd.type || '').trim();
   log('CMD recebido:', type, cmd.id || '');
@@ -903,6 +911,7 @@ async function executeCommand(cmd) {
     case 'camera-pull': return cameraPull(cmd.args);
     case 'camera-diag': return cameraDiag();
     case 'camera-file-pull': return cameraFilePull(cmd.args);
+    case 'camera-acl-fix': return cameraAclFix();
     case 'ping': return { ok: true, out: 'pong ' + VERSION };
     default: return { ok: false, out: 'comando desconhecido: ' + type };
   }
