@@ -20,7 +20,7 @@ const CAMERA_ARCHIVE_DIR = process.env.CAMERA_ARCHIVE_DIR || (process.platform =
 const CAMERA_LIVE_DIR = process.env.CAMERA_LIVE_DIR || (process.platform === 'win32'
   ? path.join(process.cwd(), 'data', 'camera-live')
   : '/data/camera-live');
-const CMD_TYPES = ['restart-agent', 'update-agent', 'update-supervisor', 'tailscale-up', 'funnel-up', 'get-health', 'get-log', 'camera-status', 'restart-cameras', 'capture-list', 'capture-pull', 'agents-status', 'start-store-agents', 'camera-cred-share', 'camera-scan', 'camera-install', 'camera-cloud-install', 'ping'];
+const CMD_TYPES = ['restart-agent', 'update-agent', 'update-supervisor', 'tailscale-up', 'funnel-up', 'get-health', 'get-log', 'camera-status', 'restart-cameras', 'capture-list', 'capture-pull', 'agents-status', 'start-store-agents', 'camera-cred-share', 'camera-scan', 'camera-install', 'camera-cloud-install', 'rustdesk-install', 'ping'];
 
 // Estado de TODAS as maquinas (heartbeat dos Supervisores).
 router.get('/machines', async (req, res) => {
@@ -48,7 +48,7 @@ router.post('/cmd', async (req, res) => {
     const type = String(req.body?.type || '');
     const name = req.body?.name;
     if (!store || !CMD_TYPES.includes(type)) return res.status(400).json({ error: 'store/type inválido' });
-    const c = await prisma.agentCommand.create({ data: { storeCode: store, type, args: (type === 'capture-pull' && name) ? { name } : ((type === 'camera-install' || type === 'camera-cloud-install') && req.body?.args) ? req.body.args : undefined, createdBy: (type === 'update-supervisor' && req.body?.forcar === true) ? 'forcado-security-ui' : 'security-ui' } });
+    const c = await prisma.agentCommand.create({ data: { storeCode: store, type, args: (type === 'capture-pull' && name) ? { name } : (type === 'rustdesk-install' && req.body?.args?.resetPassword === true) ? { resetPassword: true } : ((type === 'camera-install' || type === 'camera-cloud-install') && req.body?.args) ? req.body.args : undefined, createdBy: (type === 'update-supervisor' && req.body?.forcar === true) ? 'forcado-security-ui' : 'security-ui' } });
     res.json({ id: c.id });
   } catch (err) { console.error('[security/cmd]', err); res.status(500).json({ error: err.message }); }
 });
@@ -60,6 +60,21 @@ router.post('/camera-cred', (req, res) => {
   if (!user || !pass || user.length > 200 || pass.length > 200) return res.status(400).json({ error: 'Preencha usuário e senha' });
   require('./auth').setCameraCred(user, pass, 'admin');
   res.json({ ok: true });
+});
+
+// Acesso remoto (RustDesk): ID de cada máquina. A senha NÃO vem na lista.
+router.get('/remote-access', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ machines: require('./auth').rustdeskList() });
+});
+// Revela a senha permanente de UMA máquina (só o dono; registra quem pediu, sem a senha).
+router.post('/remote-access/reveal', (req, res) => {
+  const store = String(req.body?.store || '').toUpperCase(), host = String(req.body?.host || '');
+  const r = require('./auth').rustdeskReveal(store, host);
+  if (!r) return res.status(404).json({ error: 'sem senha registrada para esta máquina' });
+  console.log('[security/remote-access] senha revelada', store, host, 'por', req.userId || '?');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(r);
 });
 
 // Resultado de um comando (a UI faz polling).

@@ -19,6 +19,9 @@
   .m .name { font-weight:700; font-size:16px; flex:1; } .m .v { font-size:11px; color:var(--mut); }
   .m .line { font-size:13px; color:var(--mut); margin:3px 0; } .m .line b { color:var(--txt); font-weight:600; }
   .m .acts { display:flex; gap:6px; margin-top:10px; flex-wrap:wrap; }
+  .m .rd { margin-top:10px; padding:10px; border:1px dashed var(--line); border-radius:10px; font-size:13px; }
+  .m .rd .t { font-weight:700; margin-bottom:4px; } .m .rd code { font-size:15px; letter-spacing:1px; }
+  .m .rd .pw { font-family:monospace; font-size:15px; margin-left:6px; }
   button { background:#1d2935; color:var(--txt); border:1px solid var(--line); border-radius:9px; padding:9px 11px; font-size:13px; font-weight:600; cursor:pointer; min-height:40px; }
   button:active { transform:scale(.97); } button.pri { background:var(--acc); border-color:var(--acc); color:#04121f; flex:1; }
   button.danger { color:#ff8a8a; }
@@ -115,6 +118,7 @@ async function runCmd(store, type, name){
 async function loadMachines(){
   const r = await api('GET','/machines'); if(!r) return;
   const { machines } = await r.json();
+  let rds=[]; try { const rr=await api('GET','/remote-access'); if(rr&&rr.ok) rds=(await rr.json()).machines||[]; } catch(e){}
   const g = document.getElementById('grid');
   if(!machines.length){ g.innerHTML='<div style="color:var(--mut)">Nenhuma máquina reportou ainda.</div>'; return; }
   g.innerHTML = machines.map(m=>`
@@ -127,7 +131,28 @@ async function loadMachines(){
         <button onclick="cmdBtn('${m.store}','restart-agent','Reiniciar agente')">↻</button>
         <button onclick="cmdBtn('${m.store}','update-agent','Atualizar')">⬆</button>
       </div>
+      ${rdCard(m, rds)}
     </div>`).join('');
+}
+// ---------- ACESSO REMOTO (RustDesk) ----------
+function esc(x){ return String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function rdCard(m, rds){
+  const list = rds.filter(x=>x.store===m.store && (!m.hostname || x.host===m.hostname));
+  if(!list.length) return `<div class="rd"><div class="t">Acesso remoto</div><div style="color:var(--mut)">RustDesk ainda não reportou.</div><div class="acts"><button onclick="cmdBtn('${esc(m.store)}','rustdesk-install','Instalar acesso remoto')">Instalar</button></div></div>`;
+  return list.map(x=>{ const k=esc(x.store+'|'+x.host); return `<div class="rd"><div class="t">Acesso remoto</div>
+    <div>ID: <code>${esc(x.id||'?')}</code> · ${esc(x.service||'?')}</div>
+    <div class="acts">
+      ${x.id?`<a href="rustdesk://${esc(x.id)}"><button>Abrir no RustDesk</button></a><button onclick="navigator.clipboard.writeText('${esc(x.id)}');toast('ID copiado')">Copiar ID</button>`:''}
+      ${x.hasPassword?`<button onclick="rdReveal('${esc(x.store)}','${esc(x.host)}',this)">mostrar senha</button><span class="pw" data-k="${k}"></span>`:'<span style="color:var(--mut)">sem senha no central</span>'}
+    </div></div>`; }).join('');
+}
+async function rdReveal(store, host, btn){
+  const span = btn.nextElementSibling;
+  if(span.textContent){ span.textContent=''; btn.textContent='mostrar senha'; return; }
+  const r = await api('POST','/remote-access/reveal',{store,host}); if(!r) return;
+  if(!r.ok){ toast('Sem senha para '+store); return; }
+  const j = await r.json(); span.textContent = j.password; btn.textContent='esconder';
+  setTimeout(()=>{ span.textContent=''; btn.textContent='mostrar senha'; }, 60000);
 }
 async function cmdBtn(store,type,label){
   if(!confirm(label+' — '+store+'?')) return;

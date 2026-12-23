@@ -26,7 +26,7 @@ try {
   });
 } catch {}
 
-const VERSION = '1.9';
+const VERSION = '1.10';
 const CENTRAL = (process.env.CENTRAL_URL || 'https://teniscash.com.br').replace(/\/$/, '');
 let TOKEN = (process.env.AGENT_TOKEN || '').trim();
 const AGENT_PORT = parseInt(process.env.PORT || '8765', 10);
@@ -641,6 +641,122 @@ async function cameraCloudInstall(args) {
   } catch (e) { return { ok: false, out: mask(e.message) }; }
 }
 
+// ---- ACESSO REMOTO (RustDesk, código aberto): o "AnyDesk nosso" ----
+// Instala o RustDesk como serviço, com senha permanente gerada aqui (aleatória,
+// por máquina) e só repassada ao central (cifrada lá). Ninguém na loja precisa
+// aceitar. Instalador oficial com versão fixa e sha256 conferido (do asset
+// oficial do GitHub). Senha nunca vai para log nem para saída de comando.
+const RUSTDESK_VERSION = '1.5.5';
+const RUSTDESK_ASSET = `rustdesk-${RUSTDESK_VERSION}-x86_64.exe`;
+const RUSTDESK_URL = `https://github.com/rustdesk/rustdesk/releases/download/${RUSTDESK_VERSION}/${RUSTDESK_ASSET}`;
+const RUSTDESK_SHA256 = '24102101febd3cecd44a31b015c36221bb21bd5369a580435252b43353888cd9';
+const RUSTDESK_DIR = process.env.RUSTDESK_DIR || 'C:\\TenisCash\\RustDesk';
+
+// Executa um .ps1 (com variáveis de ambiente extras: a senha vai por env, não pela linha de comando).
+function psFile(file, timeoutMs = 120000, extraEnv = {}) {
+  return new Promise((resolve) => {
+    execFile('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file],
+      { timeout: timeoutMs, windowsHide: true, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, ...extraEnv } },
+      (err, stdout, stderr) => resolve({ ok: !err, out: ((stdout || '') + (stderr || '')).slice(-4000) }));
+  });
+}
+
+function rustdeskPassword() {
+  // só letras e números (sem aspas/espaços que quebrem a linha de comando do RustDesk)
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const b = require('node:crypto').randomBytes(20);
+  let s = ''; for (const x of b) s += abc[x % abc.length];
+  return s;
+}
+
+// Script do ensure (puro, testável sem a loja). Só ASCII: o PS 5.1 lê .ps1 sem BOM como ANSI.
+// Senha em $env:RD_PW (vazia = não mexe na senha). Servidor próprio em $env:RD_SERVER/$env:RD_KEY.
+function buildRustdeskEnsure({ dir = RUSTDESK_DIR, url = RUSTDESK_URL, sha256 = RUSTDESK_SHA256, asset = RUSTDESK_ASSET, downloadOnly = false } = {}) {
+  return String.raw`$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+$dir = '` + psq(dir) + String.raw`'
+$url = '` + psq(url) + String.raw`'
+$want = '` + psq(sha256.toLowerCase()) + String.raw`'
+$setup = Join-Path $dir '` + psq(asset) + String.raw`'
+$exe = Join-Path $env:ProgramFiles 'RustDesk\rustdesk.exe'
+$steps = @()
+New-Item -ItemType Directory -Path $dir -Force | Out-Null
+function Get-Setup {
+    if (Test-Path -LiteralPath $setup) {
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $setup).Hash.ToLower() -eq $want) { return }
+        Remove-Item -LiteralPath $setup -Force
+    }
+    $tmp = $setup + '.part'
+    Invoke-WebRequest -UseBasicParsing -TimeoutSec 900 -Uri $url -OutFile $tmp
+    $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $tmp).Hash.ToLower()
+    if ($got -ne $want) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue; throw ('sha256 do instalador RustDesk nao confere: ' + $got) }
+    Move-Item -LiteralPath $tmp -Destination $setup -Force
+}
+Get-Setup
+$steps += 'instalador conferido'
+if ('` + (downloadOnly ? '1' : '0') + String.raw`' -eq '1') { [pscustomobject]@{ downloadOk = $true; sha256 = $want; steps = $steps } | ConvertTo-Json -Compress; return }
+if (-not (Test-Path -LiteralPath $exe)) {
+    Start-Process -FilePath $setup -ArgumentList '--silent-install' -WindowStyle Hidden | Out-Null
+    $deadline = (Get-Date).AddSeconds(240)
+    do { Start-Sleep 5; $svc = Get-Service -Name 'RustDesk' -ErrorAction SilentlyContinue } while ((-not $svc -or -not (Test-Path -LiteralPath $exe)) -and (Get-Date) -lt $deadline)
+    if (-not (Test-Path -LiteralPath $exe)) { throw 'RustDesk nao instalou (rustdesk.exe ausente depois de 4 min)' }
+    $steps += 'instalado'
+}
+$svc = Get-Service -Name 'RustDesk' -ErrorAction SilentlyContinue
+if (-not $svc) { & $exe --install-service | Out-Null; Start-Sleep 8; $svc = Get-Service -Name 'RustDesk' -ErrorAction SilentlyContinue }
+if (-not $svc) { throw 'servico RustDesk nao existe' }
+try { Set-Service -Name 'RustDesk' -StartupType Automatic } catch {}
+if ($svc.Status -ne 'Running') { Start-Service -Name 'RustDesk'; Start-Sleep 5; $steps += 'servico ligado' }
+if ($env:RD_SERVER) {
+    & $exe --option custom-rendezvous-server $env:RD_SERVER | Out-Null
+    if ($env:RD_KEY) { & $exe --option key $env:RD_KEY | Out-Null }
+    $steps += 'servidor proprio aplicado'
+}
+& $exe --option verification-method use-permanent-password | Out-Null
+& $exe --option approve-mode password | Out-Null
+$pwSet = $false
+if ($env:RD_PW) { & $exe --password $env:RD_PW | Out-Null; $pwSet = $true; $steps += 'senha permanente gravada' }
+$id = ''
+for ($i = 0; $i -lt 12 -and -not $id; $i++) {
+    $raw = (& $exe --get-id | Out-String).Trim()
+    if ($raw -match '^[A-Za-z0-9_-]{3,32}$') { $id = $raw } else { Start-Sleep 5 }
+}
+$svc = Get-Service -Name 'RustDesk' -ErrorAction SilentlyContinue
+[pscustomobject]@{ installed = (Test-Path -LiteralPath $exe); service = if ($svc) { $svc.Status.ToString() } else { $null }; id = $id; pwSet = $pwSet; steps = $steps } | ConvertTo-Json -Compress
+`;
+}
+
+let _rustdeskBusy = false;
+let _rustdeskOk = false;
+async function rustdeskEnsure(args = {}) {
+  if (_rustdeskBusy) return { ok: false, out: 'instalação do RustDesk já em andamento' };
+  _rustdeskBusy = true;
+  let pw = '';
+  const mask = (s) => (pw ? String(s || '').split(pw).join('***') : String(s || ''));
+  try {
+    const cfg = await fetchJson(`${CENTRAL}/api/auth/agent-rustdesk-config?host=${encodeURIComponent(HOST)}`, { headers: { 'X-Agent-Token': TOKEN } }, 20000);
+    if (cfg.status !== 200 || !cfg.json) return { ok: false, out: 'central indisponível para o RustDesk (HTTP ' + cfg.status + ')' };
+    // senha nova se: RustDesk ainda não instalado aqui, o central não tem a desta máquina, ou o dono pediu troca
+    const installed = fs.existsSync(path.join(process.env.ProgramFiles || 'C:\\Program Files', 'RustDesk', 'rustdesk.exe'));
+    if (!installed || !cfg.json.hasPassword || (args && args.resetPassword === true)) pw = rustdeskPassword();
+    fs.mkdirSync(RUSTDESK_DIR, { recursive: true });
+    const file = path.join(RUSTDESK_DIR, 'ensure-rustdesk.ps1');
+    fs.writeFileSync(file, buildRustdeskEnsure(), 'ascii');
+    const r = await psFile(file, 900000, { RD_PW: pw, RD_SERVER: cfg.json.server || '', RD_KEY: cfg.json.key || '' });
+    const out = mask(r.out);
+    let res = null; try { res = JSON.parse(out.trim().split(/\r?\n/).pop()); } catch {}
+    if (!r.ok || !res || !res.installed) return { ok: false, out: 'RustDesk não ficou instalado:\n' + out };
+    const body = { host: HOST, id: res.id || null, service: res.service || null, version: RUSTDESK_VERSION };
+    if (pw && res.pwSet) body.password = pw;
+    const post = await fetchJson(`${CENTRAL}/api/auth/agent-rustdesk`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Agent-Token': TOKEN }, body: JSON.stringify(body) }, 20000);
+    const ok = post.status === 200 && !!res.id && res.service === 'Running';
+    _rustdeskOk = ok;
+    return { ok, out: `RustDesk ${RUSTDESK_VERSION} id=${res.id || '?'} servico=${res.service || '?'} senha=${body.password ? 'nova (no central)' : (cfg.json.hasPassword ? 'já no central' : 'não gravada')} servidor=${cfg.json.server || 'público'} central=HTTP ${post.status}\n` + mask(JSON.stringify(res.steps || [])) };
+  } catch (e) { return { ok: false, out: mask(e.message) }; }
+  finally { _rustdeskBusy = false; }
+}
+
 async function executeCommand(cmd) {
   const type = String(cmd.type || '').trim();
   log('CMD recebido:', type, cmd.id || '');
@@ -662,6 +778,7 @@ async function executeCommand(cmd) {
     case 'camera-scan': return cameraScan();
     case 'camera-install': return cameraInstall(cmd.args);
     case 'camera-cloud-install': return cameraCloudInstall(cmd.args);
+    case 'rustdesk-install': return rustdeskEnsure(cmd.args || {});
     case 'ping': return { ok: true, out: 'pong ' + VERSION };
     default: return { ok: false, out: 'comando desconhecido: ' + type };
   }
@@ -676,15 +793,17 @@ let lastRestart = 0;
 let funnelTicks = 0;
 let storeAgentTicks = 0;
 const FUNNEL_EVERY = parseInt(process.env.SUPERVISOR_FUNNEL_EVERY || '7', 10); // ~7*45s ≈ 5min
+const RUSTDESK_AUTO = process.env.RUSTDESK_AUTO !== '0';
+const RUSTDESK_EVERY = 40; // ~40*45s = 30 min
+let rustdeskTicks = 0;
 
 // Tarefa independente do Windows (TenisCashVigia, SYSTEM, a cada 5 min e no boot):
 // liga o supervisor e o gravador de câmeras se algum estiver parado. Não depende
 // deste processo estar vivo: é o que religa tudo quando ele cai.
-function ensureVigiaTask() {
+function vigiaBody() {
   const dir = __dirname.replace(/'/g, "''");
   const nodeExe = process.execPath.replace(/'/g, "''");
-  const vigia = path.join(__dirname, 'vigia.ps1');
-  const body = [
+  return [
     "$ErrorActionPreference='SilentlyContinue'",
     "$sup = Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -match 'supervisor\\.js' }",
     "if(-not $sup){ Start-ScheduledTask -TaskName '" + SUPERVISOR_TASK + "'; Start-Sleep -Seconds 20; $sup = Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -match 'supervisor\\.js' }; if(-not $sup){ Start-Process -FilePath '" + nodeExe + "' -ArgumentList 'supervisor.js' -WorkingDirectory '" + dir + "' -WindowStyle Hidden } }",
@@ -693,7 +812,13 @@ function ensureVigiaTask() {
     "$naRede = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -like '" + String(process.env.CAMERA_NET || '192.168.0.').replace(/'/g, "''") + "*' }",
     "if(-not $naRede){ $perfis = (netsh wlan show profiles) -join ' '; if($perfis -match [regex]::Escape($wifi)){ netsh wlan set profileparameter name=\"$wifi\" connectionmode=auto | Out-Null; netsh wlan connect name=\"$wifi\" | Out-Null } }",
     "foreach($n in @('TenisCashCameraAgent')){ $t = Get-ScheduledTask -TaskName $n; if($t -and $t.State -ne 'Running'){ Start-ScheduledTask -TaskName $n } }",
+    // Acesso remoto (RustDesk): serviço parado volta sozinho.
+    "$rd = Get-Service -Name 'RustDesk'; if($rd -and $rd.Status -ne 'Running'){ Set-Service -Name 'RustDesk' -StartupType Automatic; Start-Service -Name 'RustDesk' }",
   ].join("\r\n");
+}
+function ensureVigiaTask() {
+  const vigia = path.join(__dirname, 'vigia.ps1');
+  const body = vigiaBody();
   try { fs.writeFileSync(vigia, body, 'utf8'); } catch (e) { log('vigia: não gravou script:', e.message); return; }
   const v = vigia.replace(/'/g, "''");
   const reg = "$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + v + "\"'; " +
@@ -737,6 +862,13 @@ async function tick() {
       const r = await ps(`foreach($t in (Get-ScheduledTask -TaskName 'TenisCashAgent-*' -ErrorAction SilentlyContinue)){ if($t.State -ne 'Running'){ try { Start-ScheduledTask -TaskName $t.TaskName -ErrorAction Stop; 'religou ' + $t.TaskName } catch { 'falhou ' + $t.TaskName } } }`, 30000);
       const o = (r.out || '').trim(); if (o) log('WATCHDOG agentes de loja:', o.replace(/\s+/g, ' ').slice(0, 200));
     } catch (e) { log('WATCHDOG agentes de loja erro:', e.message); }
+  }
+
+  // 1d) acesso remoto: se a instalação automática do RustDesk não fechou, tenta de novo a cada ~30 min
+  rustdeskTicks++;
+  if (RUSTDESK_AUTO && !_rustdeskOk && !_rustdeskBusy && rustdeskTicks >= RUSTDESK_EVERY) {
+    rustdeskTicks = 0;
+    rustdeskEnsure().then((r) => log('RustDesk (auto):', r.ok ? 'OK' : 'pendente', String(r.out || '').split(/\r?\n/)[0].slice(0, 200))).catch(() => {});
   }
 
   // 2) heartbeat + buscar comandos no central
@@ -797,8 +929,12 @@ async function adoptCurrentAgentToken() {
 if (require.main === module) {
   ensureVigiaTask();
   log(`Supervisor v${VERSION} no ar — host=${HOST} agentPort=${AGENT_PORT} central=${CENTRAL} poll=${POLL_MS}ms`);
-  adoptCurrentAgentToken().finally(() => tick().catch(e => log('tick erro:', e.message)));
+  adoptCurrentAgentToken().finally(() => {
+    tick().catch(e => log('tick erro:', e.message));
+    // acesso remoto garantido no início (idempotente; RUSTDESK_AUTO=0 desliga)
+    if (RUSTDESK_AUTO) rustdeskEnsure().then((r) => log('RustDesk (início):', r.ok ? 'OK' : 'pendente', String(r.out || '').split(/\r?\n/)[0].slice(0, 200))).catch(() => {});
+  });
   setInterval(() => tick().catch(e => log('tick erro:', e.message)), POLL_MS);
 }
 
-module.exports = { buildCameraInstall, buildCameraCloud, tokenServesPrefix, rtspEnc, CAMERA_SCAN_PS, VERSION, restarterScript, spawnRestarter };
+module.exports = { vigiaBody, buildRustdeskEnsure, rustdeskPassword, RUSTDESK_URL, RUSTDESK_SHA256, buildCameraInstall, buildCameraCloud, tokenServesPrefix, rtspEnc, CAMERA_SCAN_PS, VERSION, restarterScript, spawnRestarter };
