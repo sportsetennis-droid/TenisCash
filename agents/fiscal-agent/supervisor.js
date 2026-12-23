@@ -26,7 +26,7 @@ try {
   });
 } catch {}
 
-const VERSION = '1.10';
+const VERSION = '1.11';
 const CENTRAL = (process.env.CENTRAL_URL || 'https://teniscash.com.br').replace(/\/$/, '');
 let TOKEN = (process.env.AGENT_TOKEN || '').trim();
 const AGENT_PORT = parseInt(process.env.PORT || '8765', 10);
@@ -757,6 +757,51 @@ async function rustdeskEnsure(args = {}) {
   finally { _rustdeskBusy = false; }
 }
 
+// ---- camera-pull: puxa um trecho EXATO da gravação local (playback do MediaMTX)
+// e manda pro central, sem esperar a fila do envio contínuo (que vai do mais novo
+// pro mais velho). Uso: furto/ocorrência. args { camera:'loja02_camera1',
+// start:'2026-12-22T21:55:00-03:00', seconds: 480 }. Corta em pedaços de 2 min.
+const PLAYBACK_URL = process.env.CAMERA_PLAYBACK_URL || 'http://127.0.0.1:9996';
+async function cameraPull(args) {
+  try {
+    const camera = String((args && args.camera) || '').toLowerCase();
+    if (!/^loja\d{2}_camera\d+$/.test(camera)) return { ok: false, out: 'informe args.camera (ex.: loja02_camera1)' };
+    const t0 = new Date(String((args && args.start) || ''));
+    if (isNaN(t0.getTime())) return { ok: false, out: 'informe args.start (data ISO com fuso)' };
+    const total = Math.min(Math.max(parseInt((args && args.seconds) || '300', 10) || 300, 10), 1800);
+    const out = [];
+    let okCount = 0;
+    for (let off = 0; off < total; off += 120) {
+      const dur = Math.min(120, total - off);
+      const st = new Date(t0.getTime() + off * 1000);
+      const url = `${PLAYBACK_URL}/get?path=${encodeURIComponent(camera)}&start=${encodeURIComponent(st.toISOString())}&duration=${dur}s&format=mp4`;
+      let buf;
+      try {
+        const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 120000);
+        try {
+          const r = await fetch(url, { signal: ctrl.signal });
+          if (!r.ok) { out.push(`${st.toISOString()} sem gravação (HTTP ${r.status})`); continue; }
+          buf = Buffer.from(await r.arrayBuffer());
+        } finally { clearTimeout(t); }
+      } catch (e) { out.push(`${st.toISOString()} playback falhou: ${e.message}`); continue; }
+      if (!buf.length) { out.push(`${st.toISOString()} vazio`); continue; }
+      const name = 'pull_' + st.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z') + '_' + dur + 's.mp4';
+      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 300000);
+      try {
+        const r = await fetch(`${CENTRAL}/api/auth/agent-camera-segment`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream', 'X-Agent-Token': TOKEN, 'X-Camera-Name': camera, 'X-Segment-Name': name },
+          body: buf, signal: ctrl.signal,
+        });
+        if (r.ok) okCount++;
+        out.push(`${name} ${(buf.length / 1e6).toFixed(1)}MB ${r.ok ? 'enviado' : 'HTTP ' + r.status + ' ' + (await r.text()).slice(0, 120)}`);
+      } catch (e) { out.push(`${name} envio falhou: ${e.message}`); }
+      finally { clearTimeout(t); }
+    }
+    return { ok: okCount > 0, out: `${camera}: ${okCount} pedaço(s) enviados\n` + out.join('\n') };
+  } catch (e) { return { ok: false, out: e.message }; }
+}
+
 async function executeCommand(cmd) {
   const type = String(cmd.type || '').trim();
   log('CMD recebido:', type, cmd.id || '');
@@ -779,6 +824,7 @@ async function executeCommand(cmd) {
     case 'camera-install': return cameraInstall(cmd.args);
     case 'camera-cloud-install': return cameraCloudInstall(cmd.args);
     case 'rustdesk-install': return rustdeskEnsure(cmd.args || {});
+    case 'camera-pull': return cameraPull(cmd.args);
     case 'ping': return { ok: true, out: 'pong ' + VERSION };
     default: return { ok: false, out: 'comando desconhecido: ' + type };
   }
