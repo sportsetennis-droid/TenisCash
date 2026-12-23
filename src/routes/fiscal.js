@@ -239,6 +239,8 @@ async function emitNfceFromSaleHandler(req, res) {
         where: { id: issuer.id },
         data: { nfceNextNumber: nNF + 1 },
       });
+      // Cupom autorizado = venda paga (PIX manual / maquininha avulsa ficavam 'pending_payment').
+      await require('../services/vendaPagaComCupom').marcarPaga(sale.id, 'emit-nfce').catch((e) => console.error('[emit-nfce] marcar paga:', e.message));
       // Cupom NÃO vai mais sozinho pro WhatsApp — o vendedor envia pelo botão "📲 Enviar" (decisão do dono 2026-06-19).
     } else if (result.accessKey) {
       // Rejeitada PELA SEFAZ (tem chave) — mantem como rejected pra auditoria
