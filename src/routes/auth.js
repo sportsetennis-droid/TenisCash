@@ -800,7 +800,14 @@ async function agentTokenStore(req) {
 // LOJA02 Bessa (DESKTOP-RS4674N) grava com a mesma conta Tapo da Tambaú (sportsetennis).
 const CAMERA_PLAN = { 'DESKTOP-RS4674N': { prefix: 'loja02', credFromHost: 'sportsetennis' } };
 const _hostStore = {};
-function supAtLeast(v, min) { const a = String(v || '0').split('.').map(Number), b = min.split('.').map(Number); return (a[0] - b[0]) || ((a[1] || 0) - (b[1] || 0)); }
+// Compara versão por partes inteiras ('1.10' > '1.9'). Nunca parseFloat: parseFloat('1.10') = 1.1 < 1.9.
+// Devolve <0, 0 ou >0 (v menor, igual ou maior que min).
+function supAtLeast(v, min) {
+  const a = String(v || '0').split('.').map(x => parseInt(x, 10) || 0), b = String(min || '0').split('.').map(x => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] || 0) - (b[i] || 0); if (d) return d; }
+  return 0;
+}
+router.supAtLeast = supAtLeast;
 async function cameraPlanTick(storeCode, b) {
   const host = String(b.hostname || '');
   _hostStore[host] = { storeCode, sup: b.supervisorVersion };
@@ -860,11 +867,11 @@ router.post('/agent-control/poll', async (req, res) => {
       const served = servedSupervisorVersion();
       // < 1.7 não se religa depois de se atualizar (a tarefa do Windows não volta):
       // essas máquinas NÃO recebem update remoto, só pegam a versão nova no reinício.
-      const supNum = parseFloat(String(b.supervisorVersion || '0'));
-      if (b.supervisorVersion && supNum < 1.7) {
+      const supOld = supAtLeast(b.supervisorVersion, '1.7') < 0;
+      if (b.supervisorVersion && supOld) {
         await prisma.agentCommand.updateMany({ where: { storeCode: store.code, type: 'update-supervisor', status: 'pending', NOT: { createdBy: { startsWith: 'forcado-' } } }, data: { status: 'failed', result: 'cancelado: supervisor ' + b.supervisorVersion + ' não se religa após atualizar' } }).catch(() => {});
       }
-      if (served && b.supervisorVersion && supNum >= 1.7 && String(b.supervisorVersion) !== served) {
+      if (served && b.supervisorVersion && !supOld && String(b.supervisorVersion) !== served) {
         const recent = await prisma.agentCommand.findFirst({ where: { storeCode: store.code, type: 'update-supervisor', createdAt: { gte: new Date(Date.now() - 5 * 60 * 1000) } } });
         if (!recent) await prisma.agentCommand.create({ data: { storeCode: store.code, type: 'update-supervisor', createdBy: 'auto-supervisor-' + served } });
       }
@@ -1045,6 +1052,62 @@ router.get('/agent-camera-cred', async (req, res) => {
     res.json({ user: _cameraCred.user, pass: _cameraCred.pass });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
+
+// =====================================================================
+// ACESSO REMOTO (RustDesk) — o supervisor da loja instala o RustDesk como
+// serviço e manda o ID + a senha permanente (gerada na máquina). A senha fica
+// CIFRADA (AES-256-GCM, chave derivada do JWT_SECRET) no volume /data, por
+// loja+máquina. Nunca vai para banco, log ou listagem; só o dono revela.
+// =====================================================================
+const _rdFile = _agPath.join(_cameraArchiveDir, '..', '.rustdesk.bin');
+function _rdKey() { return _agCrypto.createHash('sha256').update('rustdesk:' + String(process.env.JWT_SECRET || '')).digest(); }
+function _rdSave(m) {
+  try {
+    const iv = _agCrypto.randomBytes(12); const ci = _agCrypto.createCipheriv('aes-256-gcm', _rdKey(), iv);
+    const enc = Buffer.concat([ci.update(JSON.stringify(m), 'utf8'), ci.final()]);
+    _agFs.mkdirSync(_agPath.dirname(_rdFile), { recursive: true });
+    _agFs.writeFileSync(_rdFile, Buffer.concat([iv, ci.getAuthTag(), enc]), { mode: 0o600 });
+  } catch (e) { console.error('[rustdesk] não gravou:', e.message); }
+}
+function _rdLoad() {
+  try {
+    const b = _agFs.readFileSync(_rdFile); const d = _agCrypto.createDecipheriv('aes-256-gcm', _rdKey(), b.subarray(0, 12));
+    d.setAuthTag(b.subarray(12, 28)); return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8')) || {};
+  } catch { return {}; }
+}
+let _rustdesk = _rdLoad();
+const _rdHost = (h) => String(h || '').trim().slice(0, 100);
+router.get('/agent-rustdesk-config', async (req, res) => {
+  try {
+    const store = (await agentTokenStore(req)) || legacySupervisorStore(req);
+    if (!store) return res.status(401).json({ error: 'token de agente inválido' });
+    const e = _rustdesk[store.code + '|' + _rdHost(req.query.host)];
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ server: (process.env.RUSTDESK_SERVER || '').trim() || null, key: (process.env.RUSTDESK_KEY || '').trim() || null, hasPassword: !!(e && e.pass), id: (e && e.id) || null });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.post('/agent-rustdesk', async (req, res) => {
+  try {
+    const store = (await agentTokenStore(req)) || legacySupervisorStore(req);
+    if (!store) return res.status(401).json({ error: 'token de agente inválido' });
+    const b = req.body || {};
+    const host = _rdHost(b.host);
+    const id = b.id == null ? null : String(b.id).trim();
+    const pass = b.password == null ? null : String(b.password);
+    if (!host) return res.status(400).json({ error: 'host obrigatório' });
+    if (id !== null && !/^[A-Za-z0-9_-]{3,32}$/.test(id)) return res.status(400).json({ error: 'id inválido' });
+    if (pass !== null && !/^[A-Za-z0-9]{8,64}$/.test(pass)) return res.status(400).json({ error: 'senha inválida' });
+    const k = store.code + '|' + host;
+    const cur = _rustdesk[k] || {};
+    _rustdesk[k] = { store: store.code, host, id: id || cur.id || null, pass: pass || cur.pass || null, service: b.service ? String(b.service).slice(0, 30) : (cur.service || null), version: b.version ? String(b.version).slice(0, 20) : (cur.version || null), at: new Date().toISOString(), passAt: pass ? new Date().toISOString() : (cur.passAt || null) };
+    _rdSave(_rustdesk);
+    console.log('[rustdesk] ' + store.code + ' ' + host + ' id=' + (_rustdesk[k].id || '?') + (pass ? ' senha nova' : ''));
+    res.json({ ok: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+// Para o painel do dono (src/routes/security.js): lista SEM senha; revelar é separado.
+router.rustdeskList = () => Object.values(_rustdesk).map(e => ({ store: e.store, host: e.host, id: e.id, service: e.service, version: e.version, at: e.at, passAt: e.passAt, hasPassword: !!e.pass }));
+router.rustdeskReveal = (store, host) => { const e = _rustdesk[String(store || '').toUpperCase() + '|' + _rdHost(host)]; return e && e.pass ? { id: e.id, password: e.pass } : null; };
 
 router.post('/agent-camera-segment', async (req, res) => {
   let tempFile = null;
