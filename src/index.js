@@ -2592,6 +2592,12 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     console.error('[ensureApexSchema] falha ao iniciar:', e.message);
   }
 
+  // Venda com cupom autorizado que ficou 'pending_payment' (PIX manual) vira paga — 1x no boot e de hora em hora.
+  try {
+    const vp = require('./services/vendaPagaComCupom');
+    setTimeout(() => vp.acertarPendentesComCupom().catch((e) => console.error('[venda-paga-cupom]', e.message)), 60000);
+    setInterval(() => vp.acertarPendentesComCupom().catch((e) => console.error('[venda-paga-cupom]', e.message)), 3600000);
+  } catch (e) { console.error('[venda-paga-cupom] iniciar:', e.message); }
   try { require('./services/clubPush').startClubPushCron(); } catch (e) { console.error('[clubPush] cron:', e.message); } // aviso 30 min antes do jogo
   // Lembrete de treino/jogo ~3h antes (sininho + push; nunca WhatsApp). Desliga com DISABLE_ACTIVITY_REMINDERS=1.
   try { require('./services/activityReminders').startActivityReminders(); } catch (e) { console.error('[activityReminders] falha ao iniciar:', e.message); }
