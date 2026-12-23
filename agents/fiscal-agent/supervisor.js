@@ -26,7 +26,7 @@ try {
   });
 } catch {}
 
-const VERSION = '1.11';
+const VERSION = '1.12';
 const CENTRAL = (process.env.CENTRAL_URL || 'https://teniscash.com.br').replace(/\/$/, '');
 let TOKEN = (process.env.AGENT_TOKEN || '').trim();
 const AGENT_PORT = parseInt(process.env.PORT || '8765', 10);
@@ -780,7 +780,7 @@ async function cameraPull(args) {
         const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 120000);
         try {
           const r = await fetch(url, { signal: ctrl.signal });
-          if (!r.ok) { out.push(`${st.toISOString()} sem gravação (HTTP ${r.status})`); continue; }
+          if (!r.ok) { out.push(`${st.toISOString()} sem gravação (HTTP ${r.status} ${(await r.text().catch(() => '')).slice(0, 160)})`); continue; }
           buf = Buffer.from(await r.arrayBuffer());
         } finally { clearTimeout(t); }
       } catch (e) { out.push(`${st.toISOString()} playback falhou: ${e.message}`); continue; }
@@ -800,6 +800,48 @@ async function cameraPull(args) {
     }
     return { ok: okCount > 0, out: `${camera}: ${okCount} pedaço(s) enviados\n` + out.join('\n') };
   } catch (e) { return { ok: false, out: e.message }; }
+}
+
+// ---- camera-diag: prova por câmera que a gravação LÊ (não só que o arquivo existe).
+// Para cada câmera: o que o playback do MediaMTX lista, os arquivos na pasta e um
+// teste de leitura de 10 s do trecho mais recente. Mais o fim do log do MediaMTX.
+async function cameraDiag() {
+  const out = [];
+  try {
+    const recRoot = path.join(CAM_ROOT, 'recordings');
+    let dirs = [];
+    try { dirs = fs.readdirSync(recRoot).filter(d => /^loja\d{2}_camera\d+$/.test(d)).sort(); } catch (e) { out.push('sem pasta recordings: ' + e.message); }
+    for (const cam of dirs) {
+      const line = [cam];
+      try {
+        const files = [];
+        const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const fp = path.join(d, f.name); if (f.isDirectory()) walk(fp); else if (f.name.endsWith('.mp4')) { const st = fs.statSync(fp); files.push({ n: f.name, s: st.size, m: st.mtimeMs }); } } };
+        walk(path.join(recRoot, cam));
+        files.sort((a, b) => a.m - b.m);
+        const tot = files.reduce((a, f) => a + f.s, 0);
+        line.push(`arquivos=${files.length} ${(tot / 1e9).toFixed(1)}GB` + (files.length ? ` de ${new Date(files[0].m).toISOString()} a ${new Date(files[files.length - 1].m).toISOString()} ultimo=${files[files.length - 1].n} ${(files[files.length - 1].s / 1e6).toFixed(1)}MB` : ''));
+      } catch (e) { line.push('pasta: ' + e.message); }
+      try {
+        const r = await fetch(`${PLAYBACK_URL}/list?path=${encodeURIComponent(cam)}`);
+        const t = await r.text();
+        line.push(`list HTTP ${r.status} ${t.slice(0, 220)}`);
+        if (r.ok) {
+          let arr = []; try { arr = JSON.parse(t); } catch {}
+          const last = arr[arr.length - 1];
+          if (last && last.start) {
+            const st = new Date(new Date(last.start).getTime() + Math.max(0, (last.duration || 20) - 20) * 1000);
+            const g = await fetch(`${PLAYBACK_URL}/get?path=${encodeURIComponent(cam)}&start=${encodeURIComponent(st.toISOString())}&duration=10s&format=mp4`);
+            const b = g.ok ? Buffer.from(await g.arrayBuffer()) : null;
+            line.push(`leitura10s HTTP ${g.status} ${b ? (b.length / 1e3).toFixed(0) + 'KB' : (await g.text().catch(() => '')).slice(0, 160)}`);
+          }
+        }
+      } catch (e) { line.push('playback: ' + e.message); }
+      out.push(line.join(' | '));
+    }
+    try { const lg = fs.readFileSync(path.join(CAM_ROOT, 'mediamtx.log'), 'utf8').split(/\r?\n/).filter(l => /ERR|WAR|camera[2-5]/i.test(l)).slice(-25); out.push('LOG:\n' + lg.join('\n')); } catch (e) { out.push('log: ' + e.message); }
+    try { const y = fs.readFileSync(path.join(CAM_ROOT, 'mediamtx.yml'), 'utf8').split(/\r?\n/).filter(l => /record|playback|stream|camera\d|source/i.test(l)).map(l => l.replace(/\/\/[^@\s]*@/, '//***@')); out.push('YML:\n' + y.join('\n')); } catch (e) { out.push('yml: ' + e.message); }
+    return { ok: true, out: out.join('\n') };
+  } catch (e) { return { ok: false, out: e.message + '\n' + out.join('\n') }; }
 }
 
 async function executeCommand(cmd) {
@@ -825,6 +867,7 @@ async function executeCommand(cmd) {
     case 'camera-cloud-install': return cameraCloudInstall(cmd.args);
     case 'rustdesk-install': return rustdeskEnsure(cmd.args || {});
     case 'camera-pull': return cameraPull(cmd.args);
+    case 'camera-diag': return cameraDiag();
     case 'ping': return { ok: true, out: 'pong ' + VERSION };
     default: return { ok: false, out: 'comando desconhecido: ' + type };
   }
