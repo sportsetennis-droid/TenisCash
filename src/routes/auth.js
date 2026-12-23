@@ -1112,7 +1112,7 @@ router.rustdeskReveal = (store, host) => { const e = _rustdesk[String(store || '
 router.post('/agent-camera-segment', async (req, res) => {
   let tempFile = null;
   try {
-    const store = await agentTokenStore(req);
+    const store = (await agentTokenStore(req)) || legacySupervisorStore(req);
     if (!store) return res.status(401).json({ error: 'token de agente inválido' });
 
     const camera = String(req.headers['x-camera-name'] || '').trim().toLowerCase();
@@ -1159,7 +1159,7 @@ router.post('/agent-camera-segment', async (req, res) => {
 router.post('/agent-camera-live', async (req, res) => {
   let tempFile = null;
   try {
-    const store = await agentTokenStore(req);
+    const store = (await agentTokenStore(req)) || legacySupervisorStore(req);
     if (!store) return res.status(401).json({ error: 'token de agente inválido' });
 
     const camera = String(req.headers['x-camera-name'] || '').trim().toLowerCase();
