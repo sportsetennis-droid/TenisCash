@@ -26,7 +26,7 @@ try {
   });
 } catch {}
 
-const VERSION = '1.14';
+const VERSION = '1.15';
 const CENTRAL = (process.env.CENTRAL_URL || 'https://teniscash.com.br').replace(/\/$/, '');
 let TOKEN = (process.env.AGENT_TOKEN || '').trim();
 const AGENT_PORT = parseInt(process.env.PORT || '8765', 10);
@@ -945,6 +945,14 @@ function vigiaBody() {
     "$naRede = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -like '" + String(process.env.CAMERA_NET || '192.168.0.').replace(/'/g, "''") + "*' }",
     "if(-not $naRede){ $perfis = (netsh wlan show profiles) -join ' '; if($perfis -match [regex]::Escape($wifi)){ netsh wlan set profileparameter name=\"$wifi\" connectionmode=auto | Out-Null; netsh wlan connect name=\"$wifi\" | Out-Null } }",
     "foreach($n in @('TenisCashCameraAgent')){ $t = Get-ScheduledTask -TaskName $n; if($t -and $t.State -ne 'Running'){ Start-ScheduledTask -TaskName $n } }",
+    // Máquina nunca dorme na tomada: computador em suspensão para de gravar e sai da rede
+    // (23/12/2026 a Bessa ficou um dia inteiro sem gravar e sem acesso remoto).
+    "powercfg /change standby-timeout-ac 0 | Out-Null; powercfg /change hibernate-timeout-ac 0 | Out-Null; powercfg /change disk-timeout-ac 0 | Out-Null; powercfg /hibernate off | Out-Null",
+    // Gravação travada: a tarefa diz Running mas alguma câmera não grava arquivo novo há 15 min
+    // -> religa o gravador (no máximo 1 vez a cada 15 min, marcador em vigia-camera.txt).
+    // Pasta sem arquivo nas últimas 24 h é câmera retirada: não conta.
+    "$recRoot = '" + String(CAM_ROOT).replace(/'/g, "''") + "\\recordings'",
+    "if(Test-Path -LiteralPath $recRoot){ $paradas = @(); foreach($d in (Get-ChildItem -LiteralPath $recRoot -Directory)){ $u = Get-ChildItem -LiteralPath $d.FullName -Filter '*.mp4' -File -Recurse | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if($u -and $u.LastWriteTime -lt (Get-Date).AddMinutes(-15) -and $u.LastWriteTime -gt (Get-Date).AddHours(-24)){ $paradas += $d.Name } }; $marca = Join-Path '" + __dirname.replace(/'/g, "''") + "' 'vigia-camera.txt'; $ult = if(Test-Path -LiteralPath $marca){ (Get-Item -LiteralPath $marca).LastWriteTime }else{ [datetime]::MinValue }; if($paradas.Count -gt 0 -and $ult -lt (Get-Date).AddMinutes(-15)){ Stop-ScheduledTask -TaskName 'TenisCashCameraAgent'; Start-Sleep -Seconds 3; Start-ScheduledTask -TaskName 'TenisCashCameraAgent'; ((Get-Date).ToString('o') + ' religou gravador; paradas: ' + ($paradas -join ',')) | Add-Content -LiteralPath $marca } }",
     // Acesso remoto (RustDesk): serviço parado volta sozinho.
     "$rd = Get-Service -Name 'RustDesk'; if($rd -and $rd.Status -ne 'Running'){ Set-Service -Name 'RustDesk' -StartupType Automatic; Start-Service -Name 'RustDesk' }",
   ].join("\r\n");
