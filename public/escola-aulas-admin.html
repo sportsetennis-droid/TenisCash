@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#E5571E">
+<title>Escola — aulas (painel do dono)</title>
+<style>
+  :root { --p: #E5571E; --text: #1d1d1f; --muted: #5f5f66; --border: #e5e5ea; --bg: #f5f5f7; --ok: #146c36; --bad: #c4160f; --soft: #fff3ec; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 16px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+  .top a { color: var(--p); font-weight: 700; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 24px 0 8px; }
+  .note { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0 0 8px; }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+  .hd { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+  .hd b { font-size: 16px; }
+  .hd small { display: block; color: var(--muted); font-size: 12px; }
+  .tag { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 99px; background: #f0f0f3; color: #555; white-space: nowrap; }
+  .tag.a { background: var(--soft); color: var(--p); } .tag.r { background: #fff1f0; color: var(--bad); } .tag.g { background: #e8f7ee; color: var(--ok); }
+  .alert { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: #fff1f0; color: var(--bad); font-weight: 700; font-size: 13px; line-height: 1.4; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  button, .btn { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border); background: #fff; color: var(--text); font-weight: 700; font-size: 14px; cursor: pointer; }
+  button.pri { background: var(--p); color: #fff; border-color: var(--p); }
+  button.dan { color: var(--bad); }
+  select, input, textarea { border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: inherit; font-size: 15px; background: #fff; min-height: 44px; }
+  textarea { width: 100%; min-height: 80px; resize: vertical; }
+  label { display: block; font-size: 12px; font-weight: 800; color: var(--muted); margin-top: 10px; }
+  label input, label textarea { width: 100%; margin-top: 4px; color: var(--text); font-weight: 400; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .chk { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; font-size: 14px; padding: 6px 0; border-top: 1px solid #f0f0f3; }
+  .chk .sn { display: flex; gap: 6px; }
+  .chk .sn button { min-width: 56px; }
+  .chk .sn button.on.s { background: #e8f7ee; color: var(--ok); border-color: var(--ok); }
+  .chk .sn button.on.n { background: #fff1f0; color: var(--bad); border-color: var(--bad); }
+  .falta { font-size: 12px; color: var(--bad); font-weight: 700; margin-top: 4px; }
+  .aviso { font-size: 12px; color: #8a5a00; margin-top: 4px; }
+  .msg { font-size: 13px; font-weight: 700; margin-top: 8px; min-height: 18px; }
+  .frase { font-size: 17px; font-weight: 700; line-height: 1.4; }
+  .empty { text-align: center; color: var(--muted); padding: 24px 10px; font-size: 15px; }
+  pre { white-space: pre-wrap; font-size: 13px; background: var(--bg); padding: 12px; border-radius: 10px; }
+  @media (max-width: 600px) { .grid4 { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>Escola — aulas que viram ação</h1><span><a href="/escola-admin.html">Questionário invertido</a> · <a href="/escola-fundamentos.html">Fundamentos</a></span></div>
+  <div id="out"><div class="empty">Carregando…</div></div>
+</div>
+<script>
+(function () {
+  const TOKEN = localStorage.getItem('tc_admin_token') || localStorage.getItem('loja_token') || localStorage.getItem('tc_token');
+  const out = document.getElementById('out');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dmy = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
+  async function api(path, method, body) {
+    const r = await fetch('/api/escola' + path, { method: method || 'GET', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const ct = r.headers.get('content-type') || '';
+    const d = ct.includes('json') ? await r.json().catch(() => ({})) : await r.text();
+    if (!r.ok) throw new Error((d && d.error) || 'Não foi possível concluir.');
+    return d;
+  }
+  let P = null, editing = null, CK = null, FUND = '';
+  const tagEstado = (e) => (e === 'automatica' ? '<span class="tag g">automática</span>' : e === 'trocar a ação' ? '<span class="tag r">trocar a ação</span>' : '<span class="tag a">em treino</span>');
+  function aulaForm(a) {
+    const x = a || { titulo: '', ordem: '', oQueE: '', pesquisa: '', gatilho: '', acao: '', numero: '' };
+    return `<div class="card" id="af"><b>${a && a.id ? 'Editar aula' : 'Nova aula'}</b>
+      <label>Título curto<input id="f-titulo" maxlength="120" value="${esc(x.titulo)}"></label>
+      <label>Posição na trilha<input id="f-ordem" type="number" min="0" value="${esc(x.ordem)}"></label>
+      <label>O que é (o saber, até 3 frases)<textarea id="f-oQueE" maxlength="2000">${esc(x.oQueE)}</textarea></label>
+      <label>Pesquisa de base<input id="f-pesquisa" maxlength="300" value="${esc(x.pesquisa)}"></label>
+      <label>Gatilho ("Quando ___", um momento concreto e visível)<input id="f-gatilho" maxlength="400" value="${esc(x.gatilho)}"></label>
+      <label>Ação (a frase exata que o vendedor diz)<textarea id="f-acao" maxlength="1000">${esc(x.acao)}</textarea></label>
+      <label>Número (o que essa ação deve mexer)<input id="f-numero" maxlength="300" value="${esc(x.numero)}"></label>
+      <div class="row"><button class="pri" id="f-save">Salvar</button><button id="f-cancel">Cancelar</button></div><div class="msg" id="f-msg"></div></div>`;
+  }
+  function render() {
+    let h = '';
+    const D = P.destaque;
+    h += `<h2>Frase do dia para o grupo ou a reunião (${dmy(D.day)})</h2><div class="card">${D.frase ? `<div class="frase" id="frase">${esc(D.frase)}</div>${D.outras.length ? '<div class="note" style="margin-top:8px">' + D.outras.map(esc).join('<br>') + '</div>' : ''}<div class="row"><button id="cp">Copiar a frase</button></div>` : '<div class="note">Ontem ninguém registrou ação. Só entra destaque positivo.</div>'}</div>`;
+    const publicadas = P.aulas.filter((a) => a.status === 'publicada');
+    h += `<h2>Vendedores</h2><p class="note">Cada vendedor só vê os números dele. Trocar a aula exige o porquê escrito, e o vendedor lê.</p>`;
+    h += P.sellers.map((s) => {
+      const av = s.avaliacao;
+      return `<div class="card"><div class="hd"><div><b>${esc(s.seller.name)}</b><small>${esc(s.seller.store || '')}</small></div>${av ? tagEstado(av.estado) : '<span class="tag">sem aula</span>'}</div>
+        <div class="note" style="margin-top:8px">${s.aula ? 'Aula: <b>' + esc(s.aula.titulo) + '</b> desde ' + dmy(s.aula.desde) : 'Sem aula ativa.'} · Hoje: <b>${esc(s.hoje ? s.hoje.linha : 'sem registro')}</b></div>
+        ${av ? '<div class="note">' + esc(av.motivo) + '</div>' : ''}
+        ${av && av.estado === 'trocar a ação' ? '<div class="alert">Trocar a ação desta aula (editar a ação), e não pedir para repetir mais.</div>' : ''}
+        <div class="row">
+          <select data-puxa="${s.seller.id}"><option value="">O que puxa: não definido</option>${Object.entries(P.puxaOpcoes).map(([k, v]) => `<option value="${k}" ${s.puxa === k ? 'selected' : ''}>O que puxa: ${esc(v)}</option>`).join('')}</select>
+          <select data-aula="${s.seller.id}"><option value="">Trocar aula para…</option>${publicadas.filter((a) => !s.aula || a.id !== s.aula.id).map((a) => `<option value="${a.id}">${a.ordem}. ${esc(a.titulo)}</option>`).join('')}</select>
+          <a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="/escola-aula.html?seller=${encodeURIComponent(s.seller.id)}">Ver tela dele</a>
+        </div></div>`;
+    }).join('') || '<div class="card empty">Nenhum vendedor ativo.</div>';
+    h += `<h2>Aulas (trilha)</h2><p class="note">Sem os 4 campos (o que é, gatilho, ação, número) a aula não publica. Mudar o gatilho ou a ação recomeça a medição dela.</p>`;
+    h += P.aulas.map((a) => `<div class="card"><div class="hd"><div><b>${a.ordem}. ${esc(a.titulo)}</b><small>${esc(a.gatilho || 'sem gatilho')}</small></div><span class="tag ${a.status === 'publicada' ? 'g' : ''}">${esc(a.status)}</span></div>
+      ${a.checagem.ok ? '' : '<div class="falta">Falta: ' + a.checagem.falta.map(esc).join(', ') + '</div>'}${a.checagem.avisos.map((x) => '<div class="aviso">' + esc(x) + '</div>').join('')}
+      <div class="row"><button data-edit="${a.id}">Editar</button>${a.status !== 'publicada' ? `<button class="pri" data-pub="${a.id}">Publicar</button>` : ''}<button class="dan" data-arq="${a.id}">Arquivar</button></div><div class="msg" id="m-${a.id}"></div></div>`).join('');
+    h += editing !== null ? aulaForm(editing) : '<div class="row"><button class="pri" id="nova">Nova aula</button></div>';
+    const L = P.limites;
+    h += `<h2>Limites (editáveis)</h2><div class="card"><div class="grid4">
+      <label>% mínimo marcado<input id="l-taxa" type="number" value="${L.taxaMin}"></label>
+      <label>Semanas seguidas<input id="l-sem" type="number" value="${L.semanas}"></label>
+      <label>Mín. atendimentos/semana<input id="l-min" type="number" value="${L.minPorSemana}"></label>
+      <label>Venda até (min) após o toque<input id="l-jan" type="number" value="${L.janelaMin}"></label>
+    </div><div class="row"><button class="pri" id="l-save">Salvar limites</button></div><div class="msg" id="l-msg"></div></div>`;
+    h += `<h2>Checklist semanal por loja</h2><p class="note">Sim ou não. Cada "não" vira tarefa na agenda.</p><div class="card"><div class="row"><input type="date" id="ck-week" value="${CK ? CK.week : ''}"><button id="ck-load">Abrir semana</button></div><div id="ck"></div></div>`;
+    h += `<h2>Fundamentos (texto da página de leitura)</h2><div class="card"><p class="note">"# " no começo da linha vira título; "- " vira item de lista; linha em branco separa parágrafo.</p><textarea id="fund" style="min-height:220px">${esc(FUND)}</textarea><div class="row"><button class="pri" id="fund-save">Salvar fundamentos</button></div><div class="msg" id="fund-msg"></div></div>`;
+    h += `<h2>Relatório pro Claude</h2><div class="card"><p class="note">Sem nome, CPF ou telefone de cliente.</p><div class="row"><button id="rel">Gerar e copiar</button></div><pre id="rel-out" style="display:none"></pre></div>`;
+    out.innerHTML = h;
+    wire();
+    renderCk();
+  }
+  function renderCk() {
+    const el = document.getElementById('ck'); if (!el || !CK) return;
+    el.innerHTML = CK.lojas.map((l) => `<div style="margin-top:12px"><b>${esc(l.name)}</b>` + CK.itens.map((it) => `<div class="chk"><span>${esc(it.label)} <small style="color:#5f5f66">· ${esc(it.grupo)}</small></span><span class="sn">
+        <button class="s ${l.answers[it.key] === 'sim' ? 'on' : ''}" data-ck="${l.id}|${it.key}|sim">Sim</button><button class="n ${l.answers[it.key] === 'nao' ? 'on' : ''}" data-ck="${l.id}|${it.key}|nao">Não</button></span></div>`).join('') +
+      `<div class="row"><button class="pri" data-cksave="${l.id}">Salvar ${esc(l.name)}</button></div><div class="msg" id="ckm-${l.id}"></div></div>`).join('');
+    el.querySelectorAll('[data-ck]').forEach((b) => b.onclick = () => {
+      const [sid, key, v] = b.dataset.ck.split('|');
+      const l = CK.lojas.find((x) => x.id === sid); l.answers[key] = l.answers[key] === v ? undefined : v; renderCk();
+    });
+    el.querySelectorAll('[data-cksave]').forEach((b) => b.onclick = async () => {
+      const l = CK.lojas.find((x) => x.id === b.dataset.cksave), m = document.getElementById('ckm-' + l.id);
+      try { const r = await api('/admin/checklist', 'PUT', { storeId: l.id, week: CK.week, answers: l.answers }); m.style.color = '#146c36'; m.textContent = 'Salvo. ' + r.tarefas + ' tarefa(s) na agenda.'; }
+      catch (e) { m.style.color = '#c4160f'; m.textContent = e.message; }
+    });
+  }
+  async function loadCk(week) { try { CK = await api('/admin/checklist' + (week ? '?week=' + week : '')); render(); } catch (e) { alert(e.message); } }
+  function wire() {
+    const cp = document.getElementById('cp');
+    if (cp) cp.onclick = () => navigator.clipboard.writeText(document.getElementById('frase').textContent).then(() => { cp.textContent = 'Copiada'; });
+    document.querySelectorAll('[data-puxa]').forEach((s) => s.onchange = async () => { try { await api('/admin/vendedor/' + s.dataset.puxa + '/puxa', 'PUT', { tipo: s.value || null }); } catch (e) { alert(e.message); } });
+    document.querySelectorAll('[data-aula]').forEach((s) => s.onchange = async () => {
+      if (!s.value) return;
+      const motivo = prompt('Por que trocar a aula? O vendedor vai ler.');
+      if (!motivo || motivo.trim().length < 10) { if (motivo != null) alert('O porquê precisa de pelo menos 10 letras.'); s.value = ''; return; }
+      try { await api('/admin/vendedor/' + s.dataset.aula + '/aula', 'POST', { aulaId: s.value, motivo: motivo.trim() }); load(); } catch (e) { alert(e.message); s.value = ''; }
+    });
+    document.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => { editing = P.aulas.find((a) => a.id === b.dataset.edit); render(); document.getElementById('af').scrollIntoView(); });
+    document.querySelectorAll('[data-pub]').forEach((b) => b.onclick = async () => { const m = document.getElementById('m-' + b.dataset.pub); try { await api('/admin/aulas/' + b.dataset.pub + '/publicar', 'POST'); load(); } catch (e) { m.style.color = '#c4160f'; m.textContent = e.message; } });
+    document.querySelectorAll('[data-arq]').forEach((b) => b.onclick = async () => { if (!confirm('Arquivar esta aula? Ela sai da trilha.')) return; const m = document.getElementById('m-' + b.dataset.arq); try { await api('/admin/aulas/' + b.dataset.arq, 'DELETE'); load(); } catch (e) { m.style.color = '#c4160f'; m.textContent = e.message; } });
+    const nova = document.getElementById('nova'); if (nova) nova.onclick = () => { editing = {}; render(); document.getElementById('af').scrollIntoView(); };
+    const fs = document.getElementById('f-save');
+    if (fs) {
+      document.getElementById('f-cancel').onclick = () => { editing = null; render(); };
+      fs.onclick = async () => {
+        const v = (k) => document.getElementById('f-' + k).value;
+        const m = document.getElementById('f-msg');
+        try {
+          const r = await api('/admin/aulas', 'PUT', { id: editing.id, titulo: v('titulo'), ordem: v('ordem') === '' ? null : Number(v('ordem')), oQueE: v('oQueE'), pesquisa: v('pesquisa'), gatilho: v('gatilho'), acao: v('acao'), numero: v('numero') });
+          editing = null; await load();
+          if (!r.checagem.ok) alert('Salva como rascunho. Para publicar, falta: ' + r.checagem.falta.join(', '));
+        } catch (e) { m.style.color = '#c4160f'; m.textContent = e.message; }
+      };
+    }
+    document.getElementById('l-save').onclick = async () => {
+      const m = document.getElementById('l-msg');
+      try { await api('/admin/limites', 'PUT', { taxaMin: document.getElementById('l-taxa').value, semanas: document.getElementById('l-sem').value, minPorSemana: document.getElementById('l-min').value, janelaMin: document.getElementById('l-jan').value }); m.style.color = '#146c36'; m.textContent = 'Limites salvos.'; }
+      catch (e) { m.style.color = '#c4160f'; m.textContent = e.message; }
+    };
+    document.getElementById('ck-load').onclick = () => loadCk(document.getElementById('ck-week').value);
+    document.getElementById('fund-save').onclick = async () => {
+      const m = document.getElementById('fund-msg');
+      try { FUND = document.getElementById('fund').value; await api('/admin/fundamentos', 'PUT', { texto: FUND }); m.style.color = '#146c36'; m.textContent = 'Fundamentos salvos.'; }
+      catch (e) { m.style.color = '#c4160f'; m.textContent = e.message; }
+    };
+    document.getElementById('rel').onclick = async () => {
+      const pre = document.getElementById('rel-out');
+      try { const t = await api('/admin/relatorio-claude'); pre.style.display = 'block'; pre.textContent = t; await navigator.clipboard.writeText(t).catch(() => {}); }
+      catch (e) { alert(e.message); }
+    };
+  }
+  async function load() {
+    try {
+      const [p, f] = await Promise.all([api('/admin/aulas'), api('/fundamentos')]);
+      P = p; FUND = f.texto || '';
+      if (!CK) CK = await api('/admin/checklist');
+      render();
+    } catch (e) { out.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
+  }
+  if (!TOKEN) out.innerHTML = '<div class="empty">Entre na conta do dono para ver o painel.</div>'; else load();
+})();
+</script>
+</body>
+</html>

@@ -80,6 +80,7 @@
 <div class="wrap">
   <div class="top"><h1>Escola</h1><a id="back" href="javascript:history.length>1?history.back():location.href='/loja.html'">Voltar</a></div>
   <div id="who" class="who"></div>
+  <a id="aulaLink" class="pick" href="/escola-aula.html" style="text-decoration:none;color:inherit">🎯 Aula do dia<small>Gatilho, ação e o seu número de hoje</small></a>
   <div id="out"><div class="empty">Carregando…</div></div>
 </div>
 <div id="bar" class="bar" style="display:none"><div class="in"><div class="cnt" id="cnt"></div><button class="btn" id="fin">Concluir</button></div></div>
@@ -93,6 +94,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const brl = (c) => (Number(c || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const dmy = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
+  if (SELLER) document.getElementById('aulaLink').href = '/escola-aula.html?seller=' + encodeURIComponent(SELLER);
   const q = (p) => p + (SELLER ? (p.includes('?') ? '&' : '?') + 'seller=' + encodeURIComponent(SELLER) : '');
   if (!TOKEN) { out.innerHTML = '<div class="empty">Entre na sua conta de vendedor para abrir a Escola.<br><br><a href="/loja.html" style="color:#E5571E;font-weight:700">Entrar</a></div>'; return; }
   async function api(path, method, body) {
@@ -137,8 +139,8 @@
       <button class="btn" id="go">Começar o questionário</button><div class="msg" id="msg"></div></div>`;
     document.getElementById('go').onclick = start(false);
   }
-  const start = (force) => async () => {
-    try { await api('/rodada', 'POST', { sellerId: SELLER || undefined, force }); window.scrollTo(0, 0); load(); }
+  const start = (force, motivo) => async () => {
+    try { await api('/rodada', 'POST', { sellerId: SELLER || undefined, force, motivo }); window.scrollTo(0, 0); load(); }
     catch (e) { const m = document.getElementById('msg'); if (m) { m.textContent = e.message; m.style.color = '#c4160f'; } }
   };
 
@@ -271,7 +273,11 @@
     }
     const redo = document.getElementById('redo'), early = document.getElementById('early');
     if (redo) redo.onclick = () => { if (confirm('Refazer o questionário agora? É feito cara a cara, com o Douglas.')) start(false)(); };
-    if (early) early.onclick = () => { if (confirm('Refazer o questionário antes dos ' + S.days + ' dias? O compromisso atual fecha quando o novo for registrado.')) start(true)(); };
+    if (early) early.onclick = () => {
+      const motivo = prompt('Refazer o questionário antes dos ' + S.days + ' dias troca o compromisso. Escreva o porquê (o vendedor vai ler):');
+      if (motivo && motivo.trim().length >= 10) start(true, motivo.trim())();
+      else if (motivo != null) alert('O porquê precisa de pelo menos 10 letras.');
+    };
   }
   load();
 })();

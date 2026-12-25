@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#E5571E">
+<link rel="manifest" href="/manifest.json">
+<title>Fundamentos — Escola</title>
+<style>
+  :root { --p: #E5571E; --text: #1d1d1f; --muted: #5f5f66; --border: #e5e5ea; --bg: #f5f5f7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 16px; }
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .top a { color: var(--p); font-weight: 700; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+  .top h1 { font-size: 18px; margin: 0; }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+  .card h2 { font-size: 17px; margin: 18px 0 6px; line-height: 1.3; }
+  .card h2:first-child { margin-top: 0; }
+  .card p, .card li { font-size: 15px; line-height: 1.6; margin: 6px 0; }
+  .card ul { padding-left: 20px; margin: 6px 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .empty { text-align: center; color: var(--muted); padding: 30px 10px; font-size: 15px; line-height: 1.5; }
+  @media (min-width: 900px) { .wrap { margin-top: 24px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>Fundamentos</h1><a href="javascript:history.length>1?history.back():location.href='/escola-aula.html'">Voltar</a></div>
+  <p class="muted">Leitura para vendedores e para o dono. Não tem prova.</p>
+  <div id="out" class="card"><div class="empty">Carregando…</div></div>
+</div>
+<script>
+(function () {
+  const out = document.getElementById('out');
+  const LS = (k) => localStorage.getItem(k);
+  const TOKEN = LS('loja_token') || LS('tc_admin_token') || LS('tc_token');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Texto simples do banco: "# título", "- item", parágrafos separados por linha em branco.
+  function render(t) {
+    const html = []; let ul = null;
+    const close = () => { if (ul) { html.push('<ul>' + ul.join('') + '</ul>'); ul = null; } };
+    for (const raw of String(t).replace(/\r/g, '').split('\n')) {
+      const l = raw.trim();
+      if (!l) { close(); continue; }
+      if (/^[-•]\s+/.test(l)) { (ul = ul || []).push('<li>' + esc(l.replace(/^[-•]\s+/, '')) + '</li>'); continue; }
+      close();
+      html.push(/^#+\s+/.test(l) ? '<h2>' + esc(l.replace(/^#+\s+/, '')) + '</h2>' : '<p>' + esc(l) + '</p>');
+    }
+    close();
+    return html.join('');
+  }
+  if (!TOKEN) { out.innerHTML = '<div class="empty">Entre na sua conta para ler.</div>'; return; }
+  fetch('/api/escola/fundamentos', { headers: { Authorization: 'Bearer ' + TOKEN } })
+    .then((r) => r.json().then((d) => { if (!r.ok) throw new Error(d.error || 'Não foi possível carregar.'); return d; }))
+    .then((d) => { out.innerHTML = d.texto ? render(d.texto) : '<div class="empty">Os fundamentos ainda não foram cadastrados.</div>'; })
+    .catch((e) => { out.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+})();
+</script>
+</body>
+</html>

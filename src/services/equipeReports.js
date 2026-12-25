@@ -461,6 +461,14 @@ async function buildSalesReport(checkpointHour, now = new Date()) {
     L.push(`📈 No bloco (desde ${PREV_CHECKPOINT[hour]}h): +${brl(grand.blockTotal)} · +${grand.blockCount} venda${grand.blockCount === 1 ? '' : 's'}`);
   }
 
+  // Escola (Seção 14): no fechamento, as ações registradas aparecem mesmo sem venda.
+  if (hour === 21) {
+    try {
+      const linhas = await require('./escolaAulas').fechamentoHoje(prisma, { now });
+      if (linhas.length) { L.push(''); L.push('🎓 *Escola — ações registradas hoje*'); L.push(...linhas); }
+    } catch (e) { console.error('[equipeReports] escola no fechamento:', e.message); }
+  }
+
   return L.join('\n');
 }
 

@@ -7814,7 +7814,14 @@ async function openSellerGoals(month) {
       goals.push({ sellerId: el.dataset.id, goalCents: t === '' ? null : Math.round(Number(t) * 100) });
     }
     msg.textContent = 'Salvando…';
-    const r = await api('/admin/schedule/goals', 'PUT', { month: document.getElementById('sg-month').value, goals });
+    const body = { month: document.getElementById('sg-month').value, goals };
+    let r = await api('/admin/schedule/goals', 'PUT', body);
+    // Meta do mês trava no dia 1: mudar depois exige justificativa, e o vendedor é avisado.
+    if (r && r.precisaJustificativa) {
+      const j = prompt(r.error + (r.vendedores && r.vendedores.length ? '\n\nMeta que muda: ' + r.vendedores.join(', ') : '') + '\n\nJustificativa:');
+      if (!j || j.trim().length < 10) { msg.innerHTML = '<span style="color:#d70015">Nada salvo. A justificativa precisa de pelo menos 10 letras.</span>'; return; }
+      r = await api('/admin/schedule/goals', 'PUT', { ...body, justificativa: j.trim() });
+    }
     msg.innerHTML = r.error ? '<span style="color:#d70015">' + escapeHtml(r.error) + '</span>' : '<span style="color:#0a843d;font-weight:700">Metas salvas. Já valem na próxima mensagem antes do expediente.</span>';
   };
 }
