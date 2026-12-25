@@ -511,6 +511,7 @@ app.use('/api/qr', qrRoutes);
 app.use('/api/seller', sellerRoutes);
 app.use('/api/meta-dia', require('./routes/metaDia')); // Meta do dia no grupo + story da loja (dono 18/12/2026)
 app.use('/api/roleta', require('./routes/roleta')); // Roleta do dia: uma para todas as lojas (dono 17/12/2026)
+app.use('/api/premissa', require('./routes/premissa')); // Premissa da empresa bilionária (seção 13): só o dono
 app.use('/api/escola', require('./routes/escola')); // Escola: questionário invertido do vendedor
 app.use('/api/crediario', require('./routes/crediario')); // Cartão Digital Sports & Tennis (crediário interno)
 app.use('/api/stores', storesRoutes);
@@ -2693,6 +2694,19 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     if (peopleCounter.start()) console.log('[peopleCounter] ligado:', process.env.PEOPLE_COUNTER_DOORS);
   } catch (e) {
     console.error('[peopleCounter] falha ao iniciar:', e.message);
+  }
+
+  // Premissa da empresa bilionária (seção 13): recalcula os agregados mensais por loja uma vez por noite.
+  try {
+    const { prisma: prePrisma } = require('./middleware');
+    const premissa = require('./services/premissa');
+    premissa.ensureSchema(prePrisma).then(() => {
+      require('node-cron').schedule('30 3 * * *', () => premissa.recompute(prePrisma)
+        .then((r) => console.log('[premissa] recalculado', JSON.stringify(r)))
+        .catch((e) => console.error('[premissa] recálculo:', e.message)), { timezone: 'America/Fortaleza' });
+    }).catch((e) => console.error('[premissa] schema:', e.message));
+  } catch (e) {
+    console.error('[premissa] falha ao iniciar:', e.message);
   }
 
   // Roleta do dia (dono 17/12/2026): sorteia o embaixador às 08h, gira sozinha ao meio-dia se ninguém girou,

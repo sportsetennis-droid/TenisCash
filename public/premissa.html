@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Premissa da empresa bilionária — Sports & Tennis</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --o: #E5571E; --t: #1d1d1f; --m: #6e6e73; --g: #1f9d55; --y: #d99a00; --r: #d0342c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #E5571E; color: var(--t); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .wrap { max-width: 1400px; margin: 0 auto; padding: 18px 14px 40px; }
+  .wrap > h1, .wrap > .sub { color: #fff; }
+  h1 { font-size: 24px; margin: 4px 0; } h2 { font-size: 17px; margin: 0 0 10px; } h3 { font-size: 15px; margin: 14px 0 8px; }
+  .sub { font-size: 13px; margin-bottom: 14px; opacity: .9; }
+  .card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 6px rgba(0,0,0,.05); overflow-x: auto; }
+  .premissa li { margin: 3px 0; font-size: 14px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+  .kpi { background: #fff7f3; border-radius: 12px; padding: 12px; }
+  .kpi b { display: block; font-size: 20px; margin-top: 4px; }
+  .kpi span { font-size: 12px; color: var(--m); }
+  .etapa { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .etapa div { padding: 8px 12px; border-radius: 999px; background: #f2f2f2; font-size: 13px; font-weight: 700; color: var(--m); }
+  .etapa div.on { background: var(--o); color: #fff; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid #eee; vertical-align: top; white-space: nowrap; }
+  th { color: var(--m); font-weight: 700; font-size: 11.5px; }
+  tr.loja { cursor: pointer; } tr.loja:hover { background: #fff7f3; }
+  .fd { color: var(--r); font-weight: 700; cursor: help; }
+  .est { color: var(--m); font-size: 10px; margin-left: 3px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; background: #ccc; }
+  .dot.verde { background: var(--g); } .dot.amarelo { background: var(--y); } .dot.vermelho { background: var(--r); }
+  .btn { border: 0; border-radius: 10px; background: var(--o); color: #fff; font-weight: 800; padding: 9px 14px; cursor: pointer; min-height: 38px; }
+  .btn.sec { background: #fff; color: var(--o); border: 2px solid var(--o); }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  input, select { border: 1px solid #ddd; border-radius: 8px; padding: 6px 8px; font-size: 13px; width: 110px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 16px; }
+  .grid label { font-size: 12px; color: var(--m); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .muted { color: var(--m); font-size: 12px; }
+  .warn { background: #fff4e5; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin: 8px 0; }
+  .hidden { display: none; }
+  .detail td { background: #fcfcfc; white-space: normal; }
+  ul.faltas { margin: 4px 0 0 18px; padding: 0; font-size: 13px; } ul.faltas li { margin: 3px 0; }
+  .msg { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #1d1d1f; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; display: none; z-index: 9; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Premissa da empresa bilionária</h1>
+  <div class="sub" id="sub">Carregando…</div>
+  <div class="bar">
+    <button class="btn" onclick="recalc()">Recalcular agora</button>
+    <button class="btn sec" onclick="toggle('params')">Parâmetros</button>
+    <button class="btn sec" onclick="toggle('redeBox')">Custos da rede</button>
+    <button class="btn sec" onclick="baixarRelatorio()">Relatório pro Claude</button>
+  </div>
+  <div class="card" id="topo"></div>
+  <div class="card hidden" id="params"></div>
+  <div class="card hidden" id="redeBox"></div>
+  <div class="card"><h2>Lojas</h2><div class="muted">Clique numa loja para ver o histórico mensal, as coortes, o que falta e lançar custos.</div><div id="lojas"></div></div>
+  <div class="card"><h2>Roda sem o dono</h2><div class="muted">Últimos 90 dias: dias com visita do dono × dias sem visita. Marque a visita na linha da loja.</div><div id="semdono"></div></div>
+</div>
+<div class="msg" id="msg"></div>
+<script>
+var token = localStorage.getItem('tc_admin_token') || localStorage.getItem('tc_token');
+if (!token) location.href = '/admin.html';
+var H = { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' };
+var P = null, OPEN = {};
+function api(path, opt) {
+  return fetch('/api/premissa' + path, Object.assign({ headers: H, cache: 'no-store' }, opt || {})).then(function (r) {
+    return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Erro'); return j; });
+  });
+}
+function msg(t) { var m = document.getElementById('msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(msg.t); msg.t = setTimeout(function () { m.style.display = 'none'; }, 3500); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function toggle(id) { document.getElementById(id).classList.toggle('hidden'); }
+var BRL = function (v) { return 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+var BRL0 = function (v) { return 'R$ ' + Math.round(Number(v)).toLocaleString('pt-BR'); };
+var N = function (v, d) { return Number(v).toLocaleString('pt-BR', { maximumFractionDigits: d == null ? 1 : d }); };
+function M(m, f) {
+  if (!m) return '<span class="fd">falta dado</span>';
+  if (m.naoRecupera) return '<b style="color:var(--r)">não recupera</b>';
+  if (m.aviso) return '<span class="fd" title="">' + esc(m.aviso) + '</span>';
+  if (m.v == null) return '<span class="fd" title="' + esc((m.falta || []).join('; ')) + '">falta dado</span>';
+  return f(m.v) + (m.est ? '<span class="est" title="' + esc(m.nota || 'estimado') + '">est.</span>' : '');
+}
+var pct = function (v) { return N(v * 100, 2) + '%'; };
+var pctv = function (v) { return N(v, 1) + '%'; };
+var dot = function (c) { return '<span class="dot ' + (c || '') + '"></span>'; };
+
+function load() {
+  return api('/').then(function (p) { P = p; render(); loadSemDono(); }).catch(function (e) { document.getElementById('sub').textContent = e.message; });
+}
+function render() {
+  var p = P, R = p.rede;
+  document.getElementById('sub').textContent = 'Janela de 12 meses fechados: ' + p.janela.de + ' a ' + p.janela.ate +
+    (p.computedAt ? ' · recalculado ' + new Date(p.computedAt).toLocaleString('pt-BR') : ' · ainda não recalculado (clique em Recalcular agora)');
+  var et = R.etapa.n;
+  document.getElementById('topo').innerHTML =
+    '<ul class="premissa">' + p.premissa.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+    '<div class="kpis">' +
+      '<div class="kpi"><span>Meta de lucro líquido/ano</span><b>' + BRL0(R.metaLucro) + '</b></div>' +
+      '<div class="kpi"><span>Lucro líquido da rede (12 meses)</span><b>' + M(R.lucroLiquido, BRL0) + '</b></div>' +
+      '<div class="kpi"><span>Valor estimado (× ' + p.params.multiplo + ')</span><b>' + M(R.valor, BRL0) + '</b></div>' +
+      '<div class="kpi"><span>Distância à meta</span><b>' + M(R.distancia, BRL0) + '</b></div>' +
+      '<div class="kpi"><span>Faturamento da rede (12 meses)</span><b>' + BRL0(R.faturamento12) + '</b></div>' +
+      '<div class="kpi"><span>Lojas necessárias no padrão atual</span><b>' + M(R.lojasNecessarias, function (v) { return N(v, 0); }) + '</b></div>' +
+    '</div>' +
+    '<div class="etapa">' + ['Dado', 'Lucro por cliente', 'Recompra', 'Multiplicar'].map(function (n, i) { return '<div class="' + (i + 1 === et ? 'on' : '') + '">' + (i + 1) + ' ' + n + '</div>'; }).join('') + '</div>' +
+    '<div class="muted" style="margin-top:6px">Etapa atual: <b>' + esc(R.etapa.nome) + '</b> — ' + esc(R.etapa.porque) + '.</div>';
+  renderLojas(); renderParams(); renderRede();
+}
+function renderLojas() {
+  var cols = ['Loja', '1 Clientes ativos', '% sem cliente', '2 Valor médio', '3 Compras/ano', '4 Margem real', 'Lucro/compra', '5 Custo fixo/mês', '6 CAC', '7 Quatro paredes (12m)', 'LTV', 'LTV ÷ CAC', 'Payback CAC', '8 Investimento', 'Payback loja', '9 Giro', '10 Peso aluguel', '11 Ciclo (dias)', 'Visita hoje'];
+  var h = '<table><thead><tr>' + cols.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr></thead><tbody>';
+  var hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  P.lojas.forEach(function (l, i) {
+    var r = l.respostas, f = l.farois;
+    h += '<tr class="loja" onclick="abrir(' + i + ')"><td><b>' + esc(l.name) + '</b>' + (l.foraDaRede ? ' <span class="muted">(fora da rede)</span>' : '') + '<br><span class="muted">' + BRL0(l.faturamento12) + ' · ' + l.vendas12 + ' vendas</span></td>' +
+      '<td>' + M(r.clientesAtivos, function (v) { return N(v, 0); }) + '</td>' +
+      '<td>' + M(r.semCliente, pctv) + '</td>' +
+      '<td>' + M(r.ticket, BRL) + '</td>' +
+      '<td>' + M(r.frequencia, function (v) { return N(v, 2); }) + '</td>' +
+      '<td>' + M(r.margem, pct) + '</td>' +
+      '<td>' + M(r.lucroPorCompra, BRL) + '</td>' +
+      '<td>' + M(r.custoFixoMes, BRL0) + '</td>' +
+      '<td>' + M(r.cac, BRL) + '</td>' +
+      '<td>' + dot(f.quatroParedes) + M(r.quatroParedes, BRL0) + '</td>' +
+      '<td>' + M(r.ltv, BRL) + '</td>' +
+      '<td>' + dot(f.ltvCac) + M(r.ltvCac, function (v) { return N(v, 2) + 'x'; }) + '</td>' +
+      '<td>' + dot(f.paybackCac) + M(r.paybackCac, function (v) { return N(v, 1) + ' meses'; }) + '</td>' +
+      '<td>' + M(r.investimento, BRL0) + '</td>' +
+      '<td>' + dot(f.paybackLoja) + M(r.paybackLoja, function (v) { return N(v, 1) + ' anos'; }) + '</td>' +
+      '<td>' + dot(f.giro) + M(r.giro, function (v) { return N(v, 2) + 'x'; }) + '</td>' +
+      '<td>' + dot(f.aluguel) + M(r.pesoAluguel, pctv) + '</td>' +
+      '<td>' + dot(f.ciclo) + M(r.ciclo, function (v) { return N(v, 0); }) + '</td>' +
+      '<td><label onclick="event.stopPropagation()"><input type="checkbox" style="width:auto" ' + (l.visitas.indexOf(hoje) >= 0 ? 'checked' : '') + ' onchange="visita(\'' + l.storeId + '\')"> estive lá</label></td></tr>';
+    h += '<tr class="detail ' + (OPEN[l.storeId] ? '' : 'hidden') + '" id="det-' + i + '"><td colspan="' + cols.length + '">' + (OPEN[l.storeId] ? detalhe(l) : '') + '</td></tr>';
+  });
+  document.getElementById('lojas').innerHTML = h + '</tbody></table>';
+}
+function abrir(i) {
+  var l = P.lojas[i]; OPEN[l.storeId] = !OPEN[l.storeId];
+  var tr = document.getElementById('det-' + i);
+  tr.classList.toggle('hidden', !OPEN[l.storeId]);
+  if (OPEN[l.storeId]) tr.firstChild.innerHTML = detalhe(l);
+}
+function meses12() { var out = [], d = P.janela.de.split('-').map(Number); for (var k = 0; k < 13; k++) { var i = d[0] * 12 + d[1] - 1 + k; out.push(Math.floor(i / 12) + '-' + String(i % 12 + 1).padStart(2, '0')); } return out; }
+function lancVal(sid, mes, kind, cat) { var x = P.lancamentos.find(function (y) { return y.storeId === sid && y.month === mes && y.kind === kind && y.category === cat; }); return x ? x.amount : ''; }
+function lancGrid(sid, kind, cats) {
+  var ms = meses12();
+  var h = '<table><thead><tr><th>Mês</th>' + cats.map(function (c) { return '<th>' + c.replace('_', ' ') + '</th>'; }).join('') + '</tr></thead><tbody>';
+  ms.forEach(function (m) {
+    h += '<tr><td>' + m + '</td>' + cats.map(function (c) {
+      return '<td><input type="number" min="0" step="0.01" value="' + lancVal(sid, m, kind, c) + '" onchange="lanc(\'' + sid + '\',\'' + m + '\',\'' + kind + '\',\'' + c + '\',this.value)"></td>';
+    }).join('') + '</tr>';
+  });
+  return h + '</tbody></table>';
+}
+function detalhe(l) {
+  var r = l.respostas, be = r.equilibrio, ab = l.abertura || {};
+  var h = '';
+  if (l.faltaDado.length) h += '<h3>Falta dado (o que destrava mais cálculos primeiro)</h3><ul class="faltas">' + l.faltaDado.map(function (f) {
+    return '<li><b>' + esc(f.dado) + '</b>' + (f.destrava.length ? ' — destrava: ' + esc(f.destrava.join(', ')) : '') + '</li>';
+  }).join('') + '</ul>';
+  h += '<h3>Equilíbrio e LTV</h3><div class="grid">' +
+    '<div>Faturamento de equilíbrio/mês: <b>' + M(be.faturamento, BRL0) + '</b></div>' +
+    '<div>Compras/mês para equilibrar: <b>' + M(be.compras, function (v) { return N(v, 0); }) + '</b></div>' +
+    '<div>Clientes ativos necessários: <b>' + M(be.clientes, function (v) { return N(v, 0); }) + '</b></div>' +
+    '<div>CAC máximo para 3:1: <b>' + M(r.cacMaximo, BRL) + '</b></div>' +
+    '<div>Clientes novos (12m): <b>' + r.novos12 + '</b> · por indicação: ' + r.novosIndicados + '</div>' +
+    '<div>Dias de estoque: <b>' + M(r.diasEstoque, function (v) { return N(v, 0); }) + '</b></div>' +
+    '<div>Prazo médio de recebimento: <b>' + M(r.prazoReceb, function (v) { return N(v, 1) + ' dias'; }) + '</b></div>' +
+    '<div>Cobertura de custo e crédito: <b>' + l.cobertura + '%</b> do faturamento</div></div>';
+  h += '<h3>Histórico mensal</h3><table><thead><tr><th>Mês</th><th>Faturamento</th><th>Vendas</th><th>Sem cliente</th><th>Novos</th><th>Margem</th><th>Cobertura</th><th>Estoque a custo</th><th>Custo fixo</th><th>Aquisição</th></tr></thead><tbody>' +
+    l.historico.slice().reverse().map(function (x) {
+      return '<tr><td>' + x.mes + '</td><td>' + BRL0(x.faturamento) + '</td><td>' + x.vendas + '</td><td>' + x.semCliente + '</td><td>' + x.novos + '</td><td>' + (x.margem == null ? '<span class="fd">falta dado</span>' : N(x.margem, 2) + '%') + '</td><td>' + (x.cobertura == null ? '—' : x.cobertura + '%') + '</td><td>' + (x.estoque == null ? '—' : BRL0(x.estoque)) + '</td><td>' + (x.fixo == null ? '<span class="fd">falta dado</span>' : BRL0(x.fixo)) + '</td><td>' + (x.aquisicao == null ? '—' : BRL0(x.aquisicao)) + '</td></tr>';
+    }).join('') + '</tbody></table>';
+  h += '<h3>Coortes (clientes novos por mês da 1ª compra)</h3><table><thead><tr><th>Coorte</th><th>Clientes</th><th>Receita em 12 meses</th><th>Lucro (× margem)</th><th>LTV</th><th>Status</th></tr></thead><tbody>' +
+    l.coortes.map(function (c) { return '<tr><td>' + c.mes + '</td><td>' + c.novos + '</td><td>' + BRL0(c.receita) + '</td><td>' + (c.lucro == null ? '<span class="fd">falta dado</span>' : BRL0(c.lucro)) + '</td><td>' + (c.lucro == null ? '—' : BRL(c.lucro / c.novos)) + '</td><td>' + c.status + '</td></tr>'; }).join('') + '</tbody></table>';
+  h += '<h3>5 · Custo fixo mensal (por categoria)</h3>' + lancGrid(l.storeId, 'fixo', P.categorias.fixo);
+  h += '<h3>6 · Gasto de aquisição de clientes (por canal)</h3>' + lancGrid(l.storeId, 'aquisicao', P.categorias.aquisicao);
+  h += '<h3>8 · Quanto custou abrir a loja</h3><div class="grid">' +
+    ['reforma', 'moveis', 'luvas', 'estoque'].map(function (k) { return '<label>' + ({ reforma: 'Reforma', moveis: 'Móveis e equipamentos', luvas: 'Luvas', estoque: 'Estoque de abertura (custo)' })[k] + ' <input type="number" min="0" step="0.01" id="ab-' + k + '-' + l.storeId + '" value="' + (ab[k] == null ? '' : ab[k]) + '"></label>'; }).join('') +
+    '<label>Inauguração <input type="date" style="width:140px" id="ab-inauguracao-' + l.storeId + '" value="' + (ab.inauguracao || '') + '"></label>' +
+    '<div><button class="btn" onclick="salvarAbertura(\'' + l.storeId + '\')">Salvar abertura</button>' + (ab.updatedBy ? ' <span class="muted">por ' + esc(ab.updatedBy) + ' em ' + new Date(ab.updatedAt).toLocaleString('pt-BR') + '</span>' : '') + '</div></div>';
+  return h;
+}
+function renderRede() {
+  var R = P.rede;
+  document.getElementById('redeBox').innerHTML = '<h2>Custos da rede (mensal)</h2><div class="muted">Custo central (escritório, administrativo, contador, sistemas), juros, imposto de renda, depreciação e amortização.</div>' +
+    '<div class="kpis" style="margin:10px 0"><div class="kpi"><span>Custo central (12m)</span><b>' + M(R.custoCentral, BRL0) + '</b></div><div class="kpi"><span>Juros (12m)</span><b>' + M(R.juros, BRL0) + '</b></div><div class="kpi"><span>Imposto de renda (12m)</span><b>' + M(R.ir, BRL0) + '</b></div><div class="kpi"><span>Depreciação e amortização (12m)</span><b>' + M(R.depreciacao, BRL0) + '</b></div></div>' +
+    lancGrid('REDE', 'rede', P.categorias.rede);
+}
+function renderParams() {
+  var p = P.params, f = p.farol;
+  var inp = function (id, v, step) { return '<input id="' + id + '" type="number" step="' + (step || 'any') + '" value="' + (v == null ? '' : v) + '">'; };
+  var formas = P.formas || [];
+  var forn = (P.meta && P.meta.fornecedores) || [];
+  document.getElementById('params').innerHTML = '<h2>Parâmetros</h2>' +
+    (P.paramsUpdatedBy ? '<div class="muted">Última alteração: ' + esc(P.paramsUpdatedBy) + ' em ' + new Date(P.paramsUpdatedAt).toLocaleString('pt-BR') + '</div>' : '') +
+    '<div class="grid" style="margin-top:10px">' +
+      '<label>Meta de valor (R$) ' + inp('p-metaValor', p.metaValor) + '</label>' +
+      '<label>Múltiplo ' + inp('p-multiplo', p.multiplo) + '</label>' +
+      '<label>ICMS sobre venda (%) ' + inp('p-icmsVenda', p.icmsVenda) + '</label>' +
+      '<label>PIS/COFINS (%) ' + inp('p-pisCofins', p.pisCofins) + '</label>' +
+      '<label>PIS/COFINS sem ICMS na base <input id="p-excl" type="checkbox" style="width:auto" ' + (p.pisCofinsExcluiIcms ? 'checked' : '') + '></label>' +
+      '<label>Taxa de cartão padrão (%) ' + inp('p-taxaCartaoPadrao', p.taxaCartaoPadrao) + '</label>' +
+      '<label>Prazo de pagamento ao fornecedor (dias) ' + inp('p-prazoForn', p.prazoPagamentoFornecedor) + '</label>' +
+      '<label>Cobertura mínima para a margem (%) ' + inp('p-coberturaMinima', p.coberturaMinima) + '</label>' +
+      '<label>Lojas fora da rede (códigos) <input id="p-fora" style="width:140px" value="' + esc((p.lojasForaDaRede || []).join(',')) + '"></label>' +
+    '</div>' +
+    '<h3>Taxa de cartão e prazo de recebimento por forma de pagamento</h3><table><thead><tr><th>Forma</th><th>Taxa (%)</th><th>Prazo (dias)</th></tr></thead><tbody>' +
+      formas.map(function (fm, i) { return '<tr><td>' + esc(P.formaNome[fm] || fm) + ' <span class="muted">(' + esc(fm) + ')</span></td><td>' + '<input data-forma="' + esc(fm) + '" class="tx" type="number" step="any" placeholder="' + p.taxaCartaoPadrao + '" value="' + (p.taxaCartao[fm] == null ? '' : p.taxaCartao[fm]) + '"></td><td><input data-forma="' + esc(fm) + '" class="pz" type="number" step="any" value="' + (p.prazoRecebimento[fm] == null ? '' : p.prazoRecebimento[fm]) + '"></td></tr>'; }).join('') +
+    '</tbody></table>' +
+    '<h3>Crédito de ICMS por fornecedor</h3><div class="muted">Sem valor, vale o crédito lido das NF-e de entrada (coluna "lido da NF-e"). O valor digitado (4, 7 ou 12) vence.</div><table><thead><tr><th>CNPJ do fornecedor</th><th>Produtos</th><th>Lido da NF-e</th><th>Crédito (%)</th></tr></thead><tbody>' +
+      forn.map(function (x) { return '<tr><td>' + esc(x.cnpj) + '</td><td>' + x.produtos + '</td><td>' + (x.creditoNfe == null ? '<span class="fd">sem ICMS na NF-e</span>' : N(x.creditoNfe, 2) + '%') + '</td><td><input class="cr" data-cnpj="' + esc(x.cnpj) + '" type="number" step="any" value="' + (p.creditoPorFornecedor[x.cnpj] == null ? '' : p.creditoPorFornecedor[x.cnpj]) + '"></td></tr>'; }).join('') +
+    '</tbody></table>' +
+    '<h3>Faróis</h3><div class="grid">' + Object.keys(f).map(function (k) { return '<label>' + k + ' ' + inp('f-' + k, f[k]) + '</label>'; }).join('') + '</div>' +
+    '<div style="margin-top:12px"><button class="btn" onclick="salvarParams()">Salvar parâmetros e recalcular</button></div>';
+}
+function val(id) { var e = document.getElementById(id); return e ? e.value : undefined; }
+function salvarParams() {
+  var body = { metaValor: val('p-metaValor'), multiplo: val('p-multiplo'), icmsVenda: val('p-icmsVenda'), pisCofins: val('p-pisCofins'),
+    taxaCartaoPadrao: val('p-taxaCartaoPadrao'), coberturaMinima: val('p-coberturaMinima'), prazoPagamentoFornecedor: val('p-prazoForn'),
+    pisCofinsExcluiIcms: document.getElementById('p-excl').checked,
+    lojasForaDaRede: val('p-fora').split(',').map(function (s) { return s.trim(); }).filter(Boolean),
+    taxaCartao: {}, prazoRecebimento: {}, creditoPorFornecedor: {}, farol: {} };
+  document.querySelectorAll('.tx').forEach(function (e) { if (e.value !== '') body.taxaCartao[e.dataset.forma] = e.value; });
+  document.querySelectorAll('.pz').forEach(function (e) { if (e.value !== '') body.prazoRecebimento[e.dataset.forma] = e.value; });
+  document.querySelectorAll('.cr').forEach(function (e) { if (e.value !== '') body.creditoPorFornecedor[e.dataset.cnpj] = e.value; });
+  Object.keys(P.params.farol).forEach(function (k) { body.farol[k] = val('f-' + k); });
+  api('/parametros', { method: 'PUT', body: JSON.stringify(body) }).then(function () { msg('Parâmetros salvos. Recalculando…'); setTimeout(load, 20000); }).catch(function (e) { msg(e.message); });
+}
+function lanc(sid, mes, kind, cat, v) {
+  api('/lancamento', { method: 'PUT', body: JSON.stringify({ storeId: sid, month: mes, kind: kind, category: cat, amount: v }) })
+    .then(function () { msg('Salvo'); return load(); }).catch(function (e) { msg(e.message); });
+}
+function salvarAbertura(sid) {
+  var b = {}; ['reforma', 'moveis', 'luvas', 'estoque', 'inauguracao'].forEach(function (k) { b[k] = val('ab-' + k + '-' + sid); });
+  api('/abertura/' + sid, { method: 'PUT', body: JSON.stringify(b) }).then(function () { msg('Abertura salva'); load(); }).catch(function (e) { msg(e.message); });
+}
+function visita(sid) { api('/visita/' + sid, { method: 'POST', body: '{}' }).then(function (r) { msg(r.visita ? 'Visita marcada' : 'Visita desmarcada'); load(); }).catch(function (e) { msg(e.message); }); }
+function recalc() { msg('Recalculando…'); api('/recalcular', { method: 'POST' }).then(function (r) { msg('Recalculado: ' + r.vendas + ' vendas'); load(); }).catch(function (e) { msg(e.message); }); }
+function loadSemDono() {
+  api('/sem-dono').then(function (xs) {
+    var fmt = function (g) { return g.dias ? (BRL0(g.faturamentoMedio) + '/dia · ' + N(g.vendasMedias, 1) + ' vendas/dia' + (g.conversao == null ? '' : ' · conversão ' + N(g.conversao, 1) + '%')) : '—'; };
+    document.getElementById('semdono').innerHTML = '<table><thead><tr><th>Loja</th><th>Dias com visita</th><th>Com visita</th><th>Sem visita</th></tr></thead><tbody>' +
+      xs.map(function (x) { return '<tr><td>' + esc(x.name) + '</td><td>' + x.visitas + '</td><td>' + fmt(x.comVisita) + '</td><td>' + fmt(x.semVisita) + '</td></tr>'; }).join('') + '</tbody></table>' +
+      '<div class="muted" style="margin-top:6px">Conversão aparece quando a loja tem contador de pessoas na porta.</div>';
+  }).catch(function (e) { document.getElementById('semdono').textContent = e.message; });
+}
+function baixarRelatorio() {
+  api('/relatorio').then(function (j) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(j, null, 2)], { type: 'application/json' }));
+    a.download = 'premissa-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
+  }).catch(function (e) { msg(e.message); });
+}
+load();
+</script>
+</body>
+</html>
