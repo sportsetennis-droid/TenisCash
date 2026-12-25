@@ -2,6 +2,7 @@
 const express = require('express');
 const { authMiddleware, prisma } = require('../middleware');
 const escola = require('../services/escolaInvertido');
+const aulas = require('../services/escolaAulas');
 
 const router = express.Router();
 router.use(authMiddleware);
@@ -49,7 +50,12 @@ router.post('/rodada', async (req, res) => {
   try {
     const u = await sellerOf(req, res); if (!u) return;
     if (u.pick) return res.status(400).json({ error: 'Escolha o vendedor.' });
-    const r = await escola.startRound(prisma, { sellerId: u.id, startedById: req.userId, force: isOwner(req) && req.body.force === true });
+    const force = isOwner(req) && req.body.force === true;
+    // Refazer antes do prazo troca o compromisso: exige o porquê escrito, visível ao vendedor.
+    const motivo = String(req.body.motivo || '').trim();
+    if (force && motivo.length < 10) return res.status(400).json({ error: 'Escreva o porquê de refazer antes do prazo. O vendedor vai ler.', precisaMotivo: true });
+    const r = await escola.startRound(prisma, { sellerId: u.id, startedById: req.userId, force });
+    if (force) await aulas.aviso(prisma, { sellerId: u.id, tipo: 'compromisso', texto: 'O questionário foi refeito antes do prazo: o compromisso atual vai ser trocado.', motivo, byId: req.userId });
     res.json({ ok: true, id: r.id });
   } catch (err) { fail(res, err, 'rodada'); }
 });
@@ -83,6 +89,38 @@ router.delete('/rodada/:id', async (req, res) => {
   catch (err) { fail(res, err, 'descartar'); }
 });
 
+// ===================== Aulas (Seção 14): saber que vira ação automática =====================
+// Tela do vendedor: só os números dele (sellerOf barra a conta de outro vendedor).
+router.get('/aula', async (req, res) => {
+  try {
+    const u = await sellerOf(req, res); if (!u) return;
+    if (u.pick) return res.status(400).json({ error: 'Escolha o vendedor.' });
+    res.json({ seller: { id: u.id, name: u.name }, proprio: u.id === req.userId, ...(await aulas.painelVendedor(prisma, u.id)) });
+  } catch (err) { fail(res, err, 'aula'); }
+});
+// Um toque no atendimento. Só o próprio vendedor marca.
+router.post('/aula/toque', async (req, res) => {
+  try {
+    const u = await sellerOf(req, res); if (!u) return;
+    if (u.pick || u.id !== req.userId) return res.status(403).json({ error: 'Só o próprio vendedor marca o atendimento.' });
+    const hoje = await aulas.tocar(prisma, { sellerId: u.id, tipo: req.body.tipo });
+    res.json({ ok: true, hoje, curva: await aulas.curva(prisma, u.id) });
+  } catch (err) { fail(res, err, 'toque'); }
+});
+router.post('/aula/desfazer', async (req, res) => {
+  try {
+    const u = await sellerOf(req, res); if (!u) return;
+    if (u.pick || u.id !== req.userId) return res.status(403).json({ error: 'Só o próprio vendedor marca o atendimento.' });
+    const hoje = await aulas.desfazer(prisma, { sellerId: u.id });
+    res.json({ ok: true, hoje, curva: await aulas.curva(prisma, u.id) });
+  } catch (err) { fail(res, err, 'desfazer'); }
+});
+// Fundamentos: leitura para vendedores e dono, sem prova.
+router.get('/fundamentos', async (_req, res) => {
+  try { const v = await aulas.getConfig(prisma, 'fundamentos', null); res.json({ texto: v && v.texto ? v.texto : null, updatedAt: v && v.at ? v.at : null }); }
+  catch (err) { fail(res, err, 'fundamentos'); }
+});
+
 const admin = express.Router();
 admin.use((req, res, next) => (isOwner(req) ? next() : res.status(403).json({ error: 'Acesso restrito ao dono.' })));
 admin.get('/painel', async (_req, res) => {
@@ -96,7 +134,14 @@ admin.put('/questionario', async (req, res) => {
   try { res.json({ ok: true, ...(await escola.saveQuestionario(prisma, req.body.content, req.userId)) }); } catch (err) { fail(res, err, 'questionario'); }
 });
 admin.post('/rodada/:id/fechar', async (req, res) => {
-  try { await escola.closeRound(prisma, req.params.id, { closedById: req.userId }); res.json({ ok: true }); } catch (err) { fail(res, err, 'fechar'); }
+  try {
+    const motivo = String((req.body && req.body.motivo) || '').trim();
+    if (motivo.length < 10) return res.status(400).json({ error: 'Escreva o porquê de fechar o compromisso. O vendedor vai ler.', precisaMotivo: true });
+    const r = await escola.getRound(prisma, req.params.id);
+    await escola.closeRound(prisma, req.params.id, { closedById: req.userId });
+    if (r) await aulas.aviso(prisma, { sellerId: r.sellerId, tipo: 'compromisso', texto: 'Seu compromisso foi fechado antes do prazo.', motivo, byId: req.userId });
+    res.json({ ok: true });
+  } catch (err) { fail(res, err, 'fechar'); }
 });
 admin.delete('/rodada/:id', async (req, res) => {
   try {
@@ -107,6 +152,51 @@ admin.delete('/rodada/:id', async (req, res) => {
     res.json({ ok: true });
   } catch (err) { fail(res, err, 'apagar'); }
 });
+// ----- Aulas (Seção 14), só o dono -----
+admin.get('/aulas', async (_req, res) => { try { res.json(await aulas.painelDono(prisma)); } catch (err) { fail(res, err, 'aulas'); } });
+admin.put('/aulas', async (req, res) => {
+  try { const a = await aulas.saveAula(prisma, req.body || {}, req.userId); res.json({ ok: true, id: a.id, checagem: aulas.checarAula(a) }); } catch (err) { fail(res, err, 'aulas:salvar'); }
+});
+admin.post('/aulas/:id/publicar', async (req, res) => {
+  try { await aulas.publicarAula(prisma, req.params.id); res.json({ ok: true }); } catch (err) { fail(res, err, 'aulas:publicar'); }
+});
+admin.delete('/aulas/:id', async (req, res) => {
+  try { await aulas.arquivarAula(prisma, req.params.id); res.json({ ok: true }); } catch (err) { fail(res, err, 'aulas:arquivar'); }
+});
+admin.post('/vendedor/:id/aula', async (req, res) => {
+  try { await aulas.trocarAula(prisma, { sellerId: String(req.params.id), aulaId: req.body.aulaId, motivo: req.body.motivo, byId: req.userId }); res.json({ ok: true }); }
+  catch (err) { fail(res, err, 'aulas:trocar'); }
+});
+admin.put('/vendedor/:id/puxa', async (req, res) => {
+  try { res.json({ ok: true, tipo: await aulas.setPuxa(prisma, String(req.params.id), req.body.tipo, req.userId) }); } catch (err) { fail(res, err, 'puxa'); }
+});
+admin.put('/limites', async (req, res) => {
+  try { res.json({ ok: true, limites: await aulas.saveLimites(prisma, req.body || {}, req.userId) }); } catch (err) { fail(res, err, 'limites'); }
+});
+admin.put('/fundamentos', async (req, res) => {
+  try {
+    const texto = String((req.body && req.body.texto) || '').trim().slice(0, 20000);
+    if (!texto) return res.status(400).json({ error: 'Texto vazio.' });
+    await aulas.setConfig(prisma, 'fundamentos', { texto, at: new Date().toISOString() }, req.userId);
+    res.json({ ok: true });
+  } catch (err) { fail(res, err, 'fundamentos'); }
+});
+admin.get('/destaque', async (_req, res) => { try { res.json(await aulas.destaque(prisma)); } catch (err) { fail(res, err, 'destaque'); } });
+admin.get('/checklist', async (req, res) => {
+  try { res.json(await aulas.checklist(prisma, { week: /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.week || '')) ? String(req.query.week) : aulas.ymd(new Date()) })); }
+  catch (err) { fail(res, err, 'checklist'); }
+});
+admin.put('/checklist', async (req, res) => {
+  try {
+    const week = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body.week || '')) ? String(req.body.week) : aulas.ymd(new Date());
+    res.json({ ok: true, ...(await aulas.saveChecklist(prisma, { storeId: req.body.storeId, week, answers: req.body.answers, byId: req.userId })) });
+  } catch (err) { fail(res, err, 'checklist'); }
+});
+// Relatório pro Claude: sem nome, CPF ou telefone de cliente.
+admin.get('/relatorio-claude', async (_req, res) => {
+  try { res.type('text/plain; charset=utf-8').send(await aulas.relatorioClaude(prisma)); } catch (err) { fail(res, err, 'relatorio'); }
+});
+
 router.use('/admin', admin);
 
 module.exports = router;

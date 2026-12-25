@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#E5571E">
+<link rel="manifest" href="/manifest.json">
+<title>Aula do dia — Escola</title>
+<style>
+  :root { --p: #E5571E; --text: #1d1d1f; --muted: #5f5f66; --border: #e5e5ea; --bg: #f5f5f7; --ok: #146c36; --bad: #c4160f; --soft: #fff3ec; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: env(safe-area-inset-top) 0 calc(150px + env(safe-area-inset-bottom)); }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 16px; }
+  .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .top a { color: var(--p); font-weight: 700; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+  .top h1 { font-size: 18px; margin: 0; }
+  .who { font-size: 13px; color: var(--muted); margin: -6px 0 12px; }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
+  .card p { font-size: 14px; line-height: 1.5; margin: 6px 0; }
+  .hero { background: var(--p); color: #fff; border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+  .hero small { font-size: 12px; font-weight: 800; opacity: .95; text-transform: uppercase; letter-spacing: .04em; }
+  .hero .t { font-size: 20px; font-weight: 800; line-height: 1.25; margin: 4px 0 12px; }
+  .hero .g { font-size: 16px; font-weight: 700; line-height: 1.4; }
+  .hero .a { background: rgba(255,255,255,.16); border-radius: 12px; padding: 10px 12px; margin-top: 10px; font-size: 16px; line-height: 1.45; font-weight: 700; }
+  .hero .n { font-size: 13px; opacity: .95; margin-top: 10px; line-height: 1.4; }
+  details { margin-top: 10px; }
+  summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; font-size: 14px; color: #fff; cursor: pointer; }
+  details p { font-size: 14px; line-height: 1.5; margin: 4px 0 8px; }
+  .big { font-size: 34px; font-weight: 900; letter-spacing: -.01em; }
+  .muted { color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .aviso { border: 2px solid var(--p); background: var(--soft); }
+  .aviso b { display: block; font-size: 15px; line-height: 1.35; }
+  .aviso .w { font-size: 13px; margin-top: 4px; line-height: 1.45; }
+  .aviso .d { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .prog { display: grid; gap: 8px; }
+  .pbox { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+  .pbox.on { border: 2px solid var(--p); background: var(--soft); }
+  .pbox small { display: block; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .pbox b { font-size: 20px; font-weight: 800; }
+  .pbox.on b { font-size: 28px; color: var(--p); }
+  .up { color: var(--ok); font-weight: 800; } .down { color: var(--bad); font-weight: 800; }
+  .tri { list-style: none; padding: 0; margin: 0; }
+  .tri li { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid #f0f0f3; font-size: 14px; }
+  .tri li:first-child { border-top: 0; }
+  .tag { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 99px; background: #f0f0f3; color: #555; white-space: nowrap; align-self: center; }
+  .tag.a { background: var(--soft); color: var(--p); } .tag.g { background: #e8f7ee; color: var(--ok); }
+  .weeks { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .weeks td { padding: 7px 4px; border-top: 1px solid #f0f0f3; }
+  .weeks td.r { text-align: right; font-weight: 700; white-space: nowrap; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--border); padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .bar .in { max-width: 480px; margin: 0 auto; }
+  .bar .row { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; }
+  .bar button { min-height: 60px; border-radius: 14px; font-size: 16px; font-weight: 800; border: 0; }
+  .bar .f { background: var(--p); color: #fff; }
+  .bar .n { background: #f0f0f3; color: var(--text); }
+  .bar .u { display: block; margin: 6px auto 0; min-height: 44px; background: none; border: 0; color: var(--muted); font-size: 13px; font-weight: 700; }
+  .bar .st { text-align: center; font-size: 13px; font-weight: 700; margin-bottom: 8px; min-height: 18px; }
+  .empty { text-align: center; color: var(--muted); padding: 30px 10px; font-size: 15px; line-height: 1.5; }
+  a.lk { color: var(--p); font-weight: 700; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+  svg text { font-family: inherit; }
+  @media (min-width: 900px) { .wrap { margin-top: 24px; border-radius: 24px; box-shadow: 0 8px 40px rgba(0,0,0,.12); background: var(--bg); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>Aula do dia</h1><a href="javascript:history.length>1?history.back():location.href='/escola.html'">Voltar</a></div>
+  <div id="who" class="who"></div>
+  <div id="out"><div class="empty">Carregando…</div></div>
+</div>
+<div id="bar" class="bar" style="display:none"><div class="in">
+  <div class="st" id="st"></div>
+  <div class="row"><button class="f" id="bf">✅ Fiz a ação</button><button class="n" id="bn">Aconteceu, não fiz</button></div>
+  <button class="u" id="bu">Toquei errado: desfazer o último</button>
+</div></div>
+<script>
+(function () {
+  const out = document.getElementById('out'), bar = document.getElementById('bar');
+  const SELLER = new URLSearchParams(location.search).get('seller') || '';
+  const LS = (k) => localStorage.getItem(k);
+  const TOKEN = SELLER ? (LS('tc_admin_token') || LS('loja_token') || LS('tc_token')) : (LS('loja_token') || LS('tc_admin_token') || LS('tc_token'));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const dmy = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
+  const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const q = (p) => p + (SELLER ? (p.includes('?') ? '&' : '?') + 'seller=' + encodeURIComponent(SELLER) : '');
+  async function api(path, method, body) {
+    const r = await fetch('/api/escola' + q(path), { method: method || 'GET', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Não foi possível concluir.');
+    return d;
+  }
+  let S = null;
+  const fmtProg = (k, v) => (v == null ? 'falta dado' : k === 'ganho' ? brl(v) : k === 'melhorar' ? String(v).replace('.', ',') + '%' : String(v));
+  function seta(a, b) {
+    if (a == null || b == null) return '<span class="muted">sem comparação ainda</span>';
+    return a > b ? '<span class="up">▲ subiu</span>' : a < b ? '<span class="down">▼ caiu</span>' : '<span class="muted">igual</span>';
+  }
+  function curvaSvg(cv) {
+    const W = 440, H = 150, pad = 22, n = cv.length, bw = (W - pad * 2) / n;
+    const max = Math.max(1, ...cv.map((c) => c.feitas));
+    let g = '';
+    cv.forEach((c, i) => {
+      const x = pad + i * bw, h1 = c.registro ? (c.feitas / max) * (H - 50) : 0, h2 = c.registro ? (c.vendasCom / max) * (H - 50) : 0;
+      g += `<rect x="${x + bw * 0.15}" y="${H - 28 - h1}" width="${bw * 0.7}" height="${h1}" rx="4" fill="#e5e5ea"/>`;
+      g += `<rect x="${x + bw * 0.15}" y="${H - 28 - h2}" width="${bw * 0.7}" height="${h2}" rx="4" fill="#E5571E"/>`;
+      g += `<text x="${x + bw / 2}" y="${H - 12}" font-size="11" text-anchor="middle" fill="#5f5f66">${dmy(c.week).slice(0, 5)}</text>`;
+      g += `<text x="${x + bw / 2}" y="${H - 32 - h1}" font-size="11" text-anchor="middle" fill="#1d1d1f" font-weight="700">${c.registro ? c.feitas + '→' + c.vendasCom : '—'}</text>`;
+    });
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Ações por semana e quantas viraram venda">${g}</svg>
+      <div class="muted">Cinza: vezes que fez a ação. Laranja: quantas viraram venda. "—" = semana sem registro.</div>`;
+  }
+  function render() {
+    const A = S.aula;
+    document.getElementById('who').textContent = S.proprio ? '' : 'Vendo a Escola de ' + S.seller.name + ' (só leitura).';
+    let h = '';
+    for (const a of S.avisos || []) {
+      h += `<div class="card aviso"><b>${esc(a.texto)}</b>${a.motivo ? '<div class="w">Porquê: ' + esc(a.motivo) + '</div>' : ''}<div class="d">${new Date(a.createdAt).toLocaleDateString('pt-BR')}</div></div>`;
+    }
+    if (!A) {
+      h += `<div class="card"><div class="empty">${S.trilha.length ? 'Você terminou a trilha. As próximas aulas aparecem aqui quando forem publicadas.' : 'Ainda não tem aula publicada.'}</div></div>`;
+    } else {
+      h += `<div class="hero"><small>Aula ${A.ordem} · desde ${dmy(A.desde)}</small><div class="t">${esc(A.titulo)}</div>
+        <div class="g">${esc(A.gatilho)}</div>
+        <div class="a">${esc(A.acao)}</div>
+        <div class="n">Número: ${esc(A.numero)}</div>
+        <details><summary>O que é (o saber por trás)</summary><p>${esc(A.oQueE)}</p>${A.pesquisa ? '<p style="opacity:.9">Pesquisa: ' + esc(A.pesquisa) + '</p>' : ''}</details></div>`;
+      const H0 = S.hoje;
+      h += `<div class="card"><h2>Hoje</h2><div class="big">${esc(H0 ? H0.linha : 'sem registro')}</div>
+        <p class="muted">Vezes que fez a ação → quantas viraram venda.${H0 && H0.registro ? ' Atendimentos em que o momento aconteceu: ' + (H0.feitas + H0.naoFeitas) + '.' : ''}</p>
+        <p class="muted">Fechamento do dia: ${H0 && H0.feitas ? H0.feitas + (H0.feitas === 1 ? ' ação registrada' : ' ações registradas') + (H0.vendasCom ? '' : ', mesmo sem venda.') : 'nenhuma ação registrada ainda.'}</p></div>`;
+      if (S.avaliacao) {
+        const E = S.avaliacao;
+        h += `<div class="card"><h2>A aula já é automática?</h2><p><span class="tag ${E.estado === 'automatica' ? 'g' : 'a'}">${esc(E.estado === 'automatica' ? 'automática' : E.estado)}</span></p><p class="muted">${esc(E.motivo)}</p>
+          ${E.semanas && E.semanas.length ? '<table class="weeks">' + E.semanas.map((w) => `<tr><td>Semana de ${dmy(w.week)}</td><td class="r">${w.taxa == null ? 'falta dado' : String(w.taxa).replace('.', ',') + '% marcado'}</td></tr>`).join('') + '</table>' : ''}
+          <p class="muted">Vira automática quando você marca em ${S.limites.taxaMin}% ou mais dos atendimentos por ${S.limites.semanas} semanas seguidas e a venda com a ação fica acima da venda sem ela.</p></div>`;
+      }
+    }
+    h += `<div class="card"><h2>Sua curva da semana</h2>${curvaSvg(S.curva)}</div>`;
+    const P = S.progresso;
+    if (P) {
+      const ks = ['ganho', 'cliente', 'melhorar'];
+      const ord = P.tipo ? [P.tipo, ...ks.filter((k) => k !== P.tipo)] : ks;
+      h += `<div class="card"><h2>Seu progresso</h2><div class="prog">` + ord.map((k) => {
+        const x = P[k];
+        return `<div class="pbox ${P.tipo === k ? 'on' : ''}"><small>${esc(x.rotulo)}</small><b>${fmtProg(k, x.atual)}</b> ${seta(x.atual, x.antes)}<div class="muted">${esc(x.comparado)}: ${fmtProg(k, x.antes)}</div></div>`;
+      }).join('') + `</div></div>`;
+    }
+    if (S.trilha.length) {
+      h += `<div class="card"><h2>Sua trilha</h2><ul class="tri">` + S.trilha.map((t) => `<li><span>${t.ordem}. ${esc(t.titulo)}</span><span class="tag ${t.estado === 'ativa' ? 'a' : t.estado === 'automática' ? 'g' : ''}">${esc(t.estado)}</span></li>`).join('') + `</ul></div>`;
+    }
+    h += `<div class="card"><a class="lk" href="/escola-fundamentos.html">📖 Ler os fundamentos</a><br><a class="lk" href="/escola.html${SELLER ? '?seller=' + encodeURIComponent(SELLER) : ''}">📝 Questionário invertido</a></div>`;
+    out.innerHTML = h;
+    bar.style.display = A && S.proprio ? 'block' : 'none';
+  }
+  async function load() {
+    try { S = await api('/aula'); render(); }
+    catch (e) { out.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; bar.style.display = 'none'; }
+  }
+  const st = document.getElementById('st');
+  let busy = false;
+  async function toque(path, body, okMsg) {
+    if (busy) return; busy = true;
+    try {
+      const r = await api(path, 'POST', body);
+      S.hoje = r.hoje; if (r.curva) S.curva = r.curva; render();
+      st.style.color = '#146c36'; st.textContent = okMsg + ' Hoje: ' + (r.hoje ? r.hoje.linha : '');
+      if (navigator.vibrate) navigator.vibrate(30);
+    } catch (e) { st.style.color = '#c4160f'; st.textContent = e.message; }
+    finally { busy = false; }
+  }
+  document.getElementById('bf').onclick = () => toque('/aula/toque', { tipo: 'f' }, 'Marcado: fez a ação.');
+  document.getElementById('bn').onclick = () => toque('/aula/toque', { tipo: 'n' }, 'Marcado: aconteceu e não fez.');
+  document.getElementById('bu').onclick = () => toque('/aula/desfazer', {}, 'Último toque desfeito.');
+  if (!TOKEN) out.innerHTML = '<div class="empty">Entre na sua conta de vendedor para ver a aula.</div>'; else load();
+})();
+</script>
+</body>
+</html>

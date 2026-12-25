@@ -2646,6 +2646,17 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     require('./services/escolaInvertido').ensureSchema(escPrisma)
       .then(() => console.log('[escola] tabelas ok'))
       .catch((e) => console.error('[escola] erro:', e.message));
+    // Escola, Seção 14: fecha os dias de ontem (liga venda ao toque, apaga os horários) e avalia as aulas.
+    const escolaAulas = require('./services/escolaAulas');
+    escolaAulas.ensureSchema(escPrisma).catch((e) => console.error('[escola/aulas] erro:', e.message));
+    require('node-cron').schedule('15 3 * * *', async () => {
+      try {
+        const n = await escolaAulas.fecharDias(escPrisma);
+        const sellers = await escPrisma.user.findMany({ where: { role: 'seller', active: true }, select: { id: true } });
+        for (const s of sellers) await escolaAulas.avaliarVendedor(escPrisma, s.id).catch((e) => console.error('[escola/aulas] avaliar', s.id, e.message));
+        console.log('[escola/aulas] dias fechados:', n);
+      } catch (e) { console.error('[escola/aulas] cron:', e.message); }
+    }, { timezone: 'America/Fortaleza' });
   } catch (e) {
     console.error('[escola] falha ao iniciar:', e.message);
   }

@@ -499,13 +499,23 @@ router.put('/goals', async (req, res) => {
     const month = String((req.body || {}).month || '');
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: 'Mês inválido.' });
     const rows = Array.isArray(req.body.goals) ? req.body.goals : [];
+    // Meta do mês trava no dia 1 (dono 25/12/2026, Seção 14 da Escola): depois disso, mudar exige
+    // justificativa registrada, e o vendedor é avisado na tela da Escola.
+    const escolaAulas = require('../services/escolaAulas');
+    const mudancas = await escolaAulas.checarMudancaMeta(prisma, { month, goals: rows.slice(0, 200), today: agendaDaily.todayYmd() });
+    const justificativa = String((req.body || {}).justificativa || '').trim();
+    if (mudancas.length && justificativa.length < 10) {
+      const nomes = await prisma.user.findMany({ where: { id: { in: mudancas.map((m) => m.sellerId) } }, select: { name: true } });
+      return res.status(409).json({ error: 'A meta deste mês já travou no dia 1. Para mudar, escreva a justificativa: o vendedor vai ser avisado.', precisaJustificativa: true, vendedores: nomes.map((n) => n.name) });
+    }
     let saved = 0;
     for (const g of rows.slice(0, 200)) {
       const cents = g.goalCents == null || g.goalCents === '' ? null : Math.round(Number(g.goalCents));
       if (cents != null && !(cents >= 0 && cents <= 1e10)) return res.status(400).json({ error: 'Valor de meta inválido.' });
       await sellerPulse.setGoal(prisma, String(g.sellerId), month, cents, req.userId); saved++;
     }
-    res.json({ ok: true, saved, month });
+    if (mudancas.length) await escolaAulas.registrarMudancaMeta(prisma, { month, mudancas, justificativa, byId: req.userId });
+    res.json({ ok: true, saved, month, avisados: mudancas.length });
   } catch (err) { console.error('[schedule/goals:put]', err); res.status(500).json({ error: err.message }); }
 });
 
