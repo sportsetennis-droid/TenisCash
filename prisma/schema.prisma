@@ -7525,3 +7525,136 @@ model CriacaoDocumento {
 
   @@unique([chave, versao])
 }
+
+// ===================== Gestão — Avaliação de ponto (seção 15) =====================
+// Tabelas criadas no boot por src/services/gestao/avaliacaoPonto.js (CREATE TABLE IF NOT EXISTS).
+// Vazio = NULL, nunca 0. Cálculos são feitos na consulta; nada calculado é gravado.
+model PontoArea {
+  id                 String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId             String    @unique
+  primariaBairros    String[]  @default([])
+  primariaTempoMax   Int?
+  secundariaBairros  String[]  @default([])
+  secundariaTempoMax Int?
+  terciariaBairros   String[]  @default([])
+  terciariaTempoMax  Int?
+  populacaoPrimaria  Int?
+  populacaoFonte     String?
+  revisadoEm         DateTime? @db.Date
+  createdBy          String?
+  updatedBy          String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @default(now())
+}
+
+model PontoConcorrente {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  nome      String
+  tipo      String?
+  endereco  String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+
+  @@index([lojaId])
+}
+
+model PontoMixLoja {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  nome      String
+  tipo      String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
+
+  @@index([lojaId])
+}
+
+model PontoContagem {
+  id         String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId     String
+  data       DateTime @db.Date
+  horaInicio String
+  horaFim    String
+  passantes  Int
+  entradas   Int?
+  quemContou String?
+  observacao String?
+  createdBy  String?
+  updatedBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now())
+
+  @@index([lojaId, data])
+}
+
+model PontoVisibilidade {
+  id         String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId     String    @unique
+  pontos     String[]  @default([])
+  obstrucoes String?
+  fotos      Json      @default("[]")
+  revisadoEm DateTime? @db.Date
+  createdBy  String?
+  updatedBy  String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now())
+}
+
+model PontoVizinho {
+  id           String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId       String
+  nome         String
+  tipo         String?
+  posicao      String?
+  mesmoCliente String?
+  createdBy    String?
+  updatedBy    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now())
+
+  @@index([lojaId])
+}
+
+// classe do shopping da loja (uma por loja), usada no item Vizinhos
+model PontoVizinhoLoja {
+  id             String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId         String   @unique
+  classeShopping String?
+  createdBy      String?
+  updatedBy      String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @default(now())
+}
+
+model PontoOcupacaoMensal {
+  id         String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId     String
+  mes        String
+  aluguel    Decimal? @db.Decimal(14, 2)
+  condominio Decimal? @db.Decimal(14, 2)
+  fundo      Decimal? @db.Decimal(14, 2)
+  outros     Decimal? @db.Decimal(14, 2)
+  venda      Decimal? @db.Decimal(14, 2)
+  createdBy  String?
+  updatedBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now())
+
+  @@unique([lojaId, mes])
+}
+
+model PontoConferencia {
+  id               String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId           String    @unique
+  dataAbertura     DateTime? @db.Date
+  vendaPrevistaMes Decimal?  @db.Decimal(14, 2)
+  createdBy        String?
+  updatedBy        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @default(now())
+}

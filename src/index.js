@@ -512,6 +512,7 @@ app.use('/api/seller', sellerRoutes);
 app.use('/api/meta-dia', require('./routes/metaDia')); // Meta do dia no grupo + story da loja (dono 18/12/2026)
 app.use('/api/roleta', require('./routes/roleta')); // Roleta do dia: uma para todas as lojas (dono 17/12/2026)
 app.use('/api/premissa', require('./routes/premissa')); // Premissa da empresa bilionária (seção 13): só o dono
+app.use('/api/gestao', require('./routes/gestao')); // Gestão (seção 15): Avaliação de ponto; só administrador
 app.use('/api/escola', require('./routes/escola')); // Escola: questionário invertido do vendedor
 app.use('/api/crediario', require('./routes/crediario')); // Cartão Digital Sports & Tennis (crediário interno)
 app.use('/api/stores', storesRoutes);
@@ -945,6 +946,10 @@ require('./ai/rede/mcp/servidor').mount(app); // MCP da rede (/mcp) — só admi
 
 app.get(['/pedidos','/pedidos/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/pedido-compra.html'),{cacheControl:false});}); // link curto do pedido de compra (dono 10/12/2026)
 app.get(['/escala','/escala/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/escala.html'),{cacheControl:false});}); // teniscash.com.br/escala (dono 18/12/2026)
+// Gestão (seção 15): /gestão (com acento) → 301 /gestao; páginas só abrem os dados com login de admin (a API devolve 403)
+app.use(require('./routes/gestao').redirecionarAcento);
+app.get(['/gestao','/gestao/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/gestao.html'),{cacheControl:false});});
+app.get(['/gestao/avaliacao-de-ponto','/gestao/avaliacao-de-ponto/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/gestao-avaliacao-ponto.html'),{cacheControl:false});});
 app.get(['/transferencia','/transferencia/'], (_req,res)=>{res.set('Cache-Control','no-store');res.sendFile(path.join(__dirname,'../public/transferencia.html'),{cacheControl:false});});
 app.use(express.static(path.join(__dirname, '../public'), {
   // ETag pro browser revalidar; imagens estáticas cacheiam normal,
@@ -2708,6 +2713,12 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   }
 
   // Premissa da empresa bilionária (seção 13): recalcula os agregados mensais por loja uma vez por noite.
+  try {
+    const prePonto = require('./middleware').prisma;
+    require('./services/gestao/avaliacaoPonto').ensureSchema(prePonto).catch((e) => console.error('[gestao] schema:', e.message));
+  } catch (e) {
+    console.error('[gestao] falha ao iniciar:', e.message);
+  }
   try {
     const { prisma: prePrisma } = require('./middleware');
     const premissa = require('./services/premissa');

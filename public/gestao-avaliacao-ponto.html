@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Avaliação de ponto — Gestão</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --o: #E5571E; --t: #1d1d1f; --m: #6e6e73; --g: #1f9d55; --y: #d99a00; --r: #d0342c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #E5571E; color: var(--t); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 18px 14px 40px; }
+  .voltar { color: #fff; font-size: 13px; text-decoration: none; opacity: .9; }
+  h1 { color: #fff; font-size: 26px; margin: 6px 0 2px; }
+  .def { color: #fff; font-size: 15px; margin-bottom: 14px; }
+  .card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 6px rgba(0,0,0,.05); overflow-x: auto; }
+  h2 { font-size: 19px; margin: 0 0 10px; } h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--o); margin: 16px 0 6px; }
+  h4 { font-size: 14px; margin: 12px 0 6px; }
+  p, li { font-size: 14px; line-height: 1.5; } ul { margin: 4px 0; padding-left: 20px; }
+  .estudo li a { color: var(--o); font-weight: 700; margin-left: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid #eee; vertical-align: top; }
+  th { color: var(--m); font-size: 12px; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .fd { color: var(--r); font-weight: 700; }
+  .muted { color: var(--m); font-size: 12px; }
+  .warn { background: #fff4e5; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin: 8px 0; }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .dot.verde { background: var(--g); } .dot.amarelo { background: var(--y); } .dot.vermelho { background: var(--r); }
+  .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 12px; align-items: end; }
+  .form label { font-size: 12px; color: var(--m); display: flex; flex-direction: column; gap: 3px; }
+  .form label.full { grid-column: 1 / -1; }
+  input, select, textarea { border: 1px solid #ddd; border-radius: 8px; padding: 8px; font-size: 14px; font-family: inherit; width: 100%; min-height: 38px; }
+  textarea { min-height: 60px; resize: vertical; }
+  .btn { border: 0; border-radius: 10px; background: var(--o); color: #fff; font-weight: 800; padding: 10px 14px; cursor: pointer; min-height: 40px; font-size: 14px; }
+  .btn.sec { background: #fff; color: var(--o); border: 2px solid var(--o); }
+  .x { border: 0; background: none; color: var(--r); font-weight: 800; cursor: pointer; font-size: 15px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px 16px; grid-column: 1 / -1; }
+  .checks label { flex-direction: row; align-items: center; gap: 6px; color: var(--t); font-size: 14px; }
+  .checks input { width: auto; min-height: 0; }
+  .fotos { display: flex; flex-wrap: wrap; gap: 10px; }
+  .fotos figure { margin: 0; width: 160px; font-size: 12px; }
+  .fotos img { width: 160px; height: 110px; object-fit: cover; border-radius: 10px; display: block; }
+  .sit { background: #fafafa; border-radius: 12px; padding: 12px; }
+  .big { font-size: 22px; font-weight: 800; }
+  .seletor { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .seletor select { width: auto; min-width: 260px; }
+  tr.click { cursor: pointer; } tr.click:hover { background: #fff7f3; }
+  .msg { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #1d1d1f; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; display: none; z-index: 9; max-width: 90%; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="voltar" href="/gestao">← Gestão</a>
+  <h1>Avaliação de ponto</h1>
+  <div class="def">Quanto o lugar da loja pode gerar de venda.</div>
+  <div id="app" class="card">Carregando…</div>
+</div>
+<div class="msg" id="msg"></div>
+<script>
+var token = localStorage.getItem('tc_admin_token') || localStorage.getItem('tc_token');
+var BASE = '/api/gestao/avaliacao-de-ponto';
+var P = null, LOJA = null, LOJAS = [];
+var app = document.getElementById('app');
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function msg(t) { var m = document.getElementById('msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(msg.t); msg.t = setTimeout(function () { m.style.display = 'none'; }, 3500); }
+function negado(t) { app.innerHTML = '<b>Acesso negado.</b> ' + esc(t || 'A Avaliação de ponto é só para administrador.') + ' <a href="/admin.html">Entrar como admin</a>'; }
+function api(path, opt) {
+  opt = opt || {};
+  var h = { Authorization: 'Bearer ' + token };
+  if (opt.body && !(opt.body instanceof FormData)) { h['Content-Type'] = 'application/json'; opt.body = JSON.stringify(opt.body); }
+  return fetch(BASE + path, Object.assign({ cache: 'no-store' }, opt, { headers: h })).then(function (r) {
+    if (r.status === 401 || r.status === 403) { negado(); throw new Error('acesso negado'); }
+    return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Erro'); return j; });
+  });
+}
+var FD = '<span class="fd">falta dado</span>';
+var nb = function (v, d) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }); };
+var BRL = function (v) { return v == null ? FD : 'R$ ' + nb(v, 2); };
+var PCT = function (v) { return v == null ? FD : nb(v, 1) + '%'; };
+var N = function (v) { return v == null ? FD : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 }); };
+var T = function (v) { return v == null || v === '' || (Array.isArray(v) && !v.length) ? FD : esc(Array.isArray(v) ? v.join(', ') : v); };
+var MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+var MES = function (m) { if (!m) return ''; var p = m.split('-'); return MESES[Number(p[1]) - 1] + '/' + p[0].slice(2); };
+var DATA = function (d) { if (!d) return FD; var p = d.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; };
+function opt(lista, v) { return '<option value="">—</option>' + lista.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); }
+function nome(lista, v) { var o = lista.filter(function (x) { return x[0] === v; })[0]; return o ? esc(o[1]) : FD; }
+function val(id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }
+function v0(x) { return x == null ? '' : esc(x); }
+
+function start() {
+  if (!token) return negado('Faça login de administrador.');
+  api('/lojas').then(function (j) {
+    LOJAS = j.lojas;
+    if (!LOJAS.length) { app.textContent = 'Nenhuma loja cadastrada.'; return; }
+    LOJA = (location.hash.slice(1) && LOJAS.some(function (l) { return l.id === location.hash.slice(1); })) ? location.hash.slice(1) : LOJAS[0].id;
+    carregar();
+  }).catch(function (e) { if (e.message !== 'acesso negado') app.textContent = 'Erro: ' + e.message; });
+}
+function carregar() {
+  return api('/' + encodeURIComponent(LOJA)).then(function (j) { P = j; render(); }).catch(function (e) { if (e.message !== 'acesso negado') msg(e.message); });
+}
+function trocaLoja(id) { LOJA = id; location.hash = id; carregar(); }
+function salvar(path, body, method) {
+  return api('/' + encodeURIComponent(LOJA) + path, { method: method || 'PUT', body: body }).then(function () { msg('Salvo.'); return carregar(); }).catch(function (e) { if (e.message !== 'acesso negado') msg(e.message); });
+}
+
+// ------------------------------------------------------------ blocos
+function bloco(it, dado, situacao) {
+  var oq = '<h3>O que é</h3><p>' + esc(it.oQueE) + '</p>';
+  if (it.lista) oq += '<ul>' + it.lista.map(function (l) { return '<li><b>' + esc(l[0]) + ':</b> ' + esc(l[1]) + '</li>'; }).join('') + '</ul>';
+  if (it.formula) oq += '<p><b>Conta:</b> ' + esc(it.formula) + '</p>';
+  var est = '<h3>O que o estudo diz</h3><ul class="estudo">' + it.estudo.map(function (e) {
+    return '<li>' + esc(e.frase) + ' <a href="' + esc(e.fonte) + '" target="_blank" rel="noopener noreferrer">fonte</a></li>';
+  }).join('') + '</ul>';
+  return '<div class="card" id="item-' + it.id + '"><h2>' + esc(it.titulo) + '</h2>' + oq + est +
+    '<h3>Dado da loja</h3>' + dado + '<h3>Situação</h3><div class="sit">' + situacao + '</div></div>';
+}
+function item(id) { return P.textos.filter(function (t) { return t.id === id; })[0]; }
+
+function resumoHtml() {
+  var r = P.resumo;
+  var linhas = [
+    ['Área', r.area ? 'área primária até ' + r.area.tempoMax + ' min · ' + r.area.concorrentes + ' concorrente(s)' : FD, 'area'],
+    ['Fluxo do local', r.fluxo ? N(r.fluxo.porHora) + ' pessoas por hora · ' + r.fluxo.semanas + ' semana(s) contada(s)' : FD, 'fluxo'],
+    ['Visibilidade', r.visibilidade ? r.visibilidade.pontos.map(function (p) { return nome(P.opcoes.pontosVisao, p); }).join(', ') : FD, 'visibilidade'],
+    ['Vizinhos', r.vizinhos ? r.vizinhos.mesmoCliente + ' / ' + r.vizinhos.total + ' trazem o mesmo tipo de cliente' : FD, 'vizinhos'],
+    ['Captura', r.captura ? PCT(r.captura.pct) + ' <span class="muted">(semana ' + esc(r.captura.semana) + ')</span>' : FD, 'captura'],
+    ['Custo de ocupação', r.ocupacao ? '<span class="dot ' + r.ocupacao.cor + '"></span>' + PCT(r.ocupacao.pct) + ' <span class="muted">(' + MES(r.ocupacao.mes) + ')</span>' : FD, 'ocupacao'],
+    ['Conferência depois de abrir', r.conferencia ? PCT(r.conferencia.pct) + ' do previsto <span class="muted">(' + MES(r.conferencia.mes) + (r.conferencia.parcial ? ', mês em andamento' : '') + ')</span>' : FD, 'conferencia'],
+  ];
+  return '<table>' + linhas.map(function (l) { return '<tr class="click" onclick="document.getElementById(\'item-' + l[2] + '\').scrollIntoView({behavior:\'smooth\'})"><th style="width:230px">' + l[0] + '</th><td>' + l[1] + '</td></tr>'; }).join('') + '</table>';
+}
+
+function areaHtml() {
+  var a = P.area.registro || {};
+  var faixas = [['primaria', 'Área primária'], ['secundaria', 'Área secundária'], ['terciaria', 'Área terciária']];
+  var dado = '<div class="form">' + faixas.map(function (f) {
+    return '<label>' + f[1] + ': bairros (separe por vírgula)<textarea id="a-' + f[0] + 'B">' + esc((a[f[0] + 'Bairros'] || []).join(', ')) + '</textarea></label>' +
+      '<label>' + f[1] + ': tempo máximo (min)<input type="number" min="0" id="a-' + f[0] + 'T" value="' + v0(a[f[0] + 'TempoMax']) + '"></label>';
+  }).join('') +
+    '<label>População da área primária (opcional)<input type="number" min="0" id="a-pop" value="' + v0(a.populacaoPrimaria) + '"></label>' +
+    '<label>Fonte do número<input id="a-popF" value="' + v0(a.populacaoFonte) + '"></label>' +
+    '<label>Data da última revisão<input type="date" id="a-rev" value="' + v0(a.revisadoEm) + '"></label>' +
+    '<div><button class="btn" onclick="salvarArea()">Salvar área</button></div></div>' +
+    '<h4>Concorrentes na área primária</h4>' + listaHtml('concorrentes', P.area.concorrentes, [['nome', 'Nome'], ['tipo', 'Tipo'], ['endereco', 'Endereço']]) +
+    '<h4>Mix de lojas próximas</h4>' + listaHtml('mix', P.area.mix, [['nome', 'Nome'], ['tipo', 'Tipo']]);
+  var sit = '<table>' + faixas.map(function (f) {
+    return '<tr><th>' + f[1] + '</th><td>' + T(a[f[0] + 'Bairros']) + '</td><td class="n">' + (a[f[0] + 'TempoMax'] == null ? FD : a[f[0] + 'TempoMax'] + ' min') + '</td></tr>';
+  }).join('') +
+    '<tr><th>População da área primária</th><td colspan="2">' + N(a.populacaoPrimaria) + (a.populacaoFonte ? ' <span class="muted">fonte: ' + esc(a.populacaoFonte) + '</span>' : '') + '</td></tr>' +
+    '<tr><th>Concorrentes</th><td colspan="2">' + (P.area.concorrentes.length ? P.area.concorrentes.length : FD) + '</td></tr>' +
+    '<tr><th>Mix de lojas próximas</th><td colspan="2">' + (P.area.mix.length ? P.area.mix.length : FD) + '</td></tr>' +
+    '<tr><th>Última revisão</th><td colspan="2">' + DATA(a.revisadoEm) + (a.registradoPor ? ' <span class="muted">por ' + esc(a.registradoPor) + '</span>' : '') + '</td></tr></table>';
+  return bloco(item('area'), dado, sit);
+}
+function salvarArea() {
+  salvar('/area', {
+    primariaBairros: val('a-primariaB'), primariaTempoMax: val('a-primariaT'), secundariaBairros: val('a-secundariaB'), secundariaTempoMax: val('a-secundariaT'),
+    terciariaBairros: val('a-terciariaB'), terciariaTempoMax: val('a-terciariaT'), populacaoPrimaria: val('a-pop'), populacaoFonte: val('a-popF'), revisadoEm: val('a-rev'),
+  });
+}
+
+// lista genérica (concorrentes, mix, vizinhos)
+var SELECTS = { posicao: function () { return P.opcoes.posicoes; }, mesmoCliente: function () { return P.opcoes.mesmoCliente; } };
+function listaHtml(lista, linhas, cols) {
+  var cel = function (c, r) { return SELECTS[c[0]] ? nome(SELECTS[c[0]](), r[c[0]]) : T(r[c[0]]); };
+  var t = linhas.length ? '<table><tr>' + cols.map(function (c) { return '<th>' + c[1] + '</th>'; }).join('') + '<th></th></tr>' +
+    linhas.map(function (r) { return '<tr>' + cols.map(function (c) { return '<td>' + cel(c, r) + '</td>'; }).join('') + '<td><button class="x" title="Apagar" onclick="apagar(\'' + lista + '\',\'' + r.id + '\')">✕</button></td></tr>'; }).join('') + '</table>' : '<p>' + FD + '</p>';
+  var f = '<div class="form">' + cols.map(function (c) {
+    var id = 'l-' + lista + '-' + c[0];
+    return '<label>' + c[1] + (SELECTS[c[0]] ? '<select id="' + id + '">' + opt(SELECTS[c[0]]()) + '</select>' : '<input id="' + id + '">') + '</label>';
+  }).join('') + '<div><button class="btn sec" onclick="adicionar(\'' + lista + '\',' + esc(JSON.stringify(cols.map(function (c) { return c[0]; }))) + ')">Adicionar</button></div></div>';
+  return t + f;
+}
+function adicionar(lista, campos) {
+  var b = {}; campos.forEach(function (c) { b[c] = val('l-' + lista + '-' + c); });
+  salvar('/lista/' + lista, b, 'POST');
+}
+function apagar(lista, id) {
+  if (!confirm('Apagar este registro?')) return;
+  salvar('/lista/' + lista + '/' + encodeURIComponent(id), undefined, 'DELETE');
+}
+
+function contagemForm() {
+  return '<div class="form">' +
+    '<label>Data<input type="date" id="c-data"></label><label>Hora de início<input type="time" id="c-ini"></label><label>Hora de fim<input type="time" id="c-fim"></label>' +
+    '<label>Pessoas que passaram<input type="number" min="0" id="c-pas"></label><label>Pessoas que entraram (mesmo horário)<input type="number" min="0" id="c-ent"></label>' +
+    '<label>Quem contou<input id="c-quem"></label><label class="full">Observação<input id="c-obs"></label>' +
+    '<div><button class="btn" onclick="salvarContagem()">Registrar contagem</button></div></div>';
+}
+function salvarContagem() {
+  salvar('/lista/contagens', { data: val('c-data'), horaInicio: val('c-ini'), horaFim: val('c-fim'), passantes: val('c-pas'), entradas: val('c-ent'), quemContou: val('c-quem'), observacao: val('c-obs') }, 'POST');
+}
+function contagensTabela() {
+  var c = P.fluxo.contagens;
+  if (!c.length) return '<p>' + FD + '</p>';
+  return '<table><tr><th>Data</th><th>Horário</th><th class="n">Passaram</th><th class="n">Entraram</th><th>Quem contou</th><th>Observação</th><th></th></tr>' + c.map(function (x) {
+    return '<tr><td>' + DATA(x.data) + '</td><td>' + esc(x.horaInicio) + '–' + esc(x.horaFim) + '</td><td class="n">' + N(x.passantes) + '</td><td class="n">' + N(x.entradas) + '</td><td>' + T(x.quemContou) + '</td><td>' + esc(x.observacao || '') + '</td>' +
+      '<td><button class="x" title="Apagar" onclick="apagar(\'contagens\',\'' + x.id + '\')">✕</button></td></tr>';
+  }).join('') + '</table>';
+}
+function fluxoHtml() {
+  var s = P.fluxo.situacao;
+  var dado = contagemForm() + '<h4>Contagens</h4>' + contagensTabela();
+  var sit = !s ? FD : '<div class="big">' + N(s.porHora) + ' pessoas por hora</div><div class="muted">' + N(s.pessoas) + ' pessoas em ' + N(s.horas) + ' h, ' + s.contagens + ' contagem(ns), ' + s.semanas + ' semana(s) diferente(s)</div>' +
+    (s.aviso ? '<div class="warn">' + esc(s.aviso) + '</div>' : '') +
+    '<h4>Por dia da semana</h4><table><tr><th>Dia</th><th class="n">Pessoas por hora</th><th class="n">Horas contadas</th></tr>' + s.porDiaSemana.map(function (d) { return '<tr><td>' + esc(d.chave) + '</td><td class="n">' + N(d.porHora) + '</td><td class="n">' + N(d.horas) + '</td></tr>'; }).join('') + '</table>' +
+    '<h4>Por faixa de horário</h4><table><tr><th>Faixa</th><th class="n">Pessoas por hora</th><th class="n">Horas contadas</th></tr>' + s.porFaixa.map(function (d) { return '<tr><td>' + esc(d.chave) + '</td><td class="n">' + N(d.porHora) + '</td><td class="n">' + N(d.horas) + '</td></tr>'; }).join('') + '</table>' +
+    '<p class="muted">Manhã: início antes das 12h. Tarde: das 12h às 18h. Noite: a partir das 18h.</p>';
+  return bloco(item('fluxo'), dado, sit);
+}
+
+function visibilidadeHtml() {
+  var v = P.visibilidade.registro || { pontos: [], fotos: [] };
+  var pv = P.opcoes.pontosVisao;
+  var dado = '<div class="form"><div class="checks">' + pv.map(function (p) {
+    return '<label><input type="checkbox" name="vis" value="' + p[0] + '"' + (v.pontos.indexOf(p[0]) >= 0 ? ' checked' : '') + '> ' + esc(p[1]) + '</label>';
+  }).join('') + '</div>' +
+    '<label class="full">O que atrapalha a vista<textarea id="v-obs">' + v0(v.obstrucoes) + '</textarea></label>' +
+    '<label>Data da última revisão<input type="date" id="v-rev" value="' + v0(v.revisadoEm) + '"></label>' +
+    '<div><button class="btn" onclick="salvarVis()">Salvar visibilidade</button></div></div>' +
+    '<h4>Fotos da fachada</h4><div class="form"><label>Vista de<select id="f-ponto">' + opt(pv.filter(function (p) { return v.pontos.indexOf(p[0]) >= 0; })) + '</select></label>' +
+    '<label>Foto<input type="file" id="f-arq" accept="image/*"></label><div><button class="btn sec" onclick="enviarFoto()">Enviar foto</button></div></div>' +
+    (v.pontos.length ? '' : '<p class="muted">Marque e salve os pontos de onde a loja é vista para poder enviar a foto de cada um.</p>');
+  var fotos = (v.fotos || []).length ? '<div class="fotos">' + v.fotos.map(function (f) {
+    return '<figure><a href="' + esc(f.url) + '" target="_blank" rel="noopener"><img src="' + esc(f.url) + '" alt="' + esc(nome(pv, f.ponto)) + '"></a>' + nome(pv, f.ponto) +
+      ' <button class="x" title="Apagar foto" onclick="apagarFoto(\'' + esc(f.url) + '\')">✕</button></figure>';
+  }).join('') + '</div>' : '';
+  var sit = !v.pontos.length ? FD : '<b>Vista de:</b> ' + v.pontos.map(function (p) { return nome(pv, p); }).join(', ') +
+    '<br><b>O que atrapalha:</b> ' + T(v.obstrucoes) + '<br><b>Última revisão:</b> ' + DATA(v.revisadoEm) +
+    '<br><b>Fotos:</b> ' + (fotos || FD) +
+    (v.pontos.filter(function (p) { return !(v.fotos || []).some(function (f) { return f.ponto === p; }); }).length ? '<div class="warn">Falta foto de: ' + v.pontos.filter(function (p) { return !(v.fotos || []).some(function (f) { return f.ponto === p; }); }).map(function (p) { return nome(pv, p); }).join(', ') + '</div>' : '');
+  return bloco(item('visibilidade'), dado, sit);
+}
+function salvarVis() {
+  var pontos = Array.prototype.slice.call(document.querySelectorAll('input[name=vis]:checked')).map(function (e) { return e.value; });
+  salvar('/visibilidade', { pontos: pontos, obstrucoes: val('v-obs'), revisadoEm: val('v-rev') });
+}
+function enviarFoto() {
+  var f = document.getElementById('f-arq').files[0];
+  if (!val('f-ponto')) return msg('Escolha de onde a foto foi tirada.');
+  if (!f) return msg('Escolha a foto.');
+  var fd = new FormData(); fd.append('ponto', val('f-ponto')); fd.append('foto', f);
+  msg('Enviando…');
+  salvar('/foto', fd, 'POST');
+}
+function apagarFoto(url) { if (confirm('Apagar esta foto?')) salvar('/foto?url=' + encodeURIComponent(url), undefined, 'DELETE'); }
+
+function vizinhosHtml() {
+  var z = P.vizinhos;
+  var dado = '<div class="form"><label>Classe do shopping (quando a loja for em shopping)<input id="z-classe" value="' + v0(z.classeShopping) + '"></label>' +
+    '<div><button class="btn sec" onclick="salvar(\'/classe-shopping\',{classeShopping:val(\'z-classe\')})">Salvar classe</button></div></div>' +
+    '<h4>Vizinhos</h4>' + listaHtml('vizinhos', z.lista, [['nome', 'Nome'], ['tipo', 'Tipo de negócio'], ['posicao', 'Posição'], ['mesmoCliente', 'Traz o mesmo tipo de cliente']]);
+  var sit = !z.situacao ? FD : '<div class="big">' + z.situacao.mesmoCliente + ' de ' + z.situacao.total + '</div><div class="muted">vizinhos que trazem o mesmo tipo de cliente</div>' +
+    '<p><b>Classe do shopping:</b> ' + T(z.classeShopping) + '</p>';
+  return bloco(item('vizinhos'), dado, sit);
+}
+
+function capturaHtml() {
+  var s = P.captura.situacao;
+  var dado = '<p class="muted">A captura usa as mesmas contagens do Fluxo do local: preencha "pessoas que entraram" no mesmo horário.</p>' + contagemForm().replace(/id="c-/g, 'id="k-').replace('salvarContagem()', 'salvarContagemK()');
+  var sit = !s ? FD : '<div class="big">' + PCT(s.pct) + '</div><div class="muted">' + N(s.entradas) + ' entraram de ' + N(s.passantes) + ' que passaram, em ' + s.contagens + ' contagem(ns)' +
+    (s.ignoradas ? ' · ' + s.ignoradas + ' contagem(ns) sem o número de entradas ficaram fora da conta' : '') + '</div>' +
+    '<h4>Por semana</h4><table><tr><th>Semana</th><th class="n">Passaram</th><th class="n">Entraram</th><th class="n">Captura</th></tr>' + s.porSemana.map(function (w) {
+      return '<tr><td>' + esc(w.semana) + '</td><td class="n">' + N(w.passantes) + '</td><td class="n">' + N(w.entradas) + '</td><td class="n">' + PCT(w.pct) + '</td></tr>';
+    }).join('') + '</table>';
+  return bloco(item('captura'), dado, sit);
+}
+function salvarContagemK() {
+  salvar('/lista/contagens', { data: val('k-data'), horaInicio: val('k-ini'), horaFim: val('k-fim'), passantes: val('k-pas'), entradas: val('k-ent'), quemContou: val('k-quem'), observacao: val('k-obs') }, 'POST');
+}
+
+function ocupacaoHtml() {
+  var o = P.ocupacao;
+  var dado = '<div class="form">' +
+    '<label>Mês<input type="month" id="o-mes" onchange="dicaVenda()"></label>' +
+    '<label>Aluguel (R$)<input type="number" step="0.01" min="0" id="o-alu"></label><label>Condomínio (R$)<input type="number" step="0.01" min="0" id="o-con"></label>' +
+    '<label>Fundo de promoção (R$)<input type="number" step="0.01" min="0" id="o-fun"></label><label>Outros encargos do contrato (R$, opcional)<input type="number" step="0.01" min="0" id="o-out"></label>' +
+    '<label>Venda do mês (R$)<input type="number" step="0.01" min="0" id="o-ven"><span class="muted" id="o-dica"></span></label>' +
+    '<div><button class="btn" onclick="salvarOcup()">Salvar mês</button></div></div>' +
+    '<p class="muted">A venda vem sozinha do TenisCash. Só preencha "Venda do mês" para corrigir. Para apagar um mês, deixe todos os campos vazios e salve. Clique num mês da tabela para editar.</p>';
+  var sit = !o.meses.length ? FD : '<table><tr><th>Mês</th><th class="n">Aluguel</th><th class="n">Condomínio</th><th class="n">Fundo</th><th class="n">Outros</th><th class="n">Venda</th><th class="n">Ocupação</th><th>Faixa</th><th class="n">Comporta em 12%</th><th class="n">Comporta em 15%</th></tr>' +
+    o.meses.map(function (m) {
+      var parcial = m.mes === P.mesAtual && m.vendaFonte === 'sistema';
+      return '<tr class="click" onclick="editarOcup(\'' + m.mes + '\')"><td>' + MES(m.mes) + '</td><td class="n">' + BRL(m.aluguel) + '</td><td class="n">' + BRL(m.condominio) + '</td><td class="n">' + BRL(m.fundo) + '</td><td class="n">' + (m.outros == null ? '—' : BRL(m.outros)) + '</td>' +
+        '<td class="n">' + BRL(m.venda) + (m.vendaFonte ? ' <span class="muted">' + (m.vendaFonte === 'manual' ? 'corrigida' : 'TenisCash') + (parcial ? ', mês em andamento' : '') + '</span>' : '') + '</td>' +
+        '<td class="n"><b>' + (m.pct == null ? FD : PCT(m.pct)) + '</b>' + (m.pctComOutros != null ? '<br><span class="muted">' + PCT(m.pctComOutros) + ' com outros</span>' : '') + '</td>' +
+        '<td>' + (m.pct == null ? '<span class="muted">falta: ' + esc(m.falta.join(', ')) + '</span>' : '<span class="dot ' + m.cor + '"></span>' + esc(m.faixa)) + '</td>' +
+        '<td class="n">' + BRL(m.comporta12) + '</td><td class="n">' + BRL(m.comporta15) + '</td></tr>';
+    }).join('') + '</table>';
+  return bloco(item('ocupacao'), dado, sit);
+}
+function dicaVenda() {
+  var m = val('o-mes'); var v = P.ocupacao.vendaSistema[m];
+  document.getElementById('o-dica').textContent = m ? (v == null ? 'TenisCash: sem venda neste mês' : 'TenisCash: R$ ' + nb(v, 2) + (m === P.mesAtual ? ' (mês em andamento)' : '')) : '';
+}
+function editarOcup(mes) {
+  var r = P.ocupacao.registros.filter(function (x) { return x.mes === mes; })[0] || {};
+  document.getElementById('o-mes').value = mes;
+  [['o-alu', 'aluguel'], ['o-con', 'condominio'], ['o-fun', 'fundo'], ['o-out', 'outros'], ['o-ven', 'venda']].forEach(function (p) { document.getElementById(p[0]).value = r[p[1]] == null ? '' : r[p[1]]; });
+  dicaVenda(); document.getElementById('o-mes').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function salvarOcup() {
+  if (!val('o-mes')) return msg('Escolha o mês.');
+  salvar('/ocupacao', { mes: val('o-mes'), aluguel: val('o-alu'), condominio: val('o-con'), fundo: val('o-fun'), outros: val('o-out'), venda: val('o-ven') });
+}
+
+function conferenciaHtml() {
+  var c = P.conferencia.registro || {}; var s = P.conferencia.situacao;
+  var dado = '<div class="form"><label>Data de abertura da loja<input type="date" id="cf-ab" value="' + v0(c.dataAbertura) + '"></label>' +
+    '<label>Venda prevista por mês (R$)<input type="number" step="0.01" min="0" id="cf-prev" value="' + v0(c.vendaPrevistaMes) + '"></label>' +
+    '<div><button class="btn" onclick="salvar(\'/conferencia\',{dataAbertura:val(\'cf-ab\'),vendaPrevistaMes:val(\'cf-prev\')})">Salvar</button></div></div>' +
+    '<p class="muted">A venda real de cada mês vem do Custo de ocupação (quando corrigida) ou do TenisCash.</p>';
+  var sit = s.falta.length ? FD + ' <span class="muted">(' + esc(s.falta.join(', ')) + ')</span>' :
+    '<p><b>Venda prevista:</b> ' + BRL(s.prevista) + ' por mês · <b>Abertura:</b> ' + DATA(s.abertura) + '</p>' +
+    '<table><tr><th>Mês</th><th class="n">Venda real</th><th class="n">Real ÷ previsto</th></tr>' + s.meses.slice().reverse().map(function (m) {
+      return '<tr><td>' + MES(m.mes) + (m.parcial ? ' <span class="muted">em andamento</span>' : '') + '</td><td class="n">' + BRL(m.real) + '</td><td class="n">' + PCT(m.pct) + '</td></tr>';
+    }).join('') + '</table>';
+  return bloco(item('conferencia'), dado, sit);
+}
+
+function fontesHtml() {
+  return '<div class="card"><h2>Fontes</h2><ol>' + P.fontes.map(function (f) {
+    return '<li><a href="' + esc(f.url) + '" target="_blank" rel="noopener noreferrer">' + esc(f.url) + '</a> <span class="muted">(' + esc(f.item) + ')</span></li>';
+  }).join('') + '</ol></div>';
+}
+
+function render() {
+  var sel = '<div class="seletor"><b>Loja</b><select onchange="trocaLoja(this.value)">' + LOJAS.map(function (l) {
+    return '<option value="' + l.id + '"' + (l.id === LOJA ? ' selected' : '') + '>' + esc(l.code + ' · ' + l.name + (l.mall ? ' (' + l.mall + ')' : '')) + '</option>';
+  }).join('') + '</select></div>';
+  app.outerHTML = '<div id="app">' + '<div class="card">' + sel + '<h3>Resumo da loja</h3>' + resumoHtml() + '</div>' +
+    areaHtml() + fluxoHtml() + visibilidadeHtml() + vizinhosHtml() + capturaHtml() + ocupacaoHtml() + conferenciaHtml() + fontesHtml() + '</div>';
+  app = document.getElementById('app');
+}
+start();
+</script>
+</body>
+</html>
