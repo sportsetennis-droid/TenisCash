@@ -5,7 +5,8 @@
 //  - Meta Fardamentos (marca 'meta-fardamentos'): docs/narrativa-meta-fardamentos.md. Tem trocas
 //    obrigatórias (item 3.6 do documento), conferidas por conferirMeta() ao salvar frase, mensagem,
 //    roteiro ou legenda da Meta Fardamentos.
-// As frases prontas ficam na tabela MarcaFrase (chave primária = marca + chave).
+// As frases prontas ficam na tabela MarcaFrase. Chave no banco: a da Sports & Tennis é a própria
+// ("convite"); a das outras marcas leva o prefixo ("meta-fardamentos.convite").
 
 const ST = 'esportes-e-tenis';
 const META = 'meta-fardamentos';
@@ -41,6 +42,9 @@ const MARCAS = {
   [META]: { nome: 'Meta Fardamentos', frases: FRASES_META, propostas: PROPOSTAS_META },
 };
 const CHAVES = Object.keys(FRASES);
+
+const chaveBanco = (marca, chave) => (marca === ST ? chave : `${marca}.${chave}`);
+const chaveDaLinha = (marca, l) => (marca === ST ? l.chave : String(l.chave).slice(marca.length + 1));
 
 function falha(status, msg, extra) { const e = new Error(msg); e.status = status; if (extra) Object.assign(e, extra); return e; }
 function marcaValida(m) {
@@ -81,8 +85,8 @@ async function garantirFrases(prisma) {
   for (const [marca, cfg] of Object.entries(MARCAS)) {
     for (const [chave, texto] of Object.entries(cfg.frases)) {
       const r = await prisma.$executeRawUnsafe(
-        'INSERT INTO "MarcaFrase" ("marca", "chave", "texto", "aprovada", "atualizadoPor", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, NOW(), NOW()) ON CONFLICT ("marca", "chave") DO NOTHING',
-        marca, chave, texto, !cfg.propostas.has(chave), 'seed-narrativa-2026-12-26');
+        'INSERT INTO "MarcaFrase" ("marca", "chave", "texto", "aprovada", "atualizadoPor", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, NOW(), NOW()) ON CONFLICT ("chave") DO NOTHING',
+        marca, chaveBanco(marca, chave), texto, !cfg.propostas.has(chave), 'seed-narrativa-2026-12-26');
       novas += Number(r) || 0;
     }
   }
@@ -97,14 +101,14 @@ async function lerLinhas(prisma, marca) {
 // { chave: texto } da marca. Banco sem a tabela ainda (deploy recém-feito): cai no texto padrão.
 async function listarFrases(prisma, marca = ST) {
   const k = marcaValida(marca); const cfg = MARCAS[k];
-  const porChave = Object.fromEntries((await lerLinhas(prisma, k)).map((l) => [l.chave, l.texto]));
+  const porChave = Object.fromEntries((await lerLinhas(prisma, k)).map((l) => [chaveDaLinha(k, l), l.texto]));
   return Object.fromEntries(Object.keys(cfg.frases).map((c) => [c, porChave[c] || cfg.frases[c]]));
 }
 
 // Lista com aprovação e selo "proposta" para o que o dono ainda não aprovou.
 async function detalharFrases(prisma, marca = ST) {
   const k = marcaValida(marca); const cfg = MARCAS[k];
-  const linhas = Object.fromEntries((await lerLinhas(prisma, k)).map((l) => [l.chave, l]));
+  const linhas = Object.fromEntries((await lerLinhas(prisma, k)).map((l) => [chaveDaLinha(k, l), l]));
   return Object.keys(cfg.frases).map((c) => {
     const l = linhas[c];
     const aprovada = l ? l.aprovada !== false : !cfg.propostas.has(c);
@@ -119,11 +123,12 @@ async function salvarFrase(prisma, chave, texto, quem, marca = ST) {
   const t = String(texto || '').trim();
   if (!t || t.length > 1000) throw falha(400, 'Frase vazia ou longa demais (máx. 1000 letras).');
   if (k === META) exigirMeta(t);
-  return prisma.marcaFrase.upsert({
-    where: { marca_chave: { marca: k, chave } },
+  const f = await prisma.marcaFrase.upsert({
+    where: { chave: chaveBanco(k, chave) },
     update: { texto: t, atualizadoPor: quem || null },
-    create: { marca: k, chave, texto: t, aprovada: !cfg.propostas.has(chave), atualizadoPor: quem || null },
+    create: { marca: k, chave: chaveBanco(k, chave), texto: t, aprovada: !cfg.propostas.has(chave), atualizadoPor: quem || null },
   });
+  return { ...f, chave };
 }
 
-module.exports = { ST, META, MARCAS, FRASES, FRASES_META, PROPOSTAS_META, CHAVES, marcaValida, conferirMeta, exigirMeta, garantirFrases, listarFrases, detalharFrases, salvarFrase };
+module.exports = { ST, META, chaveBanco, MARCAS, FRASES, FRASES_META, PROPOSTAS_META, CHAVES, marcaValida, conferirMeta, exigirMeta, garantirFrases, listarFrases, detalharFrases, salvarFrase };

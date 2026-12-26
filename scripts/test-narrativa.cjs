@@ -60,7 +60,9 @@ t('M3 frases da Sports & Tennis ficam esportes-e-tenis e não mudaram de texto',
   assert.strictEqual(n.FRASES.pergunta, 'Você tá deixando o esporte pra depois?');
   const sql = require('../src/services/ensureApexSchema').STATEMENTS.join('\n');
   assert(/ADD COLUMN IF NOT EXISTS "marca" TEXT NOT NULL DEFAULT 'esportes-e-tenis'/.test(sql));
-  assert(/PRIMARY KEY \("marca", "chave"\)/.test(sql));
+  assert(!/\bDROP\b/i.test(sql), 'nada destrutivo no boot');
+  assert.strictEqual(n.chaveBanco('esportes-e-tenis', 'convite'), 'convite');
+  assert.strictEqual(n.chaveBanco('meta-fardamentos', 'convite'), 'meta-fardamentos.convite');
 });
 t('M4 "Fale com o dono da empresa" → troca "quem lidera a empresa"', () => assert(/quem lidera a empresa/.test(erroMeta('Fale com o dono da empresa'))));
 t('M5 "Veste o teu propósito" → troca "transpirar o teu propósito"', () => assert(/transpirar o teu propósito/.test(erroMeta('Veste o teu propósito'))));

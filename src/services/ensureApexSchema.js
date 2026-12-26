@@ -1259,16 +1259,10 @@ const STATEMENTS = [
      CONSTRAINT "MarcaFrase_pkey" PRIMARY KEY ("chave")
    )`,
   // Narrativa da Meta Fardamentos (dono 26/12/2026): frase passa a ter marca (as da Sports & Tennis ficam
-  // 'esportes-e-tenis', sem mudar texto) e aprovação; a chave primária vira (marca, chave).
+  // 'esportes-e-tenis', sem mudar texto) e aprovação. As outras marcas gravam a chave com prefixo
+  // ("meta-fardamentos.convite"): a chave primária continua "chave", sem nada destrutivo.
   `ALTER TABLE "MarcaFrase" ADD COLUMN IF NOT EXISTS "marca" TEXT NOT NULL DEFAULT 'esportes-e-tenis'`,
   `ALTER TABLE "MarcaFrase" ADD COLUMN IF NOT EXISTS "aprovada" BOOLEAN NOT NULL DEFAULT true`,
-  `DO $$ BEGIN
-     IF (SELECT count(*) FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
-         WHERE i.indrelid = '"MarcaFrase"'::regclass AND i.indisprimary) < 2 THEN
-       ALTER TABLE "MarcaFrase" DROP CONSTRAINT IF EXISTS "MarcaFrase_pkey";
-       ALTER TABLE "MarcaFrase" ADD CONSTRAINT "MarcaFrase_pkey" PRIMARY KEY ("marca", "chave");
-     END IF;
-   END $$`,
   // Liga Aberta F5 (repetido para banco novo: as tabelas acima já existem aqui)
   `ALTER TABLE "TournamentPost" ADD COLUMN IF NOT EXISTS "imageUrl" TEXT`,
   `CREATE INDEX IF NOT EXISTS "Tournament_ownerId_idx" ON "Tournament"("ownerId")`,
