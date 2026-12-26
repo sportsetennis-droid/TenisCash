@@ -862,21 +862,23 @@ router.post('/seller/remove', async (req, res) => {
         ...(userId ? { id: userId } : {}),
         ...(phone ? { phone: String(phone).replace(/\D/g, '') } : {}),
         ...(employeeCode ? { employeeCode } : {}),
-        role: 'seller',
       },
-      select: { id: true, name: true, storeId: true, employeeCode: true },
+      select: { id: true, name: true, role: true, storeId: true, storeIds: true, employeeCode: true },
     });
 
-    if (!user) return res.status(404).json({ error: 'Vendedor não encontrado' });
+    if (!user) return res.status(404).json({ error: 'Usuário não encontrado' });
+    if (user.role !== 'seller' && !user.storeId && !(user.storeIds || []).length) {
+      return res.status(400).json({ error: 'Esta pessoa já não está em nenhuma loja.' });
+    }
 
+    // Tira de TODAS as lojas (storeId + storeIds) e deixa de ser vendedor.
+    // Admin/gerente mantém o cargo. Contrato, salário, admissão e código ficam guardados (RH e contracheque).
     const updated = await prisma.user.update({
       where: { id: user.id },
       data: {
-        role: 'user',
+        role: user.role === 'seller' ? 'user' : user.role,
         storeId: null,
-        hireDate: null,
-        baseSalary: null,
-        employeeCode: null,
+        storeIds: [],
       },
       select: { id: true, name: true, role: true },
     });
@@ -887,7 +889,7 @@ router.post('/seller/remove', async (req, res) => {
         action: 'seller_remove',
         targetUserId: user.id,
         description: `Removeu vendedor (voltou para user): ${user.name}`,
-        metadata: JSON.stringify({ previousStoreId: user.storeId, employeeCode: user.employeeCode }),
+        metadata: JSON.stringify({ previousRole: user.role, previousStoreId: user.storeId, previousStoreIds: user.storeIds || [], employeeCode: user.employeeCode }),
       }
     });
 

@@ -1648,6 +1648,7 @@ tr:hover td{background:rgba(0,0,0,0.02)}
         </div>
 
         <button class="btn btn-primary" onclick="assignSeller()">Tornar Vendedor</button>
+        <button type="button" id="seller-unlink-btn" onclick="unlinkSellerAllStores()" style="display:none;min-height:44px;padding:10px 16px;background:#fff;border:2px solid #d70015;border-radius:10px;color:#d70015;font-size:14px;font-weight:800;cursor:pointer;">Tirar de todas as lojas</button>
       </div>
 
       <div class="note">
@@ -7676,6 +7677,25 @@ function pickSellerUser(userId) {
   const cur = (u.storeIds && u.storeIds.length) ? u.storeIds : (u.storeId ? [u.storeId] : []);
   const curCodes = new Set((storesCache || []).filter(s => cur.includes(s.id)).map(s => s.code));
   document.querySelectorAll('.seller-store-chk').forEach(chk => { chk.checked = curCodes.has(chk.value); });
+  // Já é vendedor (ou tem loja marcada): mostra o botão de tirar de todas as lojas.
+  const ub = document.getElementById('seller-unlink-btn');
+  if (ub) ub.style.display = (u.role === 'seller' || cur.length) ? 'inline-block' : 'none';
+}
+
+// Tira a pessoa de TODAS as lojas: deixa de ser vendedor e some do PDV. Contrato/salário/código ficam guardados.
+async function unlinkSellerAllStores() {
+  const msg = document.getElementById('seller-assign-msg');
+  const u = selectedSellerUser;
+  if (!u) { msg.innerHTML = '<div class="login-error">Selecione um usuário</div>'; return; }
+  if (!confirm('Tirar ' + (u.name || 'esta pessoa') + ' de todas as lojas?\n\nEla deixa de aparecer no PDV e na lista de vendedores. As vendas antigas, o contrato e o salário ficam guardados.')) return;
+  const data = await api('/admin/seller/remove', 'POST', { userId: u.id });
+  if (data.error) { msg.innerHTML = '<div class="login-error">' + escapeHtml(data.error) + '</div>'; return; }
+  msg.innerHTML = '<div style="color:var(--green);font-size:13px;font-weight:700">' + escapeHtml(u.name || '') + ' saiu de todas as lojas.</div>';
+  selectedSellerUser = null;
+  document.getElementById('seller-user-search').value = '';
+  document.querySelectorAll('.seller-store-chk').forEach(c => { c.checked = false; });
+  document.getElementById('seller-unlink-btn').style.display = 'none';
+  loadSellers();
 }
 
 // SELLERS
@@ -7902,7 +7922,7 @@ async function assignSeller() {
 }
 
 function removeSellerConfirm(userId, name) {
-  const ok = confirm('Remover vendedor?\\n\\n' + name + '\\n\\nIsso vai voltar o role para USER e limpar loja/código.');
+  const ok = confirm('Tirar ' + name + ' de todas as lojas?\n\nEla deixa de aparecer no PDV e na lista de vendedores. As vendas antigas, o contrato e o salário ficam guardados.');
   if (!ok) return;
   removeSeller(userId);
 }
