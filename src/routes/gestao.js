@@ -12,6 +12,7 @@ const { LISTA, POR_SLUG } = require('../services/gestao/m');
 const engine = require('../services/gestao/base/engine');
 const tabelas = require('../services/gestao/base/tabelas');
 const dados = require('../services/gestao/base/dados');
+const pulsoSvc = require('../services/gestao/base/pulso');
 
 const ADMIN_ROLES = ['admin', 'superadmin'];
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 1 } });
@@ -71,16 +72,24 @@ function criarRouter({ db = prisma, auth = authMiddleware, media = mediaStore } 
   };
   const lojaOk = (req) => dados.loja(db, req.params.lojaId);
   router.get('/m/:slug/:lojaId', wrap((req) => engine.painel(db, mod(req), req.params.lojaId, req.query || {})));
+  // centro de comando: a saúde dos 15 mecanismos de uma loja de uma vez (cache de 60 s; ?novo=1 refaz)
+  router.get('/pulso/:lojaId', wrap(async (req) => {
+    await lojaOk(req);
+    return pulsoSvc.pulso(db, LISTA, req.params.lojaId, req.query || {}, { semCache: req.query.novo === '1' });
+  }));
   router.post('/m/:slug/:lojaId/t/:tabela', wrap(async (req) => {
     const t = engine.tabelaDo(mod(req), req.params.tabela); await lojaOk(req);
+    pulsoSvc.limparCache(); // tabela da rede vale para todas as lojas
     return tabelas.criar(db, t, req.params.lojaId, req.body || {}, req.actor);
   }));
   router.put('/m/:slug/:lojaId/t/:tabela/:id', wrap(async (req) => {
     const t = engine.tabelaDo(mod(req), req.params.tabela); await lojaOk(req);
+    pulsoSvc.limparCache(); // tabela da rede vale para todas as lojas
     return tabelas.atualizar(db, t, req.params.lojaId, req.params.id, req.body || {}, req.actor);
   }));
   router.delete('/m/:slug/:lojaId/t/:tabela/:id', wrap(async (req) => {
     const t = engine.tabelaDo(mod(req), req.params.tabela); await lojaOk(req);
+    pulsoSvc.limparCache(); // tabela da rede vale para todas as lojas
     return tabelas.remover(db, t, req.params.lojaId, req.params.id);
   }));
   // foto: vai para o armazenamento de mídia do TenisCash; o registro guarda só o endereço
