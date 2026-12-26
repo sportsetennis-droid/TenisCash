@@ -3,45 +3,288 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Gestão — Sports & Tennis</title>
+<meta name="theme-color" content="#06070a">
+<title>Centro de comando — Gestão Sports & Tennis</title>
 <meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/gestao-ui.css?v=1">
 <style>
-  :root { --o: #E5571E; --t: #1d1d1f; --m: #6e6e73; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #E5571E; color: var(--t); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
-  .wrap { max-width: 1100px; margin: 0 auto; padding: 22px 14px 40px; }
-  h1 { color: #fff; font-size: 26px; margin: 4px 0 18px; }
-  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
-  a.card { display: flex; flex-direction: column; gap: 10px; background: #fff; border-radius: 16px; padding: 18px; color: inherit; text-decoration: none; min-height: 170px; box-shadow: 0 1px 6px rgba(0,0,0,.06); transition: transform .12s; }
-  a.card:hover { transform: translateY(-2px); }
-  a.card h2 { margin: 0; font-size: 19px; }
-  a.card .linha { font-size: 14px; color: var(--m); }
-  a.card .rodape { margin-top: auto; font-size: 12px; color: var(--o); font-weight: 700; line-height: 1.5; }
-  .aviso { background: #fff; border-radius: 16px; padding: 18px; font-size: 15px; }
+  .hero { display: grid; grid-template-columns: 1.05fr .95fr; gap: 28px; align-items: center; padding: 34px 0 10px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 26px; }
+  .stat { padding: 16px 16px 14px; }
+  .stat .k { font-size: 11px; color: var(--tx3); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+  .stat .v { font-family: var(--disp); font-size: 40px; font-weight: 800; line-height: 1; margin-top: 8px; }
+  .stat .v small { font-size: 18px; color: var(--tx3); font-weight: 700; margin-left: 2px; }
+  .stat.r .v { color: var(--vermelho); } .stat.y .v { color: var(--amarelo); } .stat.o .v { color: var(--o2); }
+  .radar-w { position: relative; aspect-ratio: 1; max-width: 520px; width: 100%; justify-self: center; }
+  .radar-w svg { width: 100%; height: 100%; overflow: visible; }
+  .radar-w .wedge { cursor: pointer; transition: opacity .25s, filter .25s; }
+  .radar-w svg:hover .wedge { opacity: .35; } .radar-w svg .wedge:hover { opacity: 1; filter: drop-shadow(0 0 10px rgba(255,138,61,.6)); }
+  .radar-w .sweep { transform-origin: 260px 260px; animation: gira 7s linear infinite; }
+  @keyframes gira { to { transform: rotate(360deg); } }
+  .radar-c { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; text-align: center; }
+  .radar-c .v { font-family: var(--disp); font-size: clamp(48px, 7vw, 76px); font-weight: 800; line-height: .9; }
+  .radar-c .v small { font-size: .45em; color: var(--tx3); }
+  .radar-c .k { font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--tx3); margin-top: 6px; }
+  .tip { position: absolute; pointer-events: none; background: rgba(14,16,21,.95); border: 1px solid var(--line2); border-radius: 12px; padding: 10px 12px; font-size: 13px;
+    min-width: 200px; z-index: 5; opacity: 0; transition: opacity .15s; box-shadow: 0 16px 40px -10px rgba(0,0,0,.7); }
+  .tip.on { opacity: 1; } .tip b { display: block; margin-bottom: 4px; } .tip .muted { font-size: 12px; }
+
+  .acao { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 26px 0 30px; }
+  .acao .panel { padding: 18px; }
+  .acao h3 { margin: 0 0 12px; font-size: 15px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .acao h3 .n { font-family: var(--disp); font-size: 24px; color: var(--tx2); margin-left: auto; }
+  .lst { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
+  .lst a { display: flex; align-items: center; gap: 12px; padding: 10px 10px; border-radius: 12px; text-decoration: none; font-size: 14px; transition: background .15s; }
+  .lst a:hover { background: rgba(255,255,255,.05); }
+  .lst a .t { flex: 1; min-width: 0; } .lst a .t b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lst a .t span { color: var(--tx3); font-size: 12px; } .lst a .vv { font-weight: 700; font-size: 13px; white-space: nowrap; color: var(--tx2); max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+  .lst .vazio { color: var(--tx3); font-size: 14px; padding: 18px 10px; }
+  .barrinha { display: flex; gap: 3px; } .barrinha i { flex: 1; height: 6px; border-radius: 3px; background: var(--falta); }
+  .barrinha i.alerta { background: var(--vermelho); box-shadow: 0 0 8px rgba(255,90,78,.5); } .barrinha i.atencao { background: var(--amarelo); }
+  .barrinha i.bom { background: var(--verde); } .barrinha i.dado { background: linear-gradient(90deg, var(--o), var(--o2)); }
+
+  .sec-h { display: flex; align-items: center; gap: 14px; margin: 10px 0 16px; flex-wrap: wrap; }
+  .sec-h h2 { font-family: var(--disp); font-size: 30px; text-transform: uppercase; margin: 0; letter-spacing: .01em; }
+  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+  a.mc { display: flex; flex-direction: column; gap: 14px; padding: 20px; text-decoration: none; min-height: 236px; transition: transform .3s var(--ease), border-color .3s, box-shadow .3s; }
+  a.mc:hover { transform: translateY(-4px); border-color: rgba(229,87,30,.45); box-shadow: 0 24px 60px -24px var(--oglow); }
+  a.mc .top { display: flex; align-items: flex-start; gap: 12px; }
+  a.mc .idx { font-family: var(--disp); font-size: 15px; font-weight: 800; color: var(--o2); border: 1px solid rgba(229,87,30,.35); border-radius: 9px; width: 34px; height: 34px; display: grid; place-items: center; flex: none; }
+  a.mc h3 { margin: 0; font-size: 18px; letter-spacing: -.01em; line-height: 1.2; }
+  a.mc .def { color: var(--tx3); font-size: 13px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  a.mc .ring { margin-left: auto; flex: none; position: relative; width: 46px; height: 46px; }
+  a.mc .ring span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; font-weight: 800; }
+  a.mc .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  a.mc .kpi { background: rgba(255,255,255,.03); border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px; min-width: 0; }
+  a.mc .kpi .k { font-size: 11px; color: var(--tx3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  a.mc .kpi .v { font-size: 15px; font-weight: 700; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  a.mc .kpi .v .pf { display: none; }
+  a.mc .pe { margin-top: auto; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--tx3); }
+  a.mc .pe .seta { margin-left: auto; color: var(--o2); font-weight: 800; transition: transform .3s var(--ease); }
+  a.mc:hover .pe .seta { transform: translateX(4px); }
+  a.mc.erro { opacity: .7; }
+
+  .mtx-w { overflow-x: auto; padding: 4px; }
+  table.mtx { border-collapse: separate; border-spacing: 4px; width: 100%; min-width: 860px; }
+  table.mtx th { font-size: 11px; color: var(--tx3); font-weight: 700; padding: 4px; text-align: center; }
+  table.mtx th.l { text-align: left; font-size: 13px; color: var(--tx); white-space: nowrap; padding-right: 10px; }
+  table.mtx td { height: 48px; border-radius: 10px; text-align: center; font-size: 12px; font-weight: 800; cursor: pointer; position: relative; transition: transform .15s; }
+  table.mtx td:hover { transform: scale(1.08); z-index: 2; }
+  table.mtx td.ld { cursor: default; } table.mtx td .al { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--vermelho); box-shadow: 0 0 8px var(--vermelho); }
+  table.mtx td.tt { cursor: default; background: transparent !important; font-family: var(--disp); font-size: 18px; color: var(--tx); }
+  .leg { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--tx3); align-items: center; margin-top: 10px; }
+  .leg .g { width: 120px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(229,87,30,.08), rgba(229,87,30,.9)); }
+  .rodape { margin-top: 40px; color: var(--tx3); font-size: 12px; display: flex; gap: 14px; flex-wrap: wrap; }
+  @media (max-width: 980px) { .hero { grid-template-columns: 1fr; } .radar-w { max-width: 420px; } .acao { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) { .stats { grid-template-columns: repeat(2, 1fr); } .stat .v { font-size: 32px; } .topo .in { gap: 8px; } .hide-m { display: none; } .marca span { display: none; } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <h1>Gestão</h1>
-  <div id="conteudo" class="aviso">Carregando…</div>
-</div>
+<header class="topo"><div class="in">
+  <a class="marca" href="/gestao"><span class="logo">S&amp;T</span><div><b>Gestão</b><span>Centro de comando</span></div></a>
+  <div class="esp"></div>
+  <div class="seg" id="per"></div>
+  <button class="btn ic" id="btnNovo" title="Recalcular agora">↻</button>
+  <button class="btn" id="btnBusca" title="Buscar (Ctrl K)"><span class="hide-m">Buscar</span> <span class="kbd">Ctrl K</span></button>
+</div></header>
+
+<main class="wrap" id="app">
+  <section class="hero">
+    <div><div class="sk" style="height:14px;width:180px"></div><div class="sk" style="height:120px;margin:16px 0"></div><div class="sk" style="height:60px"></div></div>
+    <div class="sk" style="aspect-ratio:1;border-radius:50%;max-width:460px;width:100%;justify-self:center"></div>
+  </section>
+</main>
+
+<script src="/gestao-ui.js?v=1"></script>
 <script>
-var token = localStorage.getItem('tc_admin_token') || localStorage.getItem('tc_token');
-function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-var el = document.getElementById('conteudo');
-function negado(t) { el.className = 'aviso'; el.innerHTML = '<b>Acesso negado.</b> ' + esc(t || 'A Gestão é só para administrador.') + ' <a href="/admin.html">Entrar como admin</a>'; }
-if (!token) negado('Faça login de administrador.');
-else fetch('/api/gestao/mecanismos', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' }).then(function (r) {
-  if (r.status === 401 || r.status === 403) return negado();
-  return r.json().then(function (j) {
-    if (!r.ok) throw new Error(j.error || 'Erro');
-    el.className = 'grade';
-    el.innerHTML = j.mecanismos.map(function (m) {
-      return '<a class="card" href="' + esc(m.href) + '"><h2>' + esc(m.titulo) + '</h2><div class="linha">' + esc(m.linha) + '</div>' +
-        '<div class="rodape">' + m.itens.map(esc).join(' · ') + '</div></a>';
-    }).join('');
+(function () {
+  'use strict';
+  var esc = G.esc, app = document.getElementById('app');
+  var S = { loja: null, preset: '30', aba: 'mec', pulso: null, rede: {} };
+
+  function lojaObj(id) { return (G.LOJAS || []).filter(function (l) { return l.id === id; })[0]; }
+  function linkMec(slug, extra, loja) { return '/gestao/' + slug + '#loja=' + encodeURIComponent(loja || S.loja) + (S.preset !== '30' ? '&p=' + S.preset : '') + (extra || ''); }
+  function datas() { var p = G.PRESETS.filter(function (x) { return x.id === S.preset; })[0] || G.PRESETS[1]; return p.f(G.hoje()); }
+  function salvarEstado() { G.gravarHash({ loja: S.loja, p: S.preset !== '30' ? S.preset : '', aba: S.aba !== 'mec' ? S.aba : '' }); G.lembrarLoja(S.loja); G.lojaAtual = S.loja; }
+
+  // ---------------------------------------------------------------- radar polar (1 fatia por mecanismo)
+  var CX = 260, CY = 260, R0 = 92, R1 = 214, RT = 228;
+  function pt(r, a) { return [(CX + r * Math.cos(a)).toFixed(2), (CY + r * Math.sin(a)).toFixed(2)]; }
+  function arco(r0, r1, a0, a1) {
+    var g = a1 - a0 > Math.PI ? 1 : 0, p0 = pt(r1, a0), p1 = pt(r1, a1), p2 = pt(r0, a1), p3 = pt(r0, a0);
+    return 'M' + p0 + ' A' + r1 + ' ' + r1 + ' 0 ' + g + ' 1 ' + p1 + ' L' + p2 + ' A' + r0 + ' ' + r0 + ' 0 ' + g + ' 0 ' + p3 + 'Z';
+  }
+  function corMec(m) { return m.alertas ? 'url(#gR)' : m.atencao ? 'url(#gY)' : 'url(#gO)'; }
+  var COR_IT = { alerta: '#ff5a4e', atencao: '#ffc53d', bom: '#2bd67b', dado: '#ff8a3d', falta: 'rgba(255,255,255,.12)' };
+  function radar(P) {
+    var ms = P.mecanismos, n = ms.length, gap = 0.035, passo = Math.PI * 2 / n, h = '';
+    h += '<svg viewBox="0 0 520 520" role="img" aria-label="Radar dos mecanismos"><defs>' +
+      '<radialGradient id="gO" cx="260" cy="260" r="214" gradientUnits="userSpaceOnUse"><stop offset=".4" stop-color="#E5571E" stop-opacity=".35"/><stop offset="1" stop-color="#ff8a3d"/></radialGradient>' +
+      '<radialGradient id="gR" cx="260" cy="260" r="214" gradientUnits="userSpaceOnUse"><stop offset=".4" stop-color="#ff5a4e" stop-opacity=".3"/><stop offset="1" stop-color="#ff5a4e"/></radialGradient>' +
+      '<radialGradient id="gY" cx="260" cy="260" r="214" gradientUnits="userSpaceOnUse"><stop offset=".4" stop-color="#ffc53d" stop-opacity=".3"/><stop offset="1" stop-color="#ffc53d"/></radialGradient>' +
+      '<linearGradient id="gS" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#ff8a3d" stop-opacity="0"/><stop offset="1" stop-color="#ff8a3d" stop-opacity=".22"/></linearGradient></defs>';
+    [0.25, 0.5, 0.75, 1].forEach(function (k) { h += '<circle cx="' + CX + '" cy="' + CY + '" r="' + (R0 + (R1 - R0) * k) + '" fill="none" stroke="rgba(255,255,255,' + (k === 1 ? .14 : .06) + ')"' + (k === 1 ? '' : ' stroke-dasharray="2 5"') + '/>'; });
+    h += '<circle cx="' + CX + '" cy="' + CY + '" r="' + (R0 - 6) + '" fill="rgba(255,255,255,.02)" stroke="rgba(255,255,255,.08)"/>';
+    h += '<g class="sweep"><path d="' + arco(R0, R1, -Math.PI / 2 - 0.9, -Math.PI / 2) + '" fill="url(#gS)"/></g>';
+    ms.forEach(function (m, i) {
+      var a0 = -Math.PI / 2 + i * passo + gap, a1 = a0 + passo - gap * 2, k = (m.cobertura || 0) / 100;
+      h += '<g class="wedge" data-i="' + i + '"><path d="' + arco(R0, R1, a0, a1) + '" fill="rgba(255,255,255,.025)"/>';
+      if (k > 0) h += '<path d="' + arco(R0, R0 + (R1 - R0) * k, a0, a1) + '" fill="' + corMec(m) + '" opacity="0"><animate attributeName="opacity" from="0" to="1" dur=".8s" begin="' + (i * 0.04).toFixed(2) + 's" fill="freeze"/></path>';
+      var ni = m.itens.length || 1, pi = (a1 - a0) / ni;
+      m.itens.forEach(function (it, j) { h += '<path d="' + arco(R1 + 5, R1 + 10, a0 + j * pi + 0.006, a0 + (j + 1) * pi - 0.006) + '" fill="' + COR_IT[it.status] + '"/>'; });
+      var lp = pt(RT + 14, (a0 + a1) / 2);
+      h += '<text x="' + lp[0] + '" y="' + lp[1] + '" fill="rgba(255,255,255,.55)" font-size="13" font-weight="800" font-family="Barlow Condensed, sans-serif" text-anchor="middle" dominant-baseline="middle">' + (i + 2) + '</text></g>';
+    });
+    h += '</svg>';
+    return '<div class="radar-w rv" style="animation-delay:.1s">' + h + '<div class="radar-c"><div><div class="v num"><span data-cu="' + (P.cobertura || 0) + '" data-d="1">' + G.nb(P.cobertura || 0, 1) + '</span><small>%</small></div><div class="k">dos itens com dado</div></div></div><div class="tip" id="tip"></div></div>';
+  }
+  function ligarRadar(P) {
+    var w = app.querySelector('.radar-w'); if (!w) return;
+    var tip = w.querySelector('#tip');
+    w.querySelectorAll('.wedge').forEach(function (g) {
+      var i = +g.getAttribute('data-i'), m = P.mecanismos[i];
+      g.addEventListener('mousemove', function (e) {
+        var r = w.getBoundingClientRect();
+        tip.innerHTML = '<b>' + (i + 2) + '. ' + esc(m.titulo) + '</b><div class="barrinha" style="margin:8px 0">' + m.itens.map(function (it) { return '<i class="' + it.status + '"></i>'; }).join('') + '</div>' +
+          '<div class="muted">' + m.comDado + ' de ' + m.total + ' itens com dado' + (m.alertas ? ' · <span style="color:var(--vermelho)">' + m.alertas + ' em alerta</span>' : '') + (m.atencao ? ' · <span style="color:var(--amarelo)">' + m.atencao + ' em atenção</span>' : '') + '</div>';
+        var x = e.clientX - r.left + 16, y = e.clientY - r.top + 16;
+        if (x + 230 > r.width) x = e.clientX - r.left - 240;
+        tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.classList.add('on');
+      });
+      g.addEventListener('mouseleave', function () { tip.classList.remove('on'); });
+      g.addEventListener('click', function () { location.href = linkMec(m.slug); });
+    });
+  }
+
+  // ---------------------------------------------------------------- partes da página
+  function anel(pct, cor) {
+    var r = 19, c = 2 * Math.PI * r, k = Math.max(0, Math.min(1, (pct || 0) / 100));
+    return '<svg width="46" height="46" viewBox="0 0 46 46"><circle cx="23" cy="23" r="' + r + '" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="4"/>' +
+      '<circle cx="23" cy="23" r="' + r + '" fill="none" stroke="' + cor + '" stroke-width="4" stroke-linecap="round" stroke-dasharray="' + (c * k).toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 23 23)"/></svg>';
+  }
+  function cardMec(m, i) {
+    if (m.erro) return '<a class="panel mc erro" href="' + linkMec(m.slug) + '"><div class="top"><span class="idx">' + (i + 2) + '</span><div><h3>' + esc(m.titulo) + '</h3></div></div><div class="def">Não carregou agora: ' + esc(m.erro) + '</div><div class="pe">Abrir mesmo assim <span class="seta">→</span></div></a>';
+    var comV = m.itens.filter(function (it) { return it.valor && it.valor.v !== null && it.valor.v !== undefined; });
+    var kp = (comV.length ? comV : m.itens).slice(0, 2);
+    var cor = m.alertas ? 'var(--vermelho)' : m.atencao ? 'var(--amarelo)' : 'var(--o2)';
+    return '<a class="panel mc rv" href="' + linkMec(m.slug) + '" style="animation-delay:' + (i * 0.035).toFixed(3) + 's">' +
+      '<div class="top"><span class="idx">' + (i + 2) + '</span><div style="min-width:0"><h3>' + esc(m.titulo) + '</h3><div class="def" style="margin-top:6px">' + esc(m.definicao) + '</div></div>' +
+      '<div class="ring">' + anel(m.cobertura, cor) + '<span>' + Math.round(m.cobertura || 0) + '%</span></div></div>' +
+      '<div class="barrinha">' + m.itens.map(function (it) { return '<i class="' + it.status + '" title="' + esc(it.nome) + ': ' + G.STATUS[it.status] + '"></i>'; }).join('') + '</div>' +
+      '<div class="kpis">' + kp.map(function (it) { return '<div class="kpi"><div class="k">' + esc(it.nome) + '</div><div class="v">' + G.fv(it.valor) + '</div></div>'; }).join('') + '</div>' +
+      '<div class="pe">' + m.comDado + '/' + m.total + ' com dado' + (m.alertas ? ' · <span style="color:var(--vermelho)">' + m.alertas + ' alerta' + (m.alertas > 1 ? 's' : '') + '</span>' : '') + '<span class="seta">→</span></div></a>';
+  }
+  function cardPonto() {
+    var m = (G.MECS || [])[0]; if (!m || m.id !== 'avaliacao-de-ponto') return '';
+    return '<a class="panel mc rv" href="' + esc(m.href) + '"><div class="top"><span class="idx">1</span><div><h3>' + esc(m.titulo) + '</h3><div class="def" style="margin-top:6px">' + esc(m.linha) + '</div></div></div>' +
+      '<div class="kpis">' + m.itens.slice(0, 4).map(function (n) { return '<div class="kpi"><div class="k">' + esc(n) + '</div></div>'; }).join('') + '</div>' +
+      '<div class="pe">' + m.itens.length + ' itens · página própria<span class="seta">→</span></div></a>';
+  }
+  function listas(P) {
+    var acao = [], falta = [];
+    P.mecanismos.forEach(function (m) {
+      m.itens.forEach(function (it) {
+        var o = { m: m, it: it };
+        if (it.status === 'alerta' || it.status === 'atencao') acao.push(o);
+        else if (it.status === 'falta' && it.lancavel) falta.push(o);
+      });
+    });
+    acao.sort(function (a, b) { return (a.it.status === 'alerta' ? 0 : 1) - (b.it.status === 'alerta' ? 0 : 1); });
+    function li(o, vv) { return '<a href="' + linkMec(o.m.slug, '&item=' + encodeURIComponent(o.it.id)) + '">' + G.stPill(o.it.status) + '<span class="t"><b>' + esc(o.it.nome) + '</b><span>' + esc(o.m.titulo) + '</span></span>' + (vv ? '<span class="vv">' + vv + '</span>' : '<span class="vv" style="color:var(--o2)">Lançar →</span>') + '</a>'; }
+    return '<div class="acao">' +
+      '<div class="panel rv"><h3><span class="st alerta"><i></i>Exige ação</span> Pontos vermelhos e amarelos<span class="n num">' + acao.length + '</span></h3><div class="lst">' +
+        (acao.length ? acao.map(function (o) { return li(o, G.fv(o.it.valor)); }).join('') : '<div class="vazio">Nenhum item em alerta ou atenção com os dados deste período.</div>') + '</div></div>' +
+      '<div class="panel rv" style="animation-delay:.08s"><h3><span class="st falta"><i></i>Falta dado</span> O que a loja ainda não lançou<span class="n num">' + falta.length + '</span></h3><div class="lst">' +
+        (falta.length ? falta.map(function (o) { return li(o, null); }).join('') : '<div class="vazio">Tudo o que se lança à mão já tem registro.</div>') + '</div></div></div>';
+  }
+  function pintarPer() {
+    document.getElementById('per').innerHTML = G.PRESETS.map(function (p) { return '<button class="' + (p.id === S.preset ? 'on' : '') + '" data-p="' + p.id + '">' + p.rot + '</button>'; }).join('');
+    document.querySelectorAll('#per button').forEach(function (b) { b.onclick = function () { S.preset = b.getAttribute('data-p'); S.rede = {}; pintarPer(); salvarEstado(); carregar(); }; });
+  }
+  function render() {
+    var P = S.pulso, L = lojaObj(S.loja);
+    var h = '<section class="hero"><div class="rv">' +
+      '<div class="chips" id="lojas" style="margin-bottom:22px">' + G.LOJAS.map(function (l) { return '<button class="chip' + (l.id === S.loja ? ' on' : '') + '" data-l="' + esc(l.id) + '">' + esc(G.lojaCurta(l)) + '</button>'; }).join('') + '</div>' +
+      '<div class="kicker">Sports &amp; Tennis · ' + esc(G.lojaNome(L)) + '</div>' +
+      '<h1 class="titulo-g">Centro de<br><em>comando</em></h1>' +
+      '<p class="sub">Os 16 mecanismos de gestão da loja num só painel. Cada fatia do radar é um mecanismo: o tamanho é quanto dele já tem dado, a cor diz se algo pede ação. Período: ' + G.dataBR(P.periodo.de) + ' a ' + G.dataBR(P.periodo.ate) + '.</p>' +
+      '<div class="stats">' +
+        '<div class="panel stat o"><div class="k">Cobertura</div><div class="v num"><span data-cu="' + (P.cobertura || 0) + '" data-d="1">' + G.nb(P.cobertura || 0, 1) + '</span><small>%</small></div></div>' +
+        '<div class="panel stat"><div class="k">Itens com dado</div><div class="v num">' + P.comDado + '<small>/' + P.total + '</small></div></div>' +
+        '<div class="panel stat r"><div class="k">Em alerta</div><div class="v num">' + P.alertas + '</div></div>' +
+        '<div class="panel stat y"><div class="k">Em atenção</div><div class="v num">' + P.atencao + '</div></div></div>' +
+      '</div>' + radar(P) + '</section>' + listas(P) +
+      '<div class="sec-h"><h2 id="secT">' + (S.aba === 'rede' ? 'A rede inteira' : 'Mecanismos') + '</h2><div class="seg" id="abas"><button data-a="mec" class="' + (S.aba === 'mec' ? 'on' : '') + '">Mecanismos</button><button data-a="rede" class="' + (S.aba === 'rede' ? 'on' : '') + '">Comparar lojas</button></div></div>' +
+      '<div id="corpo"></div>' +
+      '<div class="rodape"><span>Calculado na hora a partir das vendas, do estoque e do que a loja lança. Nada é estimado: sem dado aparece "falta dado".</span><span>Atualizado às ' + new Date(P.geradoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '</span></div>';
+    app.innerHTML = h;
+    app.querySelectorAll('#lojas .chip').forEach(function (b) { b.onclick = function () { S.loja = b.getAttribute('data-l'); salvarEstado(); carregar(); }; });
+    app.querySelectorAll('#abas button').forEach(function (b) {
+      b.onclick = function () { S.aba = b.getAttribute('data-a'); salvarEstado(); document.getElementById('secT').textContent = S.aba === 'rede' ? 'A rede inteira' : 'Mecanismos'; app.querySelectorAll('#abas button').forEach(function (x) { x.classList.toggle('on', x === b); }); corpo(); };
+    });
+    corpo(); ligarRadar(P); G.countUp(app);
+  }
+  function corpo() {
+    var c = document.getElementById('corpo'); if (!c) return;
+    if (S.aba === 'mec') { c.innerHTML = '<div class="grade">' + cardPonto() + S.pulso.mecanismos.map(cardMec).join('') + '</div>'; return; }
+    redeCarregar(c);
+  }
+
+  // ---------------------------------------------------------------- matriz da rede (carrega loja por loja)
+  function celula(m) {
+    if (!m) return '<td class="ld"><div class="sk" style="height:48px;border-radius:10px"></div></td>';
+    var k = (m.cobertura || 0) / 100, bg = 'rgba(229,87,30,' + (0.06 + 0.84 * k).toFixed(2) + ')';
+    return '<td style="background:' + bg + ';color:' + (k > .5 ? '#fff' : 'var(--tx2)') + '" title="' + esc(m.titulo) + ': ' + m.comDado + ' de ' + m.total + ' com dado' + (m.alertas ? ', ' + m.alertas + ' em alerta' : '') + '" data-s="' + esc(m.slug) + '">' + Math.round(m.cobertura || 0) + (m.alertas ? '<span class="al"></span>' : '') + '</td>';
+  }
+  function redePintar(c) {
+    var ms = S.pulso.mecanismos;
+    var h = '<div class="panel rv" style="padding:18px"><div class="mtx-w"><table class="mtx"><tr><th class="l">Loja</th>' + ms.map(function (m, i) { return '<th title="' + esc(m.titulo) + '">' + (i + 2) + '</th>'; }).join('') + '<th>Total</th></tr>';
+    G.LOJAS.forEach(function (l) {
+      var p = S.rede[l.id];
+      h += '<tr data-l="' + esc(l.id) + '"><th class="l">' + esc(G.lojaCurta(l)) + '</th>' + ms.map(function (m, i) { return celula(p && p.mecanismos[i]); }).join('') +
+        '<td class="tt num">' + (p ? G.nb(p.cobertura || 0, 1) + '%' : '…') + '</td></tr>';
+    });
+    h += '</table></div><div class="leg"><span>Cobertura (% dos itens com dado)</span><span class="g"></span><span><span class="dot vermelho"></span>tem alerta</span><span>Clique numa célula para abrir o mecanismo daquela loja.</span></div></div>';
+    c.innerHTML = h;
+    c.querySelectorAll('td[data-s]').forEach(function (td) { td.onclick = function () { location.href = linkMec(td.getAttribute('data-s'), '', td.parentNode.getAttribute('data-l')); }; });
+  }
+  function redeCarregar(c) {
+    S.rede[S.loja] = S.pulso; redePintar(c);
+    var d = datas(), fila = G.LOJAS.filter(function (l) { return !S.rede[l.id]; });
+    (function prox() {
+      var l = fila.shift(); if (!l || S.aba !== 'rede') return;
+      G.api('/pulso/' + encodeURIComponent(l.id) + '?de=' + d[0] + '&ate=' + d[1]).then(function (p) { S.rede[l.id] = p; var cc = document.getElementById('corpo'); if (S.aba === 'rede' && cc) redePintar(cc); prox(); })
+        .catch(function () { prox(); });
+    })();
+  }
+
+  // ---------------------------------------------------------------- carga
+  function carregar(novo) {
+    var d = datas();
+    app.style.transition = 'opacity .2s'; if (S.pulso) app.style.opacity = '.5';
+    return G.api('/pulso/' + encodeURIComponent(S.loja) + '?de=' + d[0] + '&ate=' + d[1] + (novo ? '&novo=1' : '')).then(function (p) {
+      S.pulso = p; S.rede[S.loja] = p; app.style.opacity = '1'; render(); if (novo) G.toast('Recalculado agora.', 'ok');
+    }).catch(function (e) { app.style.opacity = '1'; if (e.negado) return G.negado(app); app.innerHTML = '<div class="panel negado"><h2>Erro</h2><p class="sub">' + esc(e.message) + '</p></div>'; });
+  }
+  document.getElementById('btnBusca').onclick = function () { G.paleta.abrir(); };
+  document.getElementById('btnNovo').onclick = function () { S.rede = {}; carregar(true); };
+  G.paleta.registrar(function () {
+    return (G.LOJAS || []).map(function (l) { return { grupo: 'Trocar loja', titulo: G.lojaNome(l), ico: '⌂', acao: function () { S.loja = l.id; salvarEstado(); carregar(); } }; })
+      .concat([{ grupo: 'Ações', titulo: 'Comparar todas as lojas', ico: '▦', acao: function () { S.aba = 'rede'; salvarEstado(); render(); document.getElementById('corpo').scrollIntoView(); } },
+        { grupo: 'Ações', titulo: 'Recalcular agora', ico: '↻', acao: function () { S.rede = {}; carregar(true); } }]);
   });
-}).catch(function (e) { el.className = 'aviso'; el.textContent = 'Erro: ' + e.message; });
+  if (!G.token) { G.negado(app, 'Faça login de administrador.'); return; }
+  G.carregarIndice().then(function () {
+    if (!G.LOJAS.length) { app.innerHTML = '<div class="panel negado"><h2>Sem lojas</h2></div>'; return; }
+    var h = G.lerHash(), ids = G.LOJAS.map(function (l) { return l.id; });
+    S.loja = ids.indexOf(h.loja) >= 0 ? h.loja : ids.indexOf(G.lojaLembrada()) >= 0 ? G.lojaLembrada() : ids[0];
+    if (h.p && G.PRESETS.some(function (p) { return p.id === h.p; })) S.preset = h.p;
+    if (h.aba === 'rede') S.aba = 'rede';
+    G.lojaAtual = S.loja; pintarPer(); carregar();
+  }).catch(function (e) { if (e.negado) return G.negado(app); app.textContent = 'Erro: ' + e.message; });
+})();
 </script>
 </body>
 </html>

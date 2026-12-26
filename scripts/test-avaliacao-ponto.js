@@ -63,7 +63,9 @@ const cont = (data, hi, hf, passantes, entradas) => ({ data, horaInicio: hi, hor
     assert.strictEqual((await get(server, '/api/gestao/mecanismos', { 'x-user': 'd' })).status, 200);
     // as duas páginas só mostram o conteúdo depois que a API libera; sem isso mostram "Acesso negado"
     for (const f of ['gestao.html', 'gestao-avaliacao-ponto.html']) {
-      const html = fs.readFileSync(path.join(__dirname, '../public', f), 'utf8');
+      let html = fs.readFileSync(path.join(__dirname, '../public', f), 'utf8');
+      // o centro de comando usa o script compartilhado da Gestão (gestao-ui.js), que faz o bloqueio
+      if (html.includes('/gestao-ui.js')) html += fs.readFileSync(path.join(__dirname, '../public/gestao-ui.js'), 'utf8');
       assert.ok(/status === 403/.test(html) && /Acesso negado/.test(html), f);
     }
   });

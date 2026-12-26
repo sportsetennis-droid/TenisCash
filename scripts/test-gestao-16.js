@@ -152,6 +152,51 @@ function req(server, metodo, p, headers = {}, body) {
     for (const m of LISTA) assert.ok(typeof m.calcular === 'function');
   });
 
+  console.log('Centro de comando (pulso)');
+  const pulso = require('../src/services/gestao/base/pulso');
+  const { V } = num;
+  await t('P1 item só com "falta dado" (linha vazia, texto, aviso) conta como falta dado', () => {
+    assert.strictEqual(pulso.statusItem(null, [{ t: 'falta' }]).status, 'falta');
+    assert.strictEqual(pulso.statusItem(null, [{ t: 'kv', linhas: [{ rot: 'x', v: V('brl', null) }] }, { t: 'texto', v: 'nota' }, { t: 'aviso', v: 'a' }]).status, 'falta');
+    assert.strictEqual(pulso.statusItem(null, [{ t: 'tabela', cols: [], linhas: [] }]).status, 'falta');
+    assert.strictEqual(pulso.statusItem(null, [{ t: 'simulador' }]).status, 'falta');
+  });
+  await t('P2 item com número vira "com dado"; cor manda no status (vermelho > amarelo > verde)', () => {
+    assert.strictEqual(pulso.statusItem(V('brl', 10), []).status, 'dado');
+    assert.strictEqual(pulso.statusItem(null, [{ t: 'tabela', cols: [], linhas: [[V('int', 0)]] }]).status, 'dado');
+    assert.strictEqual(pulso.statusItem(V('pct', 98, { cor: 'verde' }), []).status, 'bom');
+    assert.strictEqual(pulso.statusItem(V('pct', 90, { cor: 'amarelo' }), [{ t: 'kv', linhas: [{ rot: 'a', v: V('pct', 1, { cor: 'verde' }) }] }]).status, 'atencao');
+    assert.strictEqual(pulso.statusItem(V('pct', 98, { cor: 'verde' }), [{ t: 'tabela', cols: [], linhas: [[V('brl', -5, { cor: 'vermelho' })]] }]).status, 'alerta');
+  });
+  await t('P3 loja vazia: pulso dos 15 mecanismos com 0% de cobertura e nada inventado', async () => {
+    const p = await pulso.pulso(dbVazio(), LISTA, 's1', {}, { now: new Date('2027-06-15T15:00:00Z'), semCache: true });
+    assert.strictEqual(p.mecanismos.length, 15);
+    for (const m of p.mecanismos) {
+      assert.ok(!m.erro, m.slug + ': ' + m.erro);
+      assert.strictEqual(m.total, POR_SLUG.get(m.slug).itens.length);
+      for (const it of m.itens) assert.strictEqual(it.valor, null, m.slug + '/' + it.id);
+    }
+    // o calendário semeia as datas de 2027 (item com dado de propósito); o resto é falta dado
+    const fora = p.mecanismos.filter((m) => m.slug !== 'calendario-esportivo');
+    for (const m of fora) assert.strictEqual(m.comDado, 0, m.slug + ' devia estar sem dado');
+    assert.strictEqual(p.alertas, 0);
+  });
+  await t('P4 /api/gestao/pulso só para admin; loja inexistente = 404', async () => {
+    const s = await servidor(dbVazio());
+    try {
+      assert.strictEqual((await req(s, 'GET', '/api/gestao/pulso/s1')).status, 401);
+      assert.strictEqual((await req(s, 'GET', '/api/gestao/pulso/s1', { 'x-user': 'v' })).status, 403);
+      assert.strictEqual((await req(s, 'GET', '/api/gestao/pulso/s1', { 'x-user': 'a' })).status, 200);
+      assert.strictEqual((await req(s, 'GET', '/api/gestao/pulso/zzz', { 'x-user': 'a' })).status, 404);
+    } finally { s.close(); }
+  });
+  await t('P5 telas usam o design compartilhado', () => {
+    for (const f of ['gestao.html', 'gestao-mecanismo.html']) {
+      const h = fs.readFileSync(path.join(__dirname, '../public', f), 'utf8');
+      assert.ok(h.includes('/gestao-ui.css') && h.includes('/gestao-ui.js'), f);
+    }
+  });
+
   console.log('\n' + ok + ' ok, ' + falhou + ' falharam');
   process.exit(falhou ? 1 : 0);
 })();
