@@ -35,7 +35,7 @@ async function conferirBaixaVendas(db) {
      ORDER BY st.code`;
 
   const semBaixa = await db.$queryRaw`
-    SELECT to_char(s."createdAt" AT TIME ZONE 'America/Fortaleza', 'DD/MM HH24:MI') AS quando,
+    SELECT to_char((s."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'America/Fortaleza', 'DD/MM HH24:MI') AS quando,
            st.code AS loja, si."productName" AS produto, si.size AS tamanho, si.quantity AS qtd,
            (si."productSizeId" IS NULL) AS "semVariante"
       FROM "Sale" s
@@ -48,7 +48,7 @@ async function conferirBaixaVendas(db) {
      LIMIT 30`;
 
   const negativos = await db.$queryRaw`
-    SELECT to_char(mv."createdAt" AT TIME ZONE 'America/Fortaleza', 'DD/MM HH24:MI') AS quando,
+    SELECT to_char((mv."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'America/Fortaleza', 'DD/MM HH24:MI') AS quando,
            st.code AS loja, si."productName" AS produto, si.size AS tamanho,
            mv."stockBefore" AS antes, mv."stockAfter" AS depois,
            (SELECT COALESCE(SUM(ss.stock), 0) FROM "StoreStock" ss WHERE ss."productSizeId" = mv."productSizeId") AS "saldoRedeAgora",
