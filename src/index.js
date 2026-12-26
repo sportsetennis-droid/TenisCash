@@ -544,7 +544,7 @@ app.use('/api/admin/catalog', adminCatalogRoutes);
 app.use('/api/admin/whatsapp', adminWhatsappRoutes);
 app.use('/api/admin/comms', require('./routes/adminComms')); // central de comunicação (3 empresas)
 app.use('/api/admin/criacao', require('./routes/criacao'));
-app.use('/api/narrativa', require('./routes/narrativa')); // frases da marca (leitura pública) + trava de palavras (admin) — docs/narrativa-da-marca.md // registro das peças: contexto do dono → ideia → texto → decisão → post
+app.use('/api/narrativa', require('./routes/narrativa')); // frases da marca (leitura pública, edição só do dono) — docs/narrativa-da-marca.md // registro das peças: contexto do dono → ideia → texto → decisão → post
 app.use('/api/admin/schedule', adminScheduleRoutes);
 app.use('/api/admin/pvm', pvmRoutes);
 app.use('/api/admin/leads', leadsRoutes);

@@ -117,8 +117,6 @@ async function texto(db, id, b, quem) {
   const p = await buscar(db, id);
   if (!p.ideia) throw falha(409, 'Primeiro registre a ideia. Texto sem ideia é a fala dele reescrita.');
   const t = lerTexto(b, p.contexto);
-  // Narrativa da marca (dono 26/12/2026): texto da Sports & Tennis não sai com palavra proibida.
-  if (p.marca === 'Sports & Tennis') require('./narrativa').exigirNarrativa([t.titulo, t.arte, t.legenda].join('\n'));
   const c = conferirTexto(p.contexto, t);
   return mudar(db, p, ['ideia', 'texto', 'entregue'], { texto: t, conferido: c.ok, status: c.ok ? 'texto' : 'ideia' }, registro(p.id, 'texto', quem, { texto: t.titulo, dados: { ...t, conferencia: c } }));
 }

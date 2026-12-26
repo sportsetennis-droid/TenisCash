@@ -17,7 +17,7 @@ Plataforma técnica: Node.js + Express + Prisma + PostgreSQL (Railway), CommonJS
 
 Antes de escrever ou mudar qualquer texto que o consumidor, o cliente ou o vendedor lê (telas, mensagens de WhatsApp, e-mails, Escola, roteiros, frases, páginas públicas), ler `docs/narrativa-da-marca.md` e seguir a narrativa e as regras de escrita. Não citar comissão nem porcentagem em textos da narrativa.
 
-(dono 26/12/2026) Frases prontas na tabela `MarcaFrase` (`GET /api/narrativa/frases`); trava das palavras proibidas em `src/services/narrativa.js` (vale ao salvar frase da marca e texto de peça da Sports & Tennis em `/criacao`; não vale para nome de produto do catálogo). O que ainda não segue a narrativa está em `docs/auditoria-narrativa.md`, para o dono decidir.
+(dono 26/12/2026) O nome da marca é escrito **Sports & Tennis**. Frases prontas na tabela `MarcaFrase` (`GET /api/narrativa/frases`). **Não existe lista de palavras proibidas** (dono 26/12: "tira essas palavras, não tem nada a ver"). Sugestões de textos a ajustar em `docs/auditoria-narrativa.md`, para o dono decidir.
 
 ## Regras globais — NUNCA VIOLAR
 

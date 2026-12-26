@@ -2,7 +2,8 @@
 
 Texto do Douglas (26/12/2026). Todo texto do TenisCash que o consumidor, o cliente ou o vendedor lê segue esta narrativa e estas regras de escrita.
 O nome da marca está escrito como nos cadastros e nas lojas, **Sports & Tennis**. No ditado ele saiu como "Esportes e Tênis", que é como se fala.
-As frases prontas ficam na tabela `MarcaFrase` e são lidas em `GET /api/narrativa/frases`. A trava das palavras proibidas está em `src/services/narrativa.js`.
+As frases prontas ficam na tabela `MarcaFrase` e são lidas em `GET /api/narrativa/frases`.
+Não há lista de palavras proibidas: o dono tirou a proibição em 26/12/2026 ("tira essas palavras, não tem nada a ver").
 
 ---
 
@@ -59,19 +60,6 @@ A Sports & Tennis conta uma história só, no método StoryBrand (Donald Miller)
 2. **Nunca bronca nem cobrança.** O herói "quer" começar, nunca "precisa". Nada que culpe a pessoa.
 3. **O centro é o herói.** Pouco "eu"; o vendedor fala "a gente". O herói é a pessoa, não a loja nem o vendedor.
 4. **Consumidor e cliente.** Nos textos internos, "consumidor" é quem ainda não comprou na loja e "cliente" é quem já comprou; não trocar um pelo outro. Em texto para o vendedor sobre quem entra na loja, usar "a pessoa", que cobre os dois.
-5. **Palavras e frases proibidas** em texto para consumidor e cliente, com a troca:
-
-   | Proibido | Usar |
-   |---|---|
-   | movimento | esporte, ou o nome do esporte |
-   | básico / o básico certo | o que precisa pra começar |
-   | cabe no bolso / cabendo no bolso / pro teu bolso | o que precisa pra começar |
-   | custo-benefício | o que precisa pra começar |
-   | tuas primeiras semanas (no plano) | a gente te acompanha |
-   | preguiça / preguiçoso | (tirar; o vilão é o "depois", nunca a pessoa) |
-   | não faça isso | (tirar; reescrever como pergunta) |
-   | você precisa praticar | você quer começar |
-
-6. **Fracasso como sal:** no máximo uma vez por peça. Nunca ameaça de doença, nunca culpa.
-7. **Sem comissão e sem porcentagem** em textos da narrativa, inclusive nos que vão para o vendedor.
-8. **Só história real.** Nada inventado, nada de ator fazendo papel de cliente. História com imagem de pessoa só com autorização de uso de imagem (e do responsável, se for menor de 18).
+5. **Fracasso como sal:** no máximo uma vez por peça. Nunca ameaça de doença, nunca culpa.
+6. **Sem comissão e sem porcentagem** em textos da narrativa, inclusive nos que vão para o vendedor.
+7. **Só história real.** Nada inventado, nada de ator fazendo papel de cliente. História com imagem de pessoa só com autorização de uso de imagem (e do responsável, se for menor de 18).
