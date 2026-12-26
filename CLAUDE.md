@@ -13,6 +13,12 @@ Ecossistema único composto por:
 
 Plataforma técnica: Node.js + Express + Prisma + PostgreSQL (Railway), CommonJS, Anthropic SDK. Frontend admin em vanilla HTML/JS em `public/admin.html`. App cliente em PWA (curto prazo) → iOS/watchOS + Android/Wear OS nativos via KMP (médio prazo). Integração com Nuvemshop OAuth, Meta API, WhatsApp Business (em migração pra Cloud API).
 
+## Narrativa da marca
+
+Antes de escrever ou mudar qualquer texto que o consumidor, o cliente ou o vendedor lê (telas, mensagens de WhatsApp, e-mails, Escola, roteiros, frases, páginas públicas), ler `docs/narrativa-da-marca.md` e seguir a narrativa e as regras de escrita. Não citar comissão nem porcentagem em textos da narrativa.
+
+(dono 26/12/2026) Frases prontas na tabela `MarcaFrase` (`GET /api/narrativa/frases`); trava das palavras proibidas em `src/services/narrativa.js` (vale ao salvar frase da marca e texto de peça da Sports & Tennis em `/criacao`; não vale para nome de produto do catálogo). O que ainda não segue a narrativa está em `docs/auditoria-narrativa.md`, para o dono decidir.
+
 ## Regras globais — NUNCA VIOLAR
 
 - ⛔⛔ **NUNCA INVENTAR / ADIVINHAR / CHUTAR NENHUM DADO** — tamanho, cor, classificação, preço, gênero, modelo, QUALQUER campo. Se o dado não está **LITERAL na fonte** (NFe / caixa física / dado confirmado pelo dono), o campo fica **EM BRANCO / placeholder `T-<EAN>`** e é marcado pra conferência humana. **Adivinhar CORROMPE O ESTOQUE INTEIRO.** Na dúvida: **PARA e pergunta, não chuta.** (Erro grave 2026-06-09: chutei o tamanho de 829 códigos Adidas que a NFe não traz — só "38/43" pra todos → desvinculados. Dono: *"NUNCA MAIS ADIVINHE NADA. ISSO FOI UM PROBLEMA MUITO SÉRIO QUE VC CAUSOU."* O código (EAN) é a chave; o número do tamanho só vem da CAIXA.)

@@ -543,7 +543,8 @@ app.use('/api/ai', aiRoutes);
 app.use('/api/admin/catalog', adminCatalogRoutes);
 app.use('/api/admin/whatsapp', adminWhatsappRoutes);
 app.use('/api/admin/comms', require('./routes/adminComms')); // central de comunicação (3 empresas)
-app.use('/api/admin/criacao', require('./routes/criacao')); // registro das peças: contexto do dono → ideia → texto → decisão → post
+app.use('/api/admin/criacao', require('./routes/criacao'));
+app.use('/api/narrativa', require('./routes/narrativa')); // frases da marca (leitura pública) + trava de palavras (admin) — docs/narrativa-da-marca.md // registro das peças: contexto do dono → ideia → texto → decisão → post
 app.use('/api/admin/schedule', adminScheduleRoutes);
 app.use('/api/admin/pvm', pvmRoutes);
 app.use('/api/admin/leads', leadsRoutes);
@@ -2595,6 +2596,10 @@ const server = app.listen(PORT, '0.0.0.0', () => {
         require('./ai/rede').iniciar().catch((e) => console.error('[RNA] iniciar:', e.message));
         // ranking Glicko-2: gera do histórico os esportes que ainda não têm rating (idempotente)
         require('./services/clubRating').bootstrapEmpty();
+        // narrativa da marca: grava as frases prontas que ainda não estão no banco (não sobrescreve edição)
+        require('./services/narrativa').garantirFrases(prisma)
+          .then((n) => console.log(`[narrativa] frases novas: ${n}`))
+          .catch((e) => console.error('[narrativa] frases:', e.message));
       });
   } catch (e) {
     console.error('[ensureApexSchema] falha ao iniciar:', e.message);

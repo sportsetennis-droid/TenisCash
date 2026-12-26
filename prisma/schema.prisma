@@ -8446,3 +8446,13 @@ model GestaoMetaRede {
 }
 
 // <<< gestao-16
+
+// Narrativa da marca (dono 26/12/2026): frases prontas da Sports & Tennis.
+// Regra em docs/narrativa-da-marca.md; trava das palavras proibidas em src/services/narrativa.js.
+model MarcaFrase {
+  chave         String   @id
+  texto         String
+  atualizadoPor String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+}

@@ -1277,6 +1277,15 @@ const STATEMENTS = [
   `ALTER TABLE "RosterPlayer" ADD COLUMN IF NOT EXISTS "minorProfileId" TEXT`,
   `ALTER TABLE "MediaObject" ADD COLUMN IF NOT EXISTS "blockedAt" TIMESTAMP(3)`,
   `ALTER TABLE "MediaObject" ADD COLUMN IF NOT EXISTS "blockedReason" TEXT`,
+  // Narrativa da marca (dono 26/12/2026) — frases prontas da Sports & Tennis (docs/narrativa-da-marca.md)
+  `CREATE TABLE IF NOT EXISTS "MarcaFrase" (
+     "chave" TEXT NOT NULL,
+     "texto" TEXT NOT NULL,
+     "atualizadoPor" TEXT,
+     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     CONSTRAINT "MarcaFrase_pkey" PRIMARY KEY ("chave")
+   )`,
 ];
 
 // Busca tolerante a erro (pg_trgm). Extensão + índices GIN de trigram em
