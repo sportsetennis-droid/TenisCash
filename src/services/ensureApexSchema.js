@@ -1258,6 +1258,11 @@ const STATEMENTS = [
      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
      CONSTRAINT "MarcaFrase_pkey" PRIMARY KEY ("chave")
    )`,
+  // Narrativa da Meta Fardamentos (dono 26/12/2026): frase passa a ter marca (as da Sports & Tennis ficam
+  // 'esportes-e-tenis', sem mudar texto) e aprovação. As outras marcas gravam a chave com prefixo
+  // ("meta-fardamentos.convite"): a chave primária continua "chave", sem nada destrutivo.
+  `ALTER TABLE "MarcaFrase" ADD COLUMN IF NOT EXISTS "marca" TEXT NOT NULL DEFAULT 'esportes-e-tenis'`,
+  `ALTER TABLE "MarcaFrase" ADD COLUMN IF NOT EXISTS "aprovada" BOOLEAN NOT NULL DEFAULT true`,
   // Liga Aberta F5 (repetido para banco novo: as tabelas acima já existem aqui)
   `ALTER TABLE "TournamentPost" ADD COLUMN IF NOT EXISTS "imageUrl" TEXT`,
   `CREATE INDEX IF NOT EXISTS "Tournament_ownerId_idx" ON "Tournament"("ownerId")`,

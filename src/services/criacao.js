@@ -4,6 +4,7 @@
 // Tela: /criacao.html
 const crypto = require('crypto');
 const { conferir, limpa } = require('./criacaoConferidor');
+const { conferirMeta } = require('./narrativa');
 
 const MARCAS = ['Sports & Tennis', 'Meta Fardamentos', 'Baratão dos Esportes', 'Meta Esportes', 'Club'];
 const FORMATOS = ['feed', 'story', 'reel', 'outro'];
@@ -77,9 +78,17 @@ function lerTexto(b, contexto) {
   }
   return t;
 }
-const conferirTexto = (contexto, t) => {
+// Peça da Meta Fardamentos passa também pela narrativa dela (docs/narrativa-meta-fardamentos.md, item 3.6):
+// cada troca obrigatória aparece como motivo, com a troca sugerida.
+const conferirTexto = (contexto, t, marca) => {
   const r = conferir(contexto, [t.titulo, t.arte, t.legenda].filter(Boolean).join('\n'), t.liberadas);
-  return { ok: r.motivos.length === 0, motivos: r.motivos };
+  const motivos = [...r.motivos];
+  if (marca === 'Meta Fardamentos') {
+    for (const a of conferirMeta([t.titulo, t.arte, t.legenda].filter(Boolean).join('\n')).achados) {
+      motivos.push(a.troca === '(tirar)' ? `Narrativa da Meta Fardamentos: "${a.trecho}". ${a.motivo}` : `Narrativa da Meta Fardamentos: troque "${a.trecho}" por "${a.troca}".`);
+    }
+  }
+  return { ok: motivos.length === 0, motivos };
 };
 
 async function criar(db, b, quem) {
@@ -101,7 +110,7 @@ async function contexto(db, id, b, quem) {
   const fala = txt(b.contexto, 10000, 'contexto');
   const tudo = `${p.contexto}\n\n${fala}`;
   // Fala nova: o texto que já existia precisa passar de novo no conferidor.
-  const ok = p.texto && p.conferido ? conferirTexto(tudo, p.texto).ok : false;
+  const ok = p.texto && p.conferido ? conferirTexto(tudo, p.texto, p.marca).ok : false;
   const status = ['texto', 'entregue'].includes(p.status) && !ok ? 'ideia' : p.status;
   return mudar(db, p, ['contexto', 'ideia', 'texto', 'entregue', 'reprovada'], { contexto: tudo, conferido: ok, status }, registro(p.id, 'contexto', quem, { texto: fala }));
 }
@@ -117,7 +126,7 @@ async function texto(db, id, b, quem) {
   const p = await buscar(db, id);
   if (!p.ideia) throw falha(409, 'Primeiro registre a ideia. Texto sem ideia é a fala dele reescrita.');
   const t = lerTexto(b, p.contexto);
-  const c = conferirTexto(p.contexto, t);
+  const c = conferirTexto(p.contexto, t, p.marca);
   return mudar(db, p, ['ideia', 'texto', 'entregue'], { texto: t, conferido: c.ok, status: c.ok ? 'texto' : 'ideia' }, registro(p.id, 'texto', quem, { texto: t.titulo, dados: { ...t, conferencia: c } }));
 }
 
@@ -245,7 +254,7 @@ async function importar(db, b, quem) {
   if (!['aprovada', 'reprovada', 'publicada'].includes(b.status)) throw falha(400, 'Histórico: aprovada, reprovada ou publicada.');
   const q = { ...quem, canal: 'importacao' };
   const t = b.texto ? lerTexto(b.texto, ctx) : null;
-  const c = t ? conferirTexto(ctx, t) : null;
+  const c = t ? conferirTexto(ctx, t, b.marca) : null;
   const cena = txt(b.ideia, 2000, 'ideia', false);
   const quando = data(b.quando);
   const id = novoId();

@@ -19,6 +19,12 @@ Antes de escrever ou mudar qualquer texto que o consumidor, o cliente ou o vende
 
 (dono 26/12/2026) O nome da marca é escrito **Sports & Tennis**. Frases prontas na tabela `MarcaFrase` (`GET /api/narrativa/frases`). **Não existe lista de palavras proibidas** (dono 26/12: "tira essas palavras, não tem nada a ver"). Sugestões de textos a ajustar em `docs/auditoria-narrativa.md`, para o dono decidir.
 
+## Narrativa da Meta Fardamentos
+
+Antes de escrever ou mudar qualquer texto da Meta Fardamentos (site, catálogo, propostas, mensagens, posts, legendas, telas), ler `docs/narrativa-meta-fardamentos.md` e seguir a narrativa e as regras de escrita. A narrativa da Meta Fardamentos e a da Esportes e Tênis não se misturam: cada marca usa só a sua.
+
+(dono 26/12/2026) "Esportes e Tênis" é como se fala; o nome se escreve **Sports & Tennis**. Frases da Meta Fardamentos na tabela `MarcaFrase` com `marca = meta-fardamentos` (`GET /api/narrativa/frases?marca=meta-fardamentos`); as trocas obrigatórias do item 3.6 são conferidas por `conferirMeta` (`src/services/narrativa.js`, `POST /api/narrativa/conferir`), ao editar frase e no registro de peças da Meta Fardamentos. Sugestões de textos a ajustar em `docs/auditoria-narrativa-meta.md`, para o dono decidir.
+
 ## Regras globais — NUNCA VIOLAR
 
 - ⛔⛔ **NUNCA INVENTAR / ADIVINHAR / CHUTAR NENHUM DADO** — tamanho, cor, classificação, preço, gênero, modelo, QUALQUER campo. Se o dado não está **LITERAL na fonte** (NFe / caixa física / dado confirmado pelo dono), o campo fica **EM BRANCO / placeholder `T-<EAN>`** e é marcado pra conferência humana. **Adivinhar CORROMPE O ESTOQUE INTEIRO.** Na dúvida: **PARA e pergunta, não chuta.** (Erro grave 2026-06-09: chutei o tamanho de 829 códigos Adidas que a NFe não traz — só "38/43" pra todos → desvinculados. Dono: *"NUNCA MAIS ADIVINHE NADA. ISSO FOI UM PROBLEMA MUITO SÉRIO QUE VC CAUSOU."* O código (EAN) é a chave; o número do tamanho só vem da CAIXA.)
