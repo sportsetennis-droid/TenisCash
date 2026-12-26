@@ -403,6 +403,10 @@
     .kpi-value { font-size: clamp(16px, 4.8vw, 20px); letter-spacing: -0.3px; overflow-wrap: anywhere; max-width: 100%; }
     .product-info { padding: 10px; }
     .product-name { font-size: 12.5px; }
+    /* Foto quadrada no celular: a foto do produto é quadrada e na faixa 5/3 a chuteira
+       ficava pequena, com um vão branco embaixo; o dono achou que estava sem foto (26/12/2026). */
+    .product-img { aspect-ratio: 1 / 1; }
+    #invStoreResults .grid { align-items: start; }
     /* Início: atalhos em blocos 2 x N em vez de uma lista que ocupa a tela toda */
     .quick-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
     .quick-action { flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; }
