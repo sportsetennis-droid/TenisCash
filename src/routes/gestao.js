@@ -8,6 +8,10 @@ const { authMiddleware, prisma } = require('../middleware');
 const mecanismos = require('../services/gestao/mecanismos');
 const ponto = require('../services/gestao/avaliacaoPonto');
 const mediaStore = require('../services/mediaStore');
+const { LISTA, POR_SLUG } = require('../services/gestao/m');
+const engine = require('../services/gestao/base/engine');
+const tabelas = require('../services/gestao/base/tabelas');
+const dados = require('../services/gestao/base/dados');
 
 const ADMIN_ROLES = ['admin', 'superadmin'];
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 1 } });
@@ -57,6 +61,40 @@ function criarRouter({ db = prisma, auth = authMiddleware, media = mediaStore } 
     return { ok: true, url };
   }));
   router.delete(P + '/:lojaId/foto', wrap((req) => ponto.removerFoto(db, req.params.lojaId, req.query.url, req.actor).then(() => ({ ok: true }))));
+
+  // ---------------- seção 16: mecanismos 2 a 16 (mesma estrutura para todos)
+  router.get('/lojas', wrap(() => ponto.lojas(db).then((lojas) => ({ lojas }))));
+  const mod = (req) => {
+    const m = POR_SLUG.get(req.params.slug);
+    if (!m) { const e = new Error('mecanismo não encontrado'); e.status = 404; throw e; }
+    return m;
+  };
+  const lojaOk = (req) => dados.loja(db, req.params.lojaId);
+  router.get('/m/:slug/:lojaId', wrap((req) => engine.painel(db, mod(req), req.params.lojaId, req.query || {})));
+  router.post('/m/:slug/:lojaId/t/:tabela', wrap(async (req) => {
+    const t = engine.tabelaDo(mod(req), req.params.tabela); await lojaOk(req);
+    return tabelas.criar(db, t, req.params.lojaId, req.body || {}, req.actor);
+  }));
+  router.put('/m/:slug/:lojaId/t/:tabela/:id', wrap(async (req) => {
+    const t = engine.tabelaDo(mod(req), req.params.tabela); await lojaOk(req);
+    return tabelas.atualizar(db, t, req.params.lojaId, req.params.id, req.body || {}, req.actor);
+  }));
+  router.delete('/m/:slug/:lojaId/t/:tabela/:id', wrap(async (req) => {
+    const t = engine.tabelaDo(mod(req), req.params.tabela); await lojaOk(req);
+    return tabelas.remover(db, t, req.params.lojaId, req.params.id);
+  }));
+  // foto: vai para o armazenamento de mídia do TenisCash; o registro guarda só o endereço
+  router.post('/m/:slug/:lojaId/foto', (req, res, next) => upload.single('foto')(req, res, (err) => {
+    if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'Foto grande demais (máx. 12 MB).' : 'Arquivo inválido.' });
+    next();
+  }), wrap(async (req) => {
+    mod(req); await lojaOk(req);
+    if (!req.file) { const e = new Error('envie a foto'); e.status = 400; throw e; }
+    const { url } = await media.put(req.file.buffer, {});
+    return { ok: true, url };
+  }));
+  // contas extras de um mecanismo (ex.: simulador de desconto do mecanismo 9)
+  for (const m of LISTA) if (m.rotas) m.rotas(router, { db, wrap, prefixo: '/m/' + m.slug });
 
   return router;
 }

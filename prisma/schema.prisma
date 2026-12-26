@@ -295,6 +295,7 @@ model Store {
   longitude    Float?
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
+  dataAbertura DateTime? @db.Date // Gestão (seção 16): mecanismos 6 e 16
 
   // Nuvemshop: location_id físico desta loja (estoque por loja no site)
   nuvemshopLocationId String?
@@ -587,6 +588,9 @@ model Sale {
   pagbankOrderId String? // PagBank order id (ORDE_...) do PIX-QR; webhook mapeia por aqui
   note           String?
   referralCode   String?
+  origem         String? // Gestão (seção 16): "Por quem você veio"
+  canal          String? // Gestão (seção 16): onde a venda começou
+  motivoDesconto String? // Gestão (seção 16): obrigatório quando há desconto
   idemKey        String?       @unique // anti-duplicação: 1 venda por chave do carrinho (trava durável no banco)
   createdAt      DateTime      @default(now())
 
@@ -7658,3 +7662,787 @@ model PontoConferencia {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @default(now())
 }
+
+// >>> gestao-16: gerado por scripts/gestao-prisma-models.js (não editar à mão)
+model GestaoAtendimento {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  data      DateTime  @db.Date
+  vendedor  String?
+  calcou    Boolean
+  quantidade  Int
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoEventoRegiao {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  nome      String
+  data      DateTime  @db.Date
+  local     String?
+  modalidade  String?
+  inscritos  Int?
+  fonte     String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoEncontro {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  data      DateTime  @db.Date
+  tipo      String
+  local     String?
+  custo     Decimal?  @db.Decimal(14, 2)
+  observacao  String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoEncontroParticipante {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  dataEncontro  DateTime  @db.Date
+  tipoEncontro  String?
+  nome      String?
+  telefone  String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoServicoTecnico {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  data      DateTime  @db.Date
+  tipo      String
+  vendedor  String?
+  cliente   String?
+  telefone  String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoDataComercial {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  tipo      String
+  nome      String
+  dataInicio  DateTime  @db.Date
+  dataFim   DateTime?  @db.Date
+  modalidade  String?
+  produtos  String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoPreparacaoData {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  dataInicio  DateTime  @db.Date
+  nomeData  String?
+  produtos  String?
+  quantidade  Int?
+  chegadaEstoque  DateTime?  @db.Date
+  vitrine   Boolean?
+  escala    Boolean?
+  campanha  Boolean?
+  metaVenda  Decimal?  @db.Decimal(14, 2)
+  responsavel  String?
+  remarcacaoData  DateTime?  @db.Date
+  remarcacaoPct  Decimal?  @db.Decimal(9, 4)
+  quantidadeRecebida  Int?
+  estoqueRestante  Int?
+  vendaManual  Decimal?  @db.Decimal(14, 2)
+  vendaAnoAnteriorManual  Decimal?  @db.Decimal(14, 2)
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoConversa {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  chegada   DateTime  @db.Timestamp(3)
+  primeiraResposta  DateTime?  @db.Timestamp(3)
+  virouVenda  Boolean?
+  vendedor  String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoReserva {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  data      DateTime  @db.Date
+  prazoRetirada  DateTime?  @db.Date
+  retirou   Boolean?
+  comprouAMais  Boolean?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoTransferencia {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  data      DateTime  @db.Date
+  produto   String
+  numero    String?
+  lojaOrigem  String?
+  lojaDestino  String?
+  semanaVida  Int?
+  virouVenda  Boolean?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoContatoCarteira {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  data      DateTime  @db.Date
+  vendedor  String?
+  cliente   String?
+  tipo      String
+  virouVenda  Boolean?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoCategoria {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  nome      String
+  valores   String[] @default([])
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, nome])
+}
+
+model GestaoPapelCategoria {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  categoria  String
+  papel     String
+  revisadoEm  DateTime?  @db.Date
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, categoria])
+}
+
+model GestaoEspacoCategoria {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  categoria  String
+  pctEspaco  Decimal  @db.Decimal(9, 4)
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, categoria])
+}
+
+model GestaoCategoriaMensal {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  tipo      String
+  nome      String
+  mes       String
+  venda     Decimal?  @db.Decimal(14, 2)
+  custo     Decimal?  @db.Decimal(14, 2)
+  estoqueMedioCusto  Decimal?  @db.Decimal(14, 2)
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, tipo, nome, mes])
+}
+
+model GestaoCorteItem {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  modelo    String
+  categoria  String?
+  venda90   Decimal?  @db.Decimal(14, 2)
+  dataDecisao  DateTime?  @db.Date
+  motivo    String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoNumeroCentral {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  categoria  String
+  genero    String
+  numeros   String[] @default([])
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, categoria, genero])
+}
+
+model GestaoFaltaNumero {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  data      DateTime  @db.Date
+  modelo    String
+  numero    String
+  comprouOutro  Boolean
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoParametroFiscal {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  chave     String
+  icmsVenda  Decimal?  @db.Decimal(9, 4)
+  creditoIcms  Decimal?  @db.Decimal(9, 4)
+  pisCofins  Decimal?  @db.Decimal(9, 4)
+  cartao    Decimal?  @db.Decimal(9, 4)
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, chave])
+}
+
+model GestaoRegraRemarcacao {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  categoria  String
+  semanasMin  Int?
+  pctVendaMax  Decimal?  @db.Decimal(9, 4)
+  degraus   Int?
+  descontos  String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, categoria])
+}
+
+model GestaoRemarcacao {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  modelo    String
+  data      DateTime  @db.Date
+  desconto  Decimal  @db.Decimal(9, 4)
+  revisadoEm  DateTime?  @db.Date
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoAreaPadrao {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  area      String
+  nome      String?
+  foto      String?
+  modelos   String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoEntradaLoja {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  planta    String?
+  foto      String?
+  descricao  String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoChecklist {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  data      DateTime  @db.Date
+  area      String
+  conforme  Boolean
+  foto      String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoApontamento {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  area      String?
+  descricao  String?
+  abertoEm  DateTime  @db.Timestamp(3)
+  corrigidoEm  DateTime?  @db.Timestamp(3)
+  foto      String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoConfigPadrao {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  chave     String
+  limiteHoras  Int?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, chave])
+}
+
+model GestaoAuditoria {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  mes       String
+  exposicao  Int?
+  etiquetaPreco  Int?
+  grade     Int?
+  limpeza   Int?
+  atendimento  Int?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, mes])
+}
+
+model GestaoVitrine {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  data      DateTime  @db.Date
+  tema      String?
+  foto      String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoEscala {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  data      DateTime  @db.Date
+  vendedor  String?
+  horaInicio  String
+  horaFim   String
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoNecessidadeVendedor {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  faixa     String
+  diaSemana  String
+  necessarios  Int
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, faixa, diaSemana])
+}
+
+model GestaoFuncionario {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  nome      String
+  vendedor  String?
+  equipeVenda  Boolean
+  entrada   DateTime  @db.Date
+  saida     DateTime?  @db.Date
+  motivoSaida  String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoFolhaMensal {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  mes       String
+  salarios  Decimal?  @db.Decimal(14, 2)
+  encargos  Decimal?  @db.Decimal(14, 2)
+  beneficios  Decimal?  @db.Decimal(14, 2)
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, mes])
+}
+
+model GestaoContagemEstoque {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  data      DateTime  @db.Date
+  modelo    String?
+  numero    String?
+  qtdSistema  Int
+  qtdContada  Int
+  causa     String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoChecklistDeposito {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  data      DateTime  @db.Date
+  organizado  Boolean
+  itensNaoConformes  String?
+  foto      String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoEstoqueMensal {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  mes       String
+  estoqueCusto  Decimal?  @db.Decimal(14, 2)
+  paresAte10  Int?
+  pares11a26  Int?
+  paresMais26  Int?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, mes])
+}
+
+model GestaoPlanoCompra {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  mes       String
+  categoria  String?
+  vendaPlanejada  Decimal?  @db.Decimal(14, 2)
+  remarcacaoPlanejada  Decimal?  @db.Decimal(14, 2)
+  estoqueFinalDesejado  Decimal?  @db.Decimal(14, 2)
+  estoqueInicial  Decimal?  @db.Decimal(14, 2)
+  estoqueReal  Decimal?  @db.Decimal(14, 2)
+  margemBrutaMedia  Decimal?  @db.Decimal(9, 4)
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, mes, categoria])
+}
+
+model GestaoPedido {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  fornecedor  String
+  marca     String?
+  categoria  String?
+  numeroPedido  String?
+  dataPedido  DateTime?  @db.Date
+  valorVenda  Decimal?  @db.Decimal(14, 2)
+  valorCusto  Decimal?  @db.Decimal(14, 2)
+  paresPedidos  Int?
+  prazoPagamentoDias  Int?
+  dataPrevista  DateTime  @db.Date
+  dataChegada  DateTime?  @db.Date
+  paresRecebidos  Int?
+  paresNota  Int?
+  paresConferidos  Int?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoRevisaoPlano {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  mes       String
+  data      DateTime  @db.Date
+  revisadoPor  String
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoFornecedor {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  nome      String
+  prazoPagamentoDias  Int?
+  pedidoMinimo  Decimal?  @db.Decimal(14, 2)
+  grade     String?
+  trocaDefeito  String?
+  devolucaoEncalhe  String?
+  verbaVitrineMarketing  String?
+  prazoEntregaDias  Int?
+  contato   String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, nome])
+}
+
+model GestaoBoletimFornecedor {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  fornecedor  String
+  trimestre  String
+  prazo     Int?
+  completo  Int?
+  defeito   Int?
+  custo     Int?
+  notaFiscal  Int?
+  comunicacao  Int?
+  solucao   Int?
+  alinhamento  Int?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, fornecedor, trimestre])
+}
+
+model GestaoPerda {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  data      DateTime  @db.Date
+  produto   String?
+  numero    String?
+  quantidade  Int?
+  valorCusto  Decimal  @db.Decimal(14, 2)
+  causa     String
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoInventario {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  data      DateTime  @db.Date
+  estoqueSistemaCusto  Decimal?  @db.Decimal(14, 2)
+  estoqueContadoCusto  Decimal?  @db.Decimal(14, 2)
+  vendaPeriodo  Decimal?  @db.Decimal(14, 2)
+  causa     String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoTroca {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  data      DateTime  @db.Date
+  produtoDevolvido  String
+  marca     String?
+  produtoEntregue  String?
+  motivo    String?
+  voltouEstoque  Boolean
+  valorCusto  Decimal?  @db.Decimal(14, 2)
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+}
+
+model GestaoDreMensal {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  mes       String
+  vendaBruta  Decimal?  @db.Decimal(14, 2)
+  impostos  Decimal?  @db.Decimal(14, 2)
+  custo     Decimal?  @db.Decimal(14, 2)
+  cartaoComissoes  Decimal?  @db.Decimal(14, 2)
+  ocupacao  Decimal?  @db.Decimal(14, 2)
+  pessoal   Decimal?  @db.Decimal(14, 2)
+  funcionamento  Decimal?  @db.Decimal(14, 2)
+  perdas    Decimal?  @db.Decimal(14, 2)
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, mes])
+}
+
+model GestaoCustoEscritorio {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  mes       String
+  compras   Decimal?  @db.Decimal(14, 2)
+  marketing  Decimal?  @db.Decimal(14, 2)
+  teniscash  Decimal?  @db.Decimal(14, 2)
+  administracao  Decimal?  @db.Decimal(14, 2)
+  criterio  String?
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, mes])
+}
+
+model GestaoMeta {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  chave     String
+  vendaMes  Decimal?  @db.Decimal(14, 2)
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, chave])
+}
+
+model GestaoMetaRede {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId    String
+  chave     String
+  lucroLiquidoAno  Decimal?  @db.Decimal(14, 2)
+  createdBy String?
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@index([lojaId])
+  @@unique([lojaId, chave])
+}
+
+// <<< gestao-16

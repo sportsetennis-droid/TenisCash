@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Gestão — Sports & Tennis</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --o: #E5571E; --t: #1d1d1f; --m: #6e6e73; --g: #1f9d55; --y: #d99a00; --r: #d0342c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #E5571E; color: var(--t); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 18px 14px 40px; }
+  .voltar { color: #fff; font-size: 13px; text-decoration: none; opacity: .9; }
+  h1 { color: #fff; font-size: 26px; margin: 6px 0 2px; }
+  .def { color: #fff; font-size: 15px; margin-bottom: 14px; }
+  .card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 6px rgba(0,0,0,.05); overflow-x: auto; }
+  h2 { font-size: 19px; margin: 0 0 10px; } h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--o); margin: 16px 0 6px; }
+  h4 { font-size: 14px; margin: 12px 0 6px; }
+  p, li { font-size: 14px; line-height: 1.5; } ul { margin: 4px 0; padding-left: 20px; }
+  .estudo li a, .abertura li a { color: var(--o); font-weight: 700; margin-left: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid #eee; vertical-align: top; }
+  th { color: var(--m); font-size: 12px; }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .fd { color: var(--r); font-weight: 700; }
+  .muted { color: var(--m); font-size: 12px; }
+  .ref { color: var(--m); font-size: 13px; margin: 6px 0; }
+  .warn { background: #fff4e5; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin: 8px 0; }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .dot.verde { background: var(--g); } .dot.amarelo { background: var(--y); } .dot.vermelho { background: var(--r); }
+  .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 12px; align-items: end; margin-bottom: 8px; }
+  .form label { font-size: 12px; color: var(--m); display: flex; flex-direction: column; gap: 3px; }
+  .form label.full { grid-column: 1 / -1; }
+  .form .acoes { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+  input, select, textarea { border: 1px solid #ddd; border-radius: 8px; padding: 8px; font-size: 16px; font-family: inherit; width: 100%; min-height: 40px; background: #fff; }
+  textarea { min-height: 60px; resize: vertical; }
+  .btn { border: 0; border-radius: 10px; background: var(--o); color: #fff; font-weight: 800; padding: 10px 14px; cursor: pointer; min-height: 44px; font-size: 14px; }
+  .btn.sec { background: #fff; color: var(--o); border: 2px solid var(--o); }
+  .x, .ed { border: 0; background: none; font-weight: 800; cursor: pointer; font-size: 14px; min-height: 32px; }
+  .x { color: var(--r); } .ed { color: var(--o); }
+  .checks { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .checks label { flex-direction: row; align-items: center; gap: 6px; color: var(--t); font-size: 14px; }
+  .checks input { width: auto; min-height: 0; }
+  .sit { background: #fafafa; border-radius: 12px; padding: 12px; }
+  .seletor { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+  .seletor label { font-size: 12px; color: var(--m); display: flex; flex-direction: column; gap: 3px; }
+  .seletor select { min-width: 240px; }
+  .arvore div { font-size: 14px; padding: 4px 0; }
+  .arvore .no { display: inline-block; background: #fff7f3; border: 1px solid #f3c9b5; border-radius: 10px; padding: 6px 10px; }
+  img.foto { width: 120px; height: 84px; object-fit: cover; border-radius: 8px; display: block; }
+  .msg { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #1d1d1f; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; display: none; z-index: 9; max-width: 90%; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="voltar" href="/gestao">← Gestão</a>
+  <h1 id="titulo">Gestão</h1>
+  <div class="def" id="definicao"></div>
+  <div id="app" class="card">Carregando…</div>
+</div>
+<div class="msg" id="msg"></div>
+<script>
+var token = localStorage.getItem('tc_admin_token') || localStorage.getItem('tc_token');
+var SLUG = location.pathname.replace(/\/+$/, '').split('/').pop();
+var BASE = '/api/gestao';
+var P = null, LOJA = null, LOJAS = [], DE = null, ATE = null, EDIT = {};
+var app = document.getElementById('app');
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function msg(t) { var m = document.getElementById('msg'); m.textContent = t; m.style.display = 'block'; clearTimeout(msg.t); msg.t = setTimeout(function () { m.style.display = 'none'; }, 3500); }
+function negado(t) { app.innerHTML = '<b>Acesso negado.</b> ' + esc(t || 'A Gestão é só para administrador.') + ' <a href="/admin.html">Entrar como admin</a>'; }
+function api(path, opt) {
+  opt = opt || {};
+  var h = { Authorization: 'Bearer ' + token };
+  if (opt.body && !(opt.body instanceof FormData)) { h['Content-Type'] = 'application/json'; opt.body = JSON.stringify(opt.body); }
+  return fetch(BASE + path, Object.assign({ cache: 'no-store' }, opt, { headers: h })).then(function (r) {
+    if (r.status === 401 || r.status === 403) { negado(); throw new Error('acesso negado'); }
+    return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Erro'); return j; });
+  });
+}
+var FD = '<span class="fd">falta dado</span>';
+function nb(v, d) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function dataBR(s) { s = String(s || ''); return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) + (s.length > 10 ? ' ' + s.slice(11, 16) : '') : esc(s); }
+// valor tipado vindo do servidor (já arredondado meio para cima)
+function fv(x) {
+  if (!x || x.v === null || x.v === undefined) return FD;
+  var v = x.v, s;
+  var sinal = x.sinal && v > 0 ? '+' : '';
+  switch (x.tipo) {
+    case 'brl': s = 'R$ ' + nb(v, 2); break;
+    case 'pct': s = sinal + nb(v, 1) + '%'; break;
+    case 'num1': s = sinal + nb(v, 1); break;
+    case 'num2': s = sinal + nb(v, 2); break;
+    case 'int': s = sinal + nb(v, 0); break;
+    case 'dias': s = nb(v, 0) + (Math.abs(v) === 1 ? ' dia' : ' dias'); break;
+    case 'horas': s = nb(v, 1) + ' horas'; break;
+    case 'semanas': s = nb(v, 1) + ' semanas'; break;
+    case 'minutos': s = nb(v, 1) + ' minutos'; break;
+    case 'pontos': s = (v > 0 ? '+' : '') + nb(v, 1) + ' pontos'; break;
+    case 'data': s = dataBR(v); break;
+    default: s = esc(v);
+  }
+  if (x.prefixo) s = esc(x.prefixo) + ': ' + s;
+  if (x.sufixo) s = s + ' ' + esc(x.sufixo);
+  return (x.cor ? '<span class="dot ' + esc(x.cor) + '"></span>' : '') + s + (x.rotuloCor ? ' <span class="muted">' + esc(x.rotuloCor) + '</span>' : '');
+}
+function bloco(b) {
+  if (b.t === 'falta') return '<p>' + FD + (b.motivo ? ' <span class="muted">(' + esc(b.motivo) + ')</span>' : '') + '</p>';
+  if (b.t === 'texto') return '<p class="ref">' + esc(b.v) + '</p>';
+  if (b.t === 'aviso') return '<div class="warn">' + esc(b.v) + '</div>';
+  if (b.t === 'kv') return '<table>' + b.linhas.map(function (l) {
+    return '<tr><td>' + esc(l.rot) + (l.nota ? '<div class="muted">' + esc(l.nota) + '</div>' : '') + '</td><td class="n"><b>' + fv(l.v) + '</b></td></tr>';
+  }).join('') + '</table>';
+  if (b.t === 'tabela') {
+    if (!b.linhas.length) return '<p>' + FD + '</p>';
+    return (b.titulo ? '<h4>' + esc(b.titulo) + '</h4>' : '') + '<table><tr>' + b.cols.map(function (c) { return '<th' + (c.n ? ' class="n"' : '') + '>' + esc(c.rot) + '</th>'; }).join('') + '</tr>' +
+      b.linhas.map(function (l) { return '<tr>' + l.map(function (v, i) { return '<td' + (b.cols[i] && b.cols[i].n ? ' class="n"' : '') + '>' + fv(v) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>';
+  }
+  if (b.t === 'simulador') return '<div class="form"><label>Preço (R$)<input type="text" inputmode="decimal" id="simPreco" value="' + esc(b.preco == null ? '' : b.preco) + '"></label>' +
+    '<label>Custo (R$)<input type="text" inputmode="decimal" id="simCusto" value="' + esc(b.custo == null ? '' : b.custo) + '"></label>' +
+    '<label>Desconto (%)<input type="text" inputmode="decimal" id="simDesc"></label>' +
+    '<div class="acoes"><button class="btn sec" onclick="simular(\'' + esc(b.url || '/simular') + '\')">Simular</button></div></div><div id="simOut"></div>';
+  if (b.t === 'arvore') return '<div class="arvore">' + b.nos.map(function (n) {
+    return '<div style="padding-left:' + (n.nivel * 22) + 'px"><span class="no"><b>' + esc(n.rot) + '</b>: ' + fv(n.v) + (n.variacao ? ' <span class="muted">(' + fv(n.variacao) + ' contra o período anterior)</span>' : '') + '</span></div>';
+  }).join('') + '</div>';
+  return '';
+}
+function blocos(lista) { return (lista || []).map(bloco).join(''); }
+function frases(lista) {
+  return '<ul class="estudo">' + (lista || []).map(function (e) {
+    return '<li>' + esc(e.frase || e.nota) + (e.fonte ? ' <a href="' + esc(e.fonte) + '" target="_blank" rel="noopener noreferrer">fonte</a>' : '') + '</li>';
+  }).join('') + '</ul>';
+}
+// --------------------------------------------------------- formulários
+function opcoesCampo(c) {
+  if (c.t === 'vendedor') return (P.opcoes.vendedores || []).map(function (v) { return [v.id, v.nome]; });
+  return c.ops || [];
+}
+function campoHtml(f, c) {
+  var id = 'f-' + f.tabela + '-' + c.k;
+  var rot = esc(c.rot) + (c.obrig ? ' *' : '');
+  var pad = c.padrao == null ? '' : esc(c.padrao);
+  var inp;
+  if (c.t === 'longtext') return '<label class="full">' + rot + '<textarea id="' + id + '">' + pad + '</textarea></label>';
+  if (c.t === 'list' && c.ops) return '<label class="full">' + rot + '<div class="checks">' + c.ops.map(function (o) { return '<label><input type="checkbox" name="' + id + '" value="' + esc(o[0]) + '"> ' + esc(o[1]) + '</label>'; }).join('') + '</div></label>';
+  if (c.t === 'bool') inp = '<select id="' + id + '"><option value=""></option><option value="sim">Sim</option><option value="nao">Não</option></select>';
+  else if (c.t === 'enum' || c.t === 'vendedor') inp = '<select id="' + id + '"><option value=""></option>' + opcoesCampo(c).map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('') + '</select>';
+  else if (c.t === 'date') inp = '<input type="date" id="' + id + '" value="' + pad + '">';
+  else if (c.t === 'datetime') inp = '<input type="datetime-local" id="' + id + '">';
+  else if (c.t === 'month') inp = '<input type="month" id="' + id + '" placeholder="AAAA-MM">';
+  else if (c.t === 'time') inp = '<input type="time" id="' + id + '">';
+  else if (c.t === 'foto') inp = '<input type="file" accept="image/*" id="' + id + '-arq" onchange="subirFoto(\'' + f.tabela + '\',\'' + c.k + '\', this)"><input type="hidden" id="' + id + '"><span class="muted" id="' + id + '-st"></span>';
+  else if (c.t === 'list') inp = '<input type="text" id="' + id + '" placeholder="separe por vírgula">';
+  else if (['int', 'brl', 'num', 'pct'].indexOf(c.t) >= 0) inp = '<input type="text" inputmode="decimal" id="' + id + '" value="' + pad + '" placeholder="' + (c.t === 'brl' ? 'R$' : c.t === 'pct' ? '%' : '') + '">';
+  else inp = '<input type="text" id="' + id + '">';
+  return '<label>' + rot + inp + (c.ajuda ? '<span class="muted">' + esc(c.ajuda) + '</span>' : '') + '</label>';
+}
+function valorCampo(f, c) {
+  var id = 'f-' + f.tabela + '-' + c.k;
+  if (c.t === 'list' && c.ops) return Array.prototype.slice.call(document.querySelectorAll('input[name="' + id + '"]:checked')).map(function (x) { return x.value; });
+  var el = document.getElementById(id); return el ? el.value : null;
+}
+function preencher(f, reg) {
+  f.campos.forEach(function (c) {
+    var id = 'f-' + f.tabela + '-' + c.k;
+    var v = reg ? reg[c.k] : (c.padrao == null ? '' : c.padrao);
+    if (c.t === 'list' && c.ops) { document.querySelectorAll('input[name="' + id + '"]').forEach(function (x) { x.checked = !!(v && v.indexOf(x.value) >= 0); }); return; }
+    var el = document.getElementById(id); if (!el) return;
+    if (c.t === 'bool') el.value = v === true ? 'sim' : v === false ? 'nao' : '';
+    else if (c.t === 'list') el.value = (v || []).join(', ');
+    else el.value = v == null ? '' : v;
+    if (c.t === 'foto') { var st = document.getElementById(id + '-st'); if (st) st.textContent = v ? 'foto enviada' : ''; }
+  });
+}
+function celula(c, v) {
+  if (v === null || v === undefined || (Array.isArray(v) && !v.length)) return '<span class="muted">—</span>';
+  if (c.t === 'bool') return v ? 'Sim' : 'Não';
+  if (c.t === 'enum' || c.t === 'vendedor') { var o = opcoesCampo(c).filter(function (x) { return x[0] === v; })[0]; return esc(o ? o[1] : v); }
+  if (c.t === 'list') return (c.ops ? v.map(function (x) { var o = c.ops.filter(function (y) { return y[0] === x; })[0]; return o ? o[1] : x; }) : v).map(esc).join(', ');
+  if (c.t === 'brl') return 'R$ ' + nb(v, 2);
+  if (c.t === 'pct') return nb(v, 1) + '%';
+  if (c.t === 'date' || c.t === 'datetime') return dataBR(v);
+  if (c.t === 'foto') return '<a href="' + esc(v) + '" target="_blank" rel="noopener"><img class="foto" src="' + esc(v) + '" alt="foto"></a>';
+  return esc(v);
+}
+function formHtml(f) {
+  var h = '<h4>' + esc(f.titulo) + (f.rede ? ' <span class="muted">(vale para a rede toda)</span>' : '') + '</h4>' + (f.ajuda ? '<p class="muted">' + esc(f.ajuda) + '</p>' : '');
+  h += '<div class="form">' + f.campos.map(function (c) { return campoHtml(f, c); }).join('') +
+    '<div class="acoes"><button class="btn" onclick="salvar(\'' + f.tabela + '\')">' + (f.unico ? 'Salvar' : 'Adicionar') + '</button>' +
+    '<button class="btn sec" id="cancel-' + f.tabela + '" style="display:none" onclick="cancelar(\'' + f.tabela + '\')">Cancelar edição</button></div></div>';
+  if (f.registros.length) {
+    h += '<table><tr>' + f.campos.map(function (c) { return '<th>' + esc(c.rot) + '</th>'; }).join('') + '<th>Registrado por</th><th></th></tr>' +
+      f.registros.map(function (r) {
+        return '<tr>' + f.campos.map(function (c) { return '<td>' + celula(c, r[c.k]) + '</td>'; }).join('') + '<td class="muted">' + esc(r.registradoPor || '') + '</td>' +
+          '<td class="n"><button class="ed" title="editar" onclick="editar(\'' + f.tabela + '\',\'' + r.id + '\')">editar</button> <button class="x" title="apagar" onclick="apagar(\'' + f.tabela + '\',\'' + r.id + '\')">✕</button></td></tr>';
+      }).join('') + '</table>';
+  } else h += '<p class="muted">Nenhum registro.</p>';
+  return h;
+}
+function acharForm(tabela) { var achou = null; P.itens.forEach(function (it) { it.forms.forEach(function (f) { if (f.tabela === tabela) achou = f; }); }); return achou; }
+window.salvar = function (tabela) {
+  var f = acharForm(tabela); var body = {};
+  f.campos.forEach(function (c) { body[c.k] = valorCampo(f, c); });
+  var id = EDIT[tabela];
+  var url = '/m/' + SLUG + '/' + LOJA + '/t/' + tabela + (id ? '/' + id : '');
+  api(url, { method: id ? 'PUT' : 'POST', body: body }).then(function () { delete EDIT[tabela]; msg('Salvo.'); carregar(); }).catch(function (e) { if (e.message !== 'acesso negado') msg(e.message); });
+};
+window.editar = function (tabela, id) {
+  var f = acharForm(tabela); var r = f.registros.filter(function (x) { return x.id === id; })[0]; if (!r) return;
+  EDIT[tabela] = id; preencher(f, r);
+  document.getElementById('cancel-' + tabela).style.display = '';
+  document.getElementById('f-' + tabela + '-' + f.campos[0].k).scrollIntoView({ block: 'center' });
+};
+window.cancelar = function (tabela) { delete EDIT[tabela]; preencher(acharForm(tabela), null); document.getElementById('cancel-' + tabela).style.display = 'none'; };
+window.apagar = function (tabela, id) {
+  if (!confirm('Apagar este registro?')) return;
+  api('/m/' + SLUG + '/' + LOJA + '/t/' + tabela + '/' + id, { method: 'DELETE' }).then(function () { msg('Apagado.'); carregar(); }).catch(function (e) { msg(e.message); });
+};
+window.simular = function (url) {
+  var body = { preco: document.getElementById('simPreco').value, custo: document.getElementById('simCusto').value, desconto: document.getElementById('simDesc').value };
+  api('/m/' + SLUG + '/' + LOJA + url, { method: 'POST', body: body }).then(function (j) {
+    document.getElementById('simOut').innerHTML = blocos(j.blocos || []);
+  }).catch(function (e) { msg(e.message); });
+};
+window.subirFoto = function (tabela, k, input) {
+  if (!input.files || !input.files[0]) return;
+  var id = 'f-' + tabela + '-' + k; var st = document.getElementById(id + '-st'); st.textContent = 'enviando…';
+  var fd = new FormData(); fd.append('foto', input.files[0]);
+  api('/m/' + SLUG + '/' + LOJA + '/foto', { method: 'POST', body: fd }).then(function (j) { document.getElementById(id).value = j.url; st.textContent = 'foto enviada'; }).catch(function (e) { st.textContent = ''; msg(e.message); });
+};
+// --------------------------------------------------------- página
+function render() {
+  document.title = P.titulo + ' — Gestão';
+  document.getElementById('titulo').textContent = P.titulo;
+  document.getElementById('definicao').textContent = P.definicao;
+  var h = '<div class="seletor"><label>Loja<select id="selLoja" onchange="trocarLoja(this.value)">' + LOJAS.map(function (l) { return '<option value="' + esc(l.id) + '"' + (l.id === LOJA ? ' selected' : '') + '>' + esc(l.nome || l.name || l.code) + '</option>'; }).join('') + '</select></label>' +
+    '<label>De<input type="date" id="selDe" value="' + esc(P.periodo.de) + '"></label><label>Até<input type="date" id="selAte" value="' + esc(P.periodo.ate) + '"></label>' +
+    '<button class="btn sec" onclick="trocarPeriodo()">Ver período</button></div>' +
+    '<p class="muted">Período: ' + dataBR(P.periodo.de) + ' a ' + dataBR(P.periodo.ate) + ' (' + P.periodo.dias + ' dias). Período anterior: ' + dataBR(P.periodo.deAnt) + ' a ' + dataBR(P.periodo.ateAnt) + '.</p>';
+  app.innerHTML = h;
+  var out = '';
+  if (P.abertura.length) out += '<div class="card abertura">' + frases(P.abertura) + '</div>';
+  if (P.topo.length) out += '<div class="card">' + blocos(P.topo) + '</div>';
+  out += '<div class="card"><h2>Resumo</h2><table>' + P.resumo.map(function (r) { return '<tr><td><a href="#item-' + esc(r.id) + '" style="color:inherit">' + esc(r.nome) + '</a></td><td class="n"><b>' + fv(r.valor) + '</b></td></tr>'; }).join('') + '</table></div>';
+  P.itens.forEach(function (it, i) {
+    out += '<div class="card" id="item-' + esc(it.id) + '"><h2>' + (i + 1) + '. ' + esc(it.nome) + '</h2>' +
+      '<h3>O que é</h3><p>' + esc(it.oQueE.charAt(0).toUpperCase() + it.oQueE.slice(1)) + '</p>' +
+      '<h3>O que o estudo diz</h3>' + frases(it.estudo) + (it.formula ? '<p class="ref">' + esc(it.formula) + '</p>' : '') +
+      '<h3>Dado da loja</h3>' + (it.dadoDaLoja ? '<p class="ref">' + esc(it.dadoDaLoja) + '</p>' : '') + it.forms.map(formHtml).join('') +
+      '<h3>Situação</h3><div class="sit">' + blocos(it.situacao) + '</div></div>';
+  });
+  out += '<div class="card"><h2>Fontes</h2><ol>' + P.fontes.map(function (f) { return '<li><a href="' + esc(f) + '" target="_blank" rel="noopener noreferrer">' + esc(f) + '</a></li>'; }).join('') + '</ol></div>';
+  app.insertAdjacentHTML('afterend', out);
+  P.itens.forEach(function (it) { it.forms.forEach(function (f) { preencher(f, null); }); });
+}
+function limpar() { var n = app.nextSibling; while (n) { var p = n.nextSibling; if (n.nodeType === 1 && n.className !== 'msg') n.remove(); n = p; } }
+function carregar() {
+  var q = '?de=' + encodeURIComponent(DE || '') + '&ate=' + encodeURIComponent(ATE || '');
+  return api('/m/' + SLUG + '/' + LOJA + (DE || ATE ? q : '')).then(function (j) { P = j; EDIT = {}; limpar(); render(); }).catch(function (e) { if (e.message !== 'acesso negado') app.textContent = 'Erro: ' + e.message; });
+}
+window.trocarLoja = function (id) { LOJA = id; history.replaceState(null, '', '#' + id); carregar(); };
+window.trocarPeriodo = function () { DE = document.getElementById('selDe').value; ATE = document.getElementById('selAte').value; carregar(); };
+if (!token) negado('Faça login de administrador.');
+else api('/lojas').then(function (j) {
+  LOJAS = j.lojas || [];
+  if (!LOJAS.length) { app.textContent = 'Nenhuma loja cadastrada.'; return; }
+  var h = location.hash.slice(1);
+  LOJA = LOJAS.some(function (l) { return l.id === h; }) ? h : LOJAS[0].id;
+  carregar();
+}).catch(function (e) { if (e.message !== 'acesso negado') app.textContent = 'Erro: ' + e.message; });
+</script>
+</body>
+</html>

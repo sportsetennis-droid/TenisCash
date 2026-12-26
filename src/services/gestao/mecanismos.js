@@ -1,6 +1,8 @@
-// Gestão — mecanismos (cards da página /gestao).
-// Novo mecanismo = novo item nesta lista. Só entra card que já funciona.
+// Gestão — mecanismos (cards da página /gestao), na ordem da regra 1 da seção 16.
+// O 1º (Avaliação de ponto, seção 15) tem página própria; os outros vêm de ./m.
 'use strict';
+
+const { LISTA } = require('./m');
 
 module.exports = [
   {
@@ -10,4 +12,10 @@ module.exports = [
     itens: ['Área', 'Fluxo do local', 'Visibilidade', 'Vizinhos', 'Captura', 'Custo de ocupação', 'Conferência depois de abrir'],
     href: '/gestao/avaliacao-de-ponto',
   },
-];
+].concat(LISTA.map((m) => ({
+  id: m.slug,
+  titulo: m.titulo,
+  linha: m.definicao,
+  itens: m.itens.map((i) => i.nome),
+  href: '/gestao/' + m.slug,
+})));
