@@ -950,6 +950,8 @@ app.get(['/escala','/escala/'], (_req,res)=>{res.set('Cache-Control','no-store')
 app.use(require('./routes/gestao').redirecionarAcento);
 app.get(['/gestao','/gestao/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/gestao.html'),{cacheControl:false});});
 app.get(['/gestao/avaliacao-de-ponto','/gestao/avaliacao-de-ponto/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/gestao-avaliacao-ponto.html'),{cacheControl:false});});
+// Gestão (seção 16): mecanismos 2 a 16 usam a mesma página; só abre slug que existe
+app.get(['/gestao/:slug','/gestao/:slug/'], (req,res,next)=>{if(!require('./services/gestao/m').POR_SLUG.has(req.params.slug))return next();res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/gestao-mecanismo.html'),{cacheControl:false});});
 app.get(['/transferencia','/transferencia/'], (_req,res)=>{res.set('Cache-Control','no-store');res.sendFile(path.join(__dirname,'../public/transferencia.html'),{cacheControl:false});});
 app.use(express.static(path.join(__dirname, '../public'), {
   // ETag pro browser revalidar; imagens estáticas cacheiam normal,
@@ -2716,6 +2718,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   try {
     const prePonto = require('./middleware').prisma;
     require('./services/gestao/avaliacaoPonto').ensureSchema(prePonto).catch((e) => console.error('[gestao] schema:', e.message));
+    require('./services/gestao/esquema16').ensureSchema(prePonto).catch((e) => console.error('[gestao] schema 16:', e.message)); // seção 16
   } catch (e) {
     console.error('[gestao] falha ao iniciar:', e.message);
   }

@@ -16,6 +16,7 @@ const commissionEvidenceStore = require('../services/commissionEvidenceStore');
 const storeRadio = require('../services/storeRadio');
 const { commissionWindow, calculateRankingCommissions } = require('../services/rankingCommission');
 const recompra = require('../services/recompra');
+const { lerCamposVenda } = require('../services/gestao/vendaCampos');
 
 const { salesVisibility } = require('../services/salesVisibility');
 const { getRankingOwner } = require('../services/rankingOwner');
@@ -982,6 +983,12 @@ router.post('/sale', authMiddleware, sellerOnly, async (req, res) => {
       totalAmount = target;
     }
 
+    // Gestão (seção 16): origem e canal (opcionais) e motivo do desconto (obrigatório quando há desconto)
+    let camposGestao;
+    try { camposGestao = lerCamposVenda(req.body, discountApplied); } catch (e) {
+      return res.status(400).json({ error: e.message, code: 'CAMPO_VENDA' });
+    }
+
     // Cliente (opcional): busca por telefone
     let customer = null;
     if (customerPhone) {
@@ -1091,6 +1098,9 @@ router.post('/sale', authMiddleware, sellerOnly, async (req, res) => {
           status: 'completed',
           note: note || null,
           referralCode,
+          origem: camposGestao.origem,
+          canal: camposGestao.canal,
+          motivoDesconto: camposGestao.motivoDesconto,
           idemKey: idemKey || null,
           items: { create: persistedItems },
         },

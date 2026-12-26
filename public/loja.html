@@ -790,6 +790,32 @@
             <div style="font-size:11px;color:var(--text-muted);margin-top:4px;">Informe antes de finalizar. O código registra a origem e envia os 2% para fiscalização humana.</div>
           </div>
 
+          <!-- Gestão (seção 16): de onde o cliente veio e onde a venda começou (opcionais) -->
+          <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <label style="display:block;font-size:13px;font-weight:700;">Por quem você veio (opcional)
+              <select id="sellOrigem" style="width:100%;min-height:44px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:#1d1d1f;font-size:16px;box-sizing:border-box;">
+                <option value=""></option>
+                <option value="indicacao">Indicação de amigo ou família</option>
+                <option value="rede_social">Rede social</option>
+                <option value="avaliacao_internet">Avaliação na internet</option>
+                <option value="passou_na_frente">Passou na frente</option>
+                <option value="parceiro">Parceiro ou assessoria</option>
+                <option value="ja_era_cliente">Já era cliente</option>
+                <option value="outro">Outro</option>
+              </select>
+            </label>
+            <label style="display:block;font-size:13px;font-weight:700;">Onde a venda começou (opcional)
+              <select id="sellCanal" style="width:100%;min-height:44px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:#1d1d1f;font-size:16px;box-sizing:border-box;">
+                <option value=""></option>
+                <option value="loja">Loja</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="rede_social">Rede social</option>
+                <option value="site">Site</option>
+                <option value="outro">Outro</option>
+              </select>
+            </label>
+          </div>
+
           <div id="sellCpfBox" style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--border);">
             <label for="sellCustomerCpf" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:700;color:var(--text);margin-bottom:6px;">
               🧾 CPF/CNPJ na nota
@@ -900,6 +926,16 @@
             <button type="button" onclick="limparDesc()" style="padding:0 10px;height:40px;border:1px solid var(--border);background:#fff;border-radius:8px;font-size:13px;cursor:pointer;">limpar</button>
           </div>
           <div id="discHelper" style="font-size:12px;color:var(--text-muted);margin-top:4px;"></div>
+          <label id="sellMotivoBox" style="display:block;font-size:13px;font-weight:600;margin-top:8px;">Motivo do desconto (obrigatório quando há desconto)
+            <select id="sellMotivoDesconto" style="width:100%;min-height:44px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:#1d1d1f;font-size:16px;box-sizing:border-box;">
+              <option value=""></option>
+              <option value="regra_remarcacao">Regra de remarcação</option>
+              <option value="campanha">Campanha</option>
+              <option value="negociacao">Negociação</option>
+              <option value="defeito">Defeito</option>
+              <option value="outro">Outro</option>
+            </select>
+          </label>
         </div>
         <div id="sellSummary" style="margin-bottom:16px;"></div>
         <button class="btn" id="sellFinalize" onclick="finalizeSale()" disabled style="font-size:16px;padding:16px;">Finalizar venda</button>
@@ -3336,6 +3372,13 @@ async function finalizeSale() {
     document.getElementById('sellCustomerCpf').focus();
     return;
   }
+  // Gestão (seção 16): venda com desconto precisa do motivo
+  const _motivoDesc = document.getElementById('sellMotivoDesconto')?.value || '';
+  if (getDiscountRS() > 0 && !_motivoDesc) {
+    alert('Venda com desconto: escolha o motivo do desconto.');
+    document.getElementById('sellMotivoDesconto').focus();
+    return;
+  }
   const trackingMissing = [];
   if (!vendorId) trackingMissing.push('o vendedor que atendeu');
   if (!customer) trackingMissing.push('o cliente cadastrado');
@@ -3361,6 +3404,9 @@ async function finalizeSale() {
         // Nome na nota = campo "Nome do cliente na nota" (auto do cadastro ou digitado à mão).
         customerCpfName: (document.getElementById('sellCustomerNome')?.value || '').trim() || null,
         referralCode: (document.getElementById('sellReferralCode')?.value || '').trim() || null,
+        origem: document.getElementById('sellOrigem')?.value || null,
+        canal: document.getElementById('sellCanal')?.value || null,
+        motivoDesconto: getDiscountRS() > 0 ? (_motivoDesc || null) : null,
         ...cardData,
       }),
     });
@@ -3388,6 +3434,7 @@ async function finalizeSale() {
       document.getElementById('sellReferralCode').value = '';
       document.getElementById('sellTcUsed').value = 0;
       document.getElementById('sellDiscount').value = 0;
+      ['sellOrigem', 'sellCanal', 'sellMotivoDesconto'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
       document.getElementById('sellSearchInput').value = '';
       document.getElementById('sellSearchResults').innerHTML = '';
       const _inst = document.getElementById('sellInstallments'); if (_inst) _inst.value = '1';
@@ -3410,6 +3457,7 @@ async function finalizeSale() {
       document.getElementById('sellReferralCode').value = '';
       document.getElementById('sellTcUsed').value = 0;
       document.getElementById('sellDiscount').value = 0;
+      ['sellOrigem', 'sellCanal', 'sellMotivoDesconto'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
       document.getElementById('sellSearchInput').value = '';
       document.getElementById('sellSearchResults').innerHTML = '';
       renderCart(); loadDashboard();
