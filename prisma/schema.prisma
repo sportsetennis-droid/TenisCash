@@ -8447,12 +8447,17 @@ model GestaoMetaRede {
 
 // <<< gestao-16
 
-// Narrativa da marca (dono 26/12/2026): frases prontas da Sports & Tennis.
-// Regra em docs/narrativa-da-marca.md; trava das palavras proibidas em src/services/narrativa.js.
+// Narrativas das marcas (dono 26/12/2026): frases prontas de cada marca, separadas por `marca`.
+// esportes-e-tenis = Sports & Tennis (docs/narrativa-da-marca.md);
+// meta-fardamentos = Meta Fardamentos (docs/narrativa-meta-fardamentos.md). As marcas não se misturam.
 model MarcaFrase {
-  chave         String   @id
+  marca         String   @default("esportes-e-tenis")
+  chave         String
   texto         String
+  aprovada      Boolean  @default(true) // false = proposta, ainda sem aprovação do dono
   atualizadoPor String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @default(now()) @updatedAt
+
+  @@id([marca, chave])
 }
