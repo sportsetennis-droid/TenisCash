@@ -112,19 +112,19 @@ const cont = (data, hi, hf, passantes, entradas) => ({ data, horaInicio: hi, hor
     assert.deepStrictEqual(calc.conferencia({ dataAbertura: '2026-11-01' }, () => 85000, '2026-11').falta, ['venda prevista']);
   });
 
-  await t('12. loja sem nenhum registro → os 7 itens do resumo mostram falta dado', () => {
+  await t('12. loja sem nenhum registro → os 8 itens do resumo mostram falta dado', () => {
     const p = ponto.montar({ loja: { id: 's1' }, mesAtual: '2026-12' });
-    assert.deepStrictEqual(Object.keys(p.resumo), ['area', 'fluxo', 'visibilidade', 'vizinhos', 'captura', 'ocupacao', 'conferencia']);
+    assert.deepStrictEqual(Object.keys(p.resumo), ['area', 'fluxo', 'visibilidade', 'vizinhos', 'captura', 'ocupacao', 'conferencia', 'eixoRaio']);
     for (const [k, v] of Object.entries(p.resumo)) assert.strictEqual(v, null, k);
     const html = fs.readFileSync(path.join(__dirname, '../public/gestao-avaliacao-ponto.html'), 'utf8');
     assert.ok(/falta dado/.test(html));
   });
 
   await t('13. toda frase de "O que o estudo diz" tem link de fonte clicável', () => {
-    assert.strictEqual(textos.ITENS.length, 7);
+    assert.strictEqual(textos.ITENS.length, 8);
     for (const it of textos.ITENS) {
       assert.ok(it.estudo.length, it.titulo);
-      for (const e of it.estudo) assert.ok(/^https:\/\/\S+$/.test(e.fonte || ''), it.titulo + ': ' + e.frase);
+      for (const e of it.estudo) { if (e.nota) continue; assert.ok(/^https:\/\/\S+$/.test(e.fonte || ''), it.titulo + ': ' + e.frase); }
     }
     const html = fs.readFileSync(path.join(__dirname, '../public/gestao-avaliacao-ponto.html'), 'utf8');
     assert.ok(/<a [^>]*href="' \+ esc\(e\.fonte\)/.test(html), 'a página desenha a fonte como link');

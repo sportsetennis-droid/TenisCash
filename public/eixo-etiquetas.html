@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Eixo do Esporte — etiquetas</title>
+<style>
+  @page { size: A4; margin: 10mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif; background: #f5f5f7; color: #1d1d1f; }
+  .tela { font-family: -apple-system, 'Segoe UI', Inter, Roboto, sans-serif; max-width: 210mm; margin: 0 auto; padding: 14px; }
+  .tela h1 { font-size: 20px; margin: 0 0 8px; }
+  .tela .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .tela input { min-height: 40px; padding: 8px 10px; border: 1px solid #e5e5ea; border-radius: 9px; font-size: 15px; flex: 1; min-width: 200px; }
+  .tela button { min-height: 40px; padding: 8px 14px; border-radius: 10px; border: 0; background: #E5571E; color: #fff; font-weight: 800; cursor: pointer; }
+  .tela button.sec { background: #fff; color: #1d1d1f; border: 1px solid #e5e5ea; }
+  .res { background: #fff; border: 1px solid #e5e5ea; border-radius: 10px; max-height: 260px; overflow: auto; display: none; }
+  .res div { padding: 8px 10px; border-top: 1px solid #f0f0f0; cursor: pointer; font-size: 14px; } .res div:hover { background: #fff4ec; }
+  .aviso { color: #b06b00; font-weight: 700; font-size: 13px; }
+  .folha { background: #fff; width: 190mm; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
+  .etq { border: 1px dashed #bbb; padding: 4mm; height: 62mm; display: flex; flex-direction: column; gap: 2.2mm; break-inside: avoid; position: relative; }
+  .etq .nome { font-family: -apple-system, 'Segoe UI', Arial, sans-serif; font-size: 8pt; font-weight: 700; line-height: 1.15; color: #333; max-height: 2.4em; overflow: hidden; }
+  .etq .tit { font-weight: 800; font-size: 10pt; letter-spacing: .08em; text-align: center; }
+  .lin { border-radius: 1.6mm; text-align: center; font-weight: 800; letter-spacing: .04em; font-size: 10.5pt; padding: 1.4mm 1mm; border: .4mm solid; line-height: 1.1; }
+  .div { border-top: .5mm solid #1d1d1f; margin: .6mm 0; }
+  .semeixo { border: 1px dashed #bbb; padding: 4mm; height: 62mm; display: flex; align-items: center; justify-content: center; text-align: center; color: #b06b00; font-family: Arial, sans-serif; font-size: 10pt; font-weight: 700; }
+  .rm { position: absolute; top: 1mm; right: 1mm; border: 0; background: none; color: #d70015; cursor: pointer; font-size: 12px; }
+  @media print { body { background: #fff; } .tela, .rm { display: none !important; } .folha { width: 100%; } }
+</style>
+</head>
+<body>
+<div class="tela">
+  <h1>Etiquetas do Eixo do Esporte</h1>
+  <p style="font-size:13px;color:#555;margin:0 0 10px">Folha A4 com o bloco do eixo de cada produto, pronta para imprimir, cortar e colar na capa da etiqueta em livrinho. <a href="/admin/eixo">← Classificação</a></p>
+  <div class="bar">
+    <input id="busca" placeholder="Buscar produto para incluir (nome ou referência)">
+    <button onclick="window.print()">Imprimir</button>
+    <button class="sec" onclick="IDS=[];sinc();carregar()">Limpar folha</button>
+  </div>
+  <div class="res" id="res"></div>
+  <p id="msg" class="aviso"></p>
+</div>
+<div class="folha" id="folha"></div>
+<script>
+var TOKEN = localStorage.getItem('tc_admin_token') || localStorage.getItem('tc_token');
+var NOME = { PERFORMAR: 'PERFORMAR NO ESPORTE', PRATICAR: 'PRATICAR NO ESPORTE', COMECAR: 'COMEÇAR NO ESPORTE', VIVER: 'VIVER NO ESPORTE' };
+var VERBO = { PERFORMAR: 'PERFORMAR', PRATICAR: 'PRATICAR', COMECAR: 'COMEÇAR', VIVER: 'VIVER' };
+var IDS = (new URLSearchParams(location.search).get('ids') || '').split(',').filter(Boolean);
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function api(p) { return fetch('/api/eixo' + p, { cache: 'no-store', headers: { Authorization: 'Bearer ' + TOKEN } }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Erro'); return j; }); }); }
+function sinc() { history.replaceState(null, '', IDS.length ? '?ids=' + IDS.join(',') : location.pathname); }
+
+// bloco em pilha, como uma escada: Viver embaixo (a base), separado por uma linha
+function bloco(eixos, cfg) {
+  var linha = function (e) {
+    var on = eixos.indexOf(e) >= 0;
+    var st = on ? 'background:' + cfg.etiquetaCorAcesa + ';border-color:' + cfg.etiquetaCorAcesa + ';color:#fff' : 'background:#fff;border-color:' + cfg.etiquetaCorApagada + ';color:' + cfg.etiquetaCorApagada;
+    return '<div class="lin" style="' + st + '">' + (cfg.etiquetaVersao === 'curto' ? VERBO[e] : NOME[e]) + '</div>';
+  };
+  return (cfg.etiquetaVersao === 'curto' ? '<div class="tit">NO ESPORTE</div>' : '') +
+    linha('PERFORMAR') + linha('PRATICAR') + linha('COMECAR') + '<div class="div"></div>' + linha('VIVER');
+}
+function carregar() {
+  var f = document.getElementById('folha'), m = document.getElementById('msg');
+  if (!TOKEN) { m.innerHTML = 'Faça login de administrador em <a href="/admin.html">/admin.html</a>.'; return; }
+  if (!IDS.length) { f.innerHTML = ''; m.textContent = 'Nenhum produto na folha. Busque acima ou selecione na classificação.'; return; }
+  api('/admin/etiquetas?ids=' + IDS.join(',')).then(function (j) {
+    var sem = j.produtos.filter(function (p) { return !p.eixos.length; }).length;
+    m.textContent = j.produtos.length + ' produtos na folha' + (sem ? ' · ' + sem + ' sem eixo (não geram bloco)' : '');
+    f.innerHTML = j.produtos.map(function (p) {
+      var rm = '<button class="rm" title="Tirar da folha" onclick="tirar(\'' + p.id + '\')">✕</button>';
+      if (!p.eixos.length) return '<div class="semeixo" style="position:relative">' + rm + 'produto sem eixo<br><span style="font-weight:400;color:#555">' + esc(p.nome) + '</span></div>';
+      return '<div class="etq">' + rm + '<div class="nome">' + esc(p.nome) + '</div>' + bloco(p.eixos, j.config) + '</div>';
+    }).join('');
+  }).catch(function (e) { m.textContent = e.message; });
+}
+function tirar(id) { IDS = IDS.filter(function (x) { return x !== id; }); sinc(); carregar(); }
+var t; document.getElementById('busca').oninput = function () {
+  var q = this.value.trim(), res = document.getElementById('res');
+  clearTimeout(t);
+  if (q.length < 2) { res.style.display = 'none'; return; }
+  t = setTimeout(function () {
+    api('/admin/produtos?limite=20&busca=' + encodeURIComponent(q)).then(function (j) {
+      res.style.display = 'block';
+      res.innerHTML = j.produtos.map(function (p) { return '<div onclick="incluir(\'' + p.id + '\')">' + esc(p.nome) + ' <span style="color:#8e8e93">· ' + (p.eixos.length ? p.eixos.join(', ') : 'sem eixo') + '</span></div>'; }).join('') || '<div>Nada encontrado</div>';
+    });
+  }, 300);
+};
+function incluir(id) { if (IDS.indexOf(id) < 0) IDS.push(id); sinc(); document.getElementById('res').style.display = 'none'; document.getElementById('busca').value = ''; carregar(); }
+carregar();
+</script>
+</body>
+</html>

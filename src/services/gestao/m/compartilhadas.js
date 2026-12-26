@@ -19,7 +19,17 @@ const TRANSFERENCIA = {
     { k: 'lojaDestino', t: 'text', rot: 'Loja de destino' },
     { k: 'semanaVida', t: 'int', rot: 'Semana de vida do modelo', min: 0, max: 520 },
     { k: 'virouVenda', t: 'bool', rot: 'Virou venda' },
+    // seção 18, item 6.5: teste antes de cortar
+    { k: 'testeEixo', t: 'bool', rot: 'Teste do eixo (antes de cortar)' },
+    { k: 'eixoTeste', t: 'enum', rot: 'Eixo do teste', ops: [['COMECAR', 'Começar'], ['PRATICAR', 'Praticar'], ['PERFORMAR', 'Performar'], ['VIVER', 'Viver']] },
+    { k: 'testeInicio', t: 'date', rot: 'Início do teste' },
+    { k: 'testeFim', t: 'date', rot: 'Fim do teste (vazio = 4 semanas)' },
   ],
+  validar: (r) => {
+    if (r.testeEixo === true && (!r.eixoTeste || !r.testeInicio)) return 'Teste do eixo: informe o eixo e o início do teste.';
+    if (r.testeInicio && r.testeFim && r.testeFim < r.testeInicio) return 'O fim do teste não pode ser antes do início.';
+    return null;
+  },
 };
 
 // Mecanismo 7, item "categorias": lido pelo 8 e pelo 13

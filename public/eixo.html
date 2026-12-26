@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Eixo do Esporte — classificação</title>
+<style>
+  :root { --o: #E5571E; --tx: #1d1d1f; --tx2: #555; --tx3: #8e8e93; --line: #e5e5ea; --bg: #f5f5f7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, 'Segoe UI', Inter, Roboto, sans-serif; background: var(--bg); color: var(--tx); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header { background: #111; color: #fff; padding: 16px 18px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 20px; margin: 0; } header a { color: #fff; opacity: .8; font-size: 13px; }
+  .cont { background: var(--o); color: #fff; border-radius: 999px; padding: 6px 12px; font-weight: 800; font-size: 13px; margin-left: auto; }
+  main { max-width: 1200px; margin: 0 auto; padding: 14px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+  label.f { font-size: 12px; font-weight: 700; color: var(--tx2); display: flex; flex-direction: column; gap: 4px; }
+  select, input[type=text], input[type=number], textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; font-size: 15px; background: #fff; color: var(--tx); font-family: inherit; }
+  textarea { min-height: 110px; }
+  .btn { min-height: 42px; padding: 9px 16px; border-radius: 10px; border: 0; background: var(--o); color: #fff; font-weight: 800; font-size: 14px; cursor: pointer; }
+  .btn.sec { background: #fff; color: var(--tx); border: 1px solid var(--line); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .crit { background: #fff8f3; border: 1px solid #f6c9b3; }
+  .crit h3 { margin: 0 0 6px; font-size: 15px; } .falta { color: #b06b00; font-weight: 700; }
+  .lote { position: sticky; top: 0; z-index: 5; display: none; background: #111; color: #fff; border-color: #111; }
+  .lote.on { display: block; }
+  .row { display: grid; grid-template-columns: 26px 56px 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .row img, .row .ph { width: 56px; height: 56px; object-fit: contain; border-radius: 8px; background: #f2f2f4; }
+  .nm { font-weight: 700; font-size: 14px; } .mt { font-size: 12px; color: var(--tx3); margin-top: 2px; }
+  .ctl { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+  .chip { border: 1.5px solid #c7c7cc; color: #8e8e93; border-radius: 8px; padding: 6px 9px; font-size: 12px; font-weight: 800; cursor: pointer; user-select: none; min-height: 34px; background: #fff; }
+  .chip.on { background: var(--o); border-color: var(--o); color: #fff; }
+  .chip.viver { margin-left: 6px; }
+  .niv { display: flex; gap: 6px; align-items: center; }
+  .niv select { min-height: 36px; width: 140px; font-size: 13px; }
+  .pri { font-size: 11px; color: var(--tx2); }
+  .err { color: #d70015; font-size: 12px; font-weight: 700; }
+  .ok { color: #0a843d; font-size: 12px; font-weight: 700; }
+  .pag { display: flex; gap: 8px; justify-content: center; align-items: center; margin-top: 10px; }
+  .cfg { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; align-items: end; }
+  details summary { cursor: pointer; font-weight: 800; }
+  .regra { font-size: 13px; color: var(--tx2); line-height: 1.5; }
+  @media (max-width: 700px) { .row { grid-template-columns: 26px 48px 1fr; } .row .ctl { grid-column: 1 / -1; align-items: stretch; } .chips { justify-content: flex-start; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Eixo do Esporte</h1>
+  <a href="/admin.html">← Admin</a>
+  <a href="/admin/eixo/etiquetas" id="lnkEtq">Etiquetas</a>
+  <span class="cont" id="contador">…</span>
+</header>
+<main>
+  <div class="card regra">
+    <b>Regra (Decisão do Douglas):</b> o eixo é decidido por quem usa o produto e para quê, não pela sola.
+    Viver = linha casual (só Viver). Começar = Começar. Praticar = Começar e Praticar. Performar = as três fases.
+    Exceções: placa de carbono e produtos muito fortes de performance = só Performar; pós-treino = só Praticar. Produto de fase não acende Viver.
+  </div>
+
+  <div class="card">
+    <div class="filtros">
+      <label class="f">Esporte<select id="fEsp"></select></label>
+      <label class="f">Marca<select id="fMarca"></select></label>
+      <label class="f">Categoria<select id="fCat"></select></label>
+      <label class="f">Eixo<select id="fEixo">
+        <option value="">Todos</option><option value="SEM">Sem eixo</option>
+        <option value="VIVER">Viver</option><option value="COMECAR">Começar</option><option value="PRATICAR">Praticar</option><option value="PERFORMAR">Performar</option>
+      </select></label>
+      <label class="f">Busca<input type="text" id="fBusca" placeholder="nome ou referência"></label>
+    </div>
+  </div>
+
+  <div class="card crit" id="crit" style="display:none"></div>
+
+  <div class="card lote" id="lote">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <b id="loteN">0 selecionados</b>
+      <span class="niv"><select id="loteNivel"><option value="">Nível…</option><option value="VIVER">Viver</option><option value="COMECAR">Começar</option><option value="PRATICAR">Praticar</option><option value="PERFORMAR">Performar</option></select></span>
+      <span class="chips" id="loteChips"></span>
+      <button class="btn" id="loteSalvar" onclick="salvarLote()">Aplicar</button>
+      <button class="btn sec" onclick="limparSel()">Limpar</button>
+      <span id="loteMsg"></span>
+    </div>
+  </div>
+
+  <div class="card"><div id="lista">Carregando…</div><div class="pag" id="pag"></div></div>
+
+  <div class="card">
+    <details><summary>Configuração</summary>
+      <div class="cfg" style="margin-top:12px">
+        <label class="f">Prazo do nível calculado (dias)<input type="number" id="cPrazo" min="30" max="730"></label>
+        <label class="f">Duração do teste antes de cortar (semanas)<input type="number" id="cSem" min="1" max="26"></label>
+        <label class="f">Cor da linha acesa<input type="text" id="cAcesa" placeholder="#E5571E"></label>
+        <label class="f">Cor da linha apagada<input type="text" id="cApagada" placeholder="#9A9A9A"></label>
+        <label class="f">Nome na etiqueta<select id="cVersao"><option value="completo">Completo (com "no Esporte")</option><option value="curto">Curto ("NO ESPORTE" uma vez)</option></select></label>
+        <div><button class="btn" onclick="salvarCfg()">Salvar</button> <span id="cMsg"></span></div>
+      </div>
+      <p class="regra" style="margin-top:10px">Proposta inicial (editável): acesa = laranja da marca com letra branca; apagada = contorno cinza com letra cinza. Prazo padrão do nível: 6 meses (180 dias). Teste padrão: 4 semanas.</p>
+    </details>
+  </div>
+</main>
+<script>
+var TOKEN = localStorage.getItem('tc_admin_token') || localStorage.getItem('tc_token');
+var EIXOS = ['VIVER', 'COMECAR', 'PRATICAR', 'PERFORMAR'];
+var CURTO = { VIVER: 'Viver', COMECAR: 'Começar', PRATICAR: 'Praticar', PERFORMAR: 'Performar' };
+var FASES = ['COMECAR', 'PRATICAR', 'PERFORMAR'];
+var F = null, PAGINA = 1, DADOS = null, SEL = {}, ESTADO = {}, LOTE = [];
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function api(p, opt) {
+  opt = opt || {};
+  var h = { Authorization: 'Bearer ' + TOKEN };
+  if (opt.body) { h['Content-Type'] = 'application/json'; opt.body = JSON.stringify(opt.body); }
+  return fetch('/api/eixo' + p, Object.assign({ cache: 'no-store' }, opt, { headers: h })).then(function (r) {
+    return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Erro'); return j; });
+  });
+}
+function doNivel(n) { if (n === 'VIVER') return ['VIVER']; var i = FASES.indexOf(n); return i < 0 ? [] : FASES.slice(0, i + 1); }
+function principal(e) { if (!e.length) return null; var f = e.filter(function (x) { return FASES.indexOf(x) >= 0; }); return f.length ? f[f.length - 1] : 'VIVER'; }
+function nivelDe(e) { return principal(e) || ''; }
+function ordena(e) { return EIXOS.filter(function (x) { return e.indexOf(x) >= 0; }); }
+function opts(lista, vazio) { return '<option value="">' + vazio + '</option>' + lista.map(function (v) { return '<option>' + esc(v) + '</option>'; }).join(''); }
+
+function start() {
+  if (!TOKEN) { document.getElementById('lista').innerHTML = 'Faça login de administrador em <a href="/admin.html">/admin.html</a>.'; return; }
+  api('/admin/filtros').then(function (j) {
+    F = j;
+    document.getElementById('fEsp').innerHTML = '<option value="">Todos</option>' + j.esportes.map(function (e) { return '<option value="' + esc(e.esporte) + '">' + esc(e.esporte) + ' (' + e.produtos + ')' + (e.criterio ? '' : ' · falta critério') + '</option>'; }).join('');
+    document.getElementById('fMarca').innerHTML = opts(j.marcas, 'Todas');
+    document.getElementById('fCat').innerHTML = opts(j.categorias, 'Todas');
+    contador(j.contador);
+    ['fEsp', 'fMarca', 'fCat', 'fEixo'].forEach(function (id) { document.getElementById(id).onchange = function () { PAGINA = 1; carregar(); }; });
+    var t; document.getElementById('fBusca').oninput = function () { clearTimeout(t); t = setTimeout(function () { PAGINA = 1; carregar(); }, 350); };
+    carregar(); cfg();
+  }).catch(function (e) { document.getElementById('lista').textContent = e.message; });
+}
+function contador(c) { document.getElementById('contador').textContent = c.comEixo + ' de ' + c.ativos + ' com eixo (' + (c.pct == null ? '—' : c.pct.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })) + '%)'; }
+
+function criterio() {
+  var esp = document.getElementById('fEsp').value, box = document.getElementById('crit');
+  if (!esp) { box.style.display = 'none'; return; }
+  var e = F.esportes.filter(function (x) { return x.esporte === esp; })[0] || {};
+  box.style.display = 'block';
+  box.innerHTML = '<h3>Critério de ' + esc(esp) + '</h3>' +
+    (e.criterio ? '<p class="regra" style="white-space:pre-wrap">' + esc(e.criterio.texto) + '</p><p class="mt">Atualizado por ' + esc(e.criterio.atualizadoPor || '—') + '</p>' : '<p class="falta">falta critério deste esporte</p>') +
+    '<details><summary>' + (e.criterio ? 'Editar critério' : 'Escrever critério') + '</summary><p class="regra">O que põe um produto deste esporte em cada nível e o que vai para Viver. Escrito pelo Douglas.</p>' +
+    '<textarea id="critTxt">' + esc(e.criterio ? e.criterio.texto : '') + '</textarea><div style="margin-top:8px"><button class="btn" onclick="salvarCrit()">Salvar critério</button> <span id="critMsg"></span></div></details>';
+}
+function salvarCrit() {
+  var esp = document.getElementById('fEsp').value;
+  api('/admin/criterio', { method: 'PUT', body: { esporte: esp, texto: document.getElementById('critTxt').value } }).then(function () {
+    return api('/admin/filtros');
+  }).then(function (j) { F = j; criterio(); }).catch(function (e) { document.getElementById('critMsg').innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
+}
+
+function carregar() {
+  criterio();
+  var q = { esporte: val('fEsp'), marca: val('fMarca'), categoria: val('fCat'), eixo: val('fEixo'), busca: val('fBusca'), pagina: PAGINA, limite: 60 };
+  var qs = Object.keys(q).filter(function (k) { return q[k]; }).map(function (k) { return k + '=' + encodeURIComponent(q[k]); }).join('&');
+  document.getElementById('lista').textContent = 'Carregando…';
+  api('/admin/produtos?' + qs).then(function (j) { DADOS = j; ESTADO = {}; j.produtos.forEach(function (p) { ESTADO[p.id] = p.eixos.slice(); }); render(); })
+    .catch(function (e) { document.getElementById('lista').textContent = e.message; });
+}
+function val(id) { return document.getElementById(id).value.trim(); }
+
+function chipsHtml(id, eixos, onclick) {
+  return ['COMECAR', 'PRATICAR', 'PERFORMAR', 'VIVER'].map(function (e) {
+    return '<span class="chip' + (eixos.indexOf(e) >= 0 ? ' on' : '') + (e === 'VIVER' ? ' viver' : '') + '" onclick="' + onclick + '(\'' + id + '\',\'' + e + '\')">' + CURTO[e] + '</span>';
+  }).join('');
+}
+function render() {
+  var l = document.getElementById('lista');
+  if (!DADOS.produtos.length) { l.innerHTML = '<p>Nenhum produto neste filtro.</p>'; document.getElementById('pag').innerHTML = ''; return; }
+  l.innerHTML = DADOS.produtos.map(function (p) {
+    var e = ESTADO[p.id];
+    return '<div class="row" id="r-' + p.id + '"><input type="checkbox" ' + (SEL[p.id] ? 'checked' : '') + ' onchange="sel(\'' + p.id + '\',this.checked)" style="width:20px;height:20px">' +
+      (p.foto ? '<img src="' + esc(p.foto) + '" loading="lazy" alt="">' : '<div class="ph"></div>') +
+      '<div><div class="nm">' + esc(p.nome) + '</div><div class="mt">' + esc(p.marca) + ' · ' + esc(p.categoria) + ' · ' + esc(p.esporte || 'sem esporte') + ' · ref ' + esc(p.ref) + '</div></div>' +
+      '<div class="ctl"><div class="niv"><select onchange="nivel(\'' + p.id + '\',this.value)"><option value="">Sem eixo</option>' + EIXOS.map(function (n) { return '<option value="' + n + '"' + (nivelDe(e) === n ? ' selected' : '') + '>' + CURTO[n] + '</option>'; }).join('') + '</select>' +
+      '<button class="btn" style="min-height:36px;padding:6px 12px" onclick="salvar(\'' + p.id + '\')">Salvar</button></div>' +
+      '<div class="chips">' + chipsHtml(p.id, e, 'toggle') + '</div><div class="pri" id="m-' + p.id + '">' + (principal(e) ? 'Eixo principal: ' + CURTO[principal(e)] : '<span class="falta">sem eixo</span>') + '</div></div></div>';
+  }).join('');
+  var tp = Math.ceil(DADOS.total / DADOS.limite);
+  document.getElementById('pag').innerHTML = tp > 1 ? '<button class="btn sec" ' + (PAGINA <= 1 ? 'disabled' : '') + ' onclick="PAGINA--;carregar()">‹</button> ' + PAGINA + ' de ' + tp + ' (' + DADOS.total + ' produtos) <button class="btn sec" ' + (PAGINA >= tp ? 'disabled' : '') + ' onclick="PAGINA++;carregar()">›</button>' : DADOS.total + ' produtos';
+}
+function redesenha(id) {
+  var e = ESTADO[id], r = document.getElementById('r-' + id);
+  r.querySelector('.chips').innerHTML = chipsHtml(id, e, 'toggle');
+  r.querySelector('select').value = nivelDe(e);
+  document.getElementById('m-' + id).innerHTML = principal(e) ? 'Eixo principal: ' + CURTO[principal(e)] : '<span class="falta">sem eixo</span>';
+}
+function nivel(id, n) { ESTADO[id] = doNivel(n); redesenha(id); }
+function toggle(id, e) {
+  var at = ESTADO[id], i = at.indexOf(e);
+  if (i >= 0) at.splice(i, 1); else at.push(e);
+  ESTADO[id] = ordena(at); redesenha(id);
+}
+function salvar(id) {
+  var m = document.getElementById('m-' + id);
+  api('/admin/produtos', { method: 'PUT', body: { ids: [id], eixos: ESTADO[id] } }).then(function (j) {
+    m.innerHTML = '<span class="ok">Salvo' + (j.principal ? ' · eixo principal ' + CURTO[j.principal] : ' · sem eixo') + '</span>';
+    return api('/admin/filtros').then(function (f) { F = f; contador(f.contador); });
+  }).catch(function (e) { m.innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
+}
+
+function sel(id, on) { if (on) SEL[id] = true; else delete SEL[id]; loteUi(); }
+function limparSel() { SEL = {}; render(); loteUi(); }
+function loteUi() {
+  var n = Object.keys(SEL).length, b = document.getElementById('lote');
+  b.classList.toggle('on', n > 0);
+  document.getElementById('loteN').textContent = n + (n === 1 ? ' selecionado' : ' selecionados');
+  document.getElementById('lnkEtq').href = '/admin/eixo/etiquetas' + (n ? '?ids=' + Object.keys(SEL).join(',') : '');
+  document.getElementById('loteChips').innerHTML = chipsHtml('L', LOTE, 'toggleLote');
+}
+document.getElementById('loteNivel').onchange = function () { LOTE = doNivel(this.value); loteUi(); };
+function toggleLote(_, e) { var i = LOTE.indexOf(e); if (i >= 0) LOTE.splice(i, 1); else LOTE.push(e); LOTE = ordena(LOTE); loteUi(); }
+function salvarLote() {
+  var ids = Object.keys(SEL), msg = document.getElementById('loteMsg');
+  if (!confirm('Aplicar ' + (LOTE.length ? LOTE.map(function (e) { return CURTO[e]; }).join(', ') : 'SEM EIXO') + ' em ' + ids.length + ' produtos?')) return;
+  api('/admin/produtos', { method: 'PUT', body: { ids: ids, eixos: LOTE } }).then(function (j) {
+    msg.innerHTML = '<span class="ok">' + j.salvos + ' salvos</span>'; SEL = {}; loteUi(); carregar();
+    return api('/admin/filtros').then(function (f) { F = f; contador(f.contador); });
+  }).catch(function (e) { msg.innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
+}
+
+function cfg() {
+  api('/admin/config').then(function (c) {
+    document.getElementById('cPrazo').value = c.nivelPrazoDias; document.getElementById('cSem').value = c.testeSemanas;
+    document.getElementById('cAcesa').value = c.etiquetaCorAcesa; document.getElementById('cApagada').value = c.etiquetaCorApagada;
+    document.getElementById('cVersao').value = c.etiquetaVersao;
+  });
+}
+function salvarCfg() {
+  var b = { nivelPrazoDias: val('cPrazo'), testeSemanas: val('cSem'), etiquetaCorAcesa: val('cAcesa'), etiquetaCorApagada: val('cApagada'), etiquetaVersao: val('cVersao') };
+  api('/admin/config', { method: 'PUT', body: b }).then(function () { document.getElementById('cMsg').innerHTML = '<span class="ok">Salvo</span>'; cfg(); })
+    .catch(function (e) { document.getElementById('cMsg').innerHTML = '<span class="err">' + esc(e.message) + '</span>'; });
+}
+start();
+</script>
+</body>
+</html>

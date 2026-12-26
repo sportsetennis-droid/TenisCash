@@ -17,6 +17,7 @@ const storeRadio = require('../services/storeRadio');
 const { commissionWindow, calculateRankingCommissions } = require('../services/rankingCommission');
 const recompra = require('../services/recompra');
 const { lerCamposVenda } = require('../services/gestao/vendaCampos');
+const eixoBanco = require('../services/eixo/banco');
 
 const { salesVisibility } = require('../services/salesVisibility');
 const { getRankingOwner } = require('../services/rankingOwner');
@@ -988,6 +989,11 @@ router.post('/sale', authMiddleware, sellerOnly, async (req, res) => {
     try { camposGestao = lerCamposVenda(req.body, discountApplied); } catch (e) {
       return res.status(400).json({ error: e.message, code: 'CAMPO_VENDA' });
     }
+    // Eixo do Esporte (seção 18): nível de movimento confirmado, compra para a própria pessoa, iniciante
+    let camposEixo;
+    try { camposEixo = eixoBanco.lerCamposEixo(req.body); } catch (e) {
+      return res.status(400).json({ error: e.message, code: 'CAMPO_VENDA' });
+    }
 
     // Cliente (opcional): busca por telefone
     let customer = null;
@@ -1422,6 +1428,12 @@ router.post('/sale', authMiddleware, sellerOnly, async (req, res) => {
     }
 
     const persistedSale = await prisma.sale.findUnique({ where: { id: result.sale.id }, select: { status: true } });
+    // Eixo do Esporte (seção 18): grava os campos e cria iniciante, sinal de desistência e "recomeçou".
+    // Falha aqui não desfaz a venda: só fica no log.
+    await eixoBanco.registrarVenda(prisma, {
+      saleId: result.sale.id, sellerId: result.sale.sellerId, storeId: activeStoreId,
+      clienteId: result.sale.customerUserId || (result.sale.clientId ? 'c:' + result.sale.clientId : null), campos: camposEixo,
+    }).catch((err) => console.error('[eixo] venda', result.sale.id, err.message));
     if (persistedSale?.status === 'pending_payment') {
       await relationshipCommission.markJourneyPaymentPending(prisma, result.sale.id).catch(() => {});
     }

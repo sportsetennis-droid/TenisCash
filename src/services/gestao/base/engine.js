@@ -39,7 +39,7 @@ function montar(mod, { loja, ctx, registros = {}, calc = {}, vendedores = [] }) 
     loja, periodo: ctx,
     resumo: mod.itens.map((it) => ({ id: it.id, nome: it.nome, valor: resumo[it.id] == null ? null : resumo[it.id] })),
     itens: mod.itens.map((it) => ({
-      id: it.id, nome: it.nome, oQueE: it.oQueE, estudo: it.estudo || [], formula: it.formula || null,
+      id: it.id, nome: it.nome, oQueE: it.oQueE, estudo: it.estudo || [], formula: it.formula || null, decisao: it.decisao || null,
       dadoDaLoja: it.dadoDaLoja || null,
       forms: (mod.tabelas || []).filter((t) => t.item === it.id).map((t) => Object.assign(tabelas.formMeta(t), { registros: registros[t.nome] || [] })),
       situacao: sit[it.id] && sit[it.id].length ? sit[it.id] : falta(),

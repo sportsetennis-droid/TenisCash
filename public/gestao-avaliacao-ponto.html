@@ -111,8 +111,9 @@ function bloco(it, dado, situacao) {
   if (it.lista) oq += '<ul>' + it.lista.map(function (l) { return '<li><b>' + esc(l[0]) + ':</b> ' + esc(l[1]) + '</li>'; }).join('') + '</ul>';
   if (it.formula) oq += '<p><b>Conta:</b> ' + esc(it.formula) + '</p>';
   var est = '<h3>O que o estudo diz</h3><ul class="estudo">' + it.estudo.map(function (e) {
-    return '<li>' + esc(e.frase) + ' <a href="' + esc(e.fonte) + '" target="_blank" rel="noopener noreferrer">fonte</a></li>';
+    return '<li>' + esc(e.frase || e.nota) + (e.fonte ? ' <a href="' + esc(e.fonte) + '" target="_blank" rel="noopener noreferrer">fonte</a>' : '') + '</li>';
   }).join('') + '</ul>';
+  if (it.decisao) est += '<h3>Decisão do Douglas</h3><p>' + esc(it.decisao) + '</p>';
   return '<div class="card" id="item-' + it.id + '"><h2>' + esc(it.titulo) + '</h2>' + oq + est +
     '<h3>Dado da loja</h3>' + dado + '<h3>Situação</h3><div class="sit">' + situacao + '</div></div>';
 }
@@ -128,6 +129,7 @@ function resumoHtml() {
     ['Captura', r.captura ? PCT(r.captura.pct) + ' <span class="muted">(semana ' + esc(r.captura.semana) + ')</span>' : FD, 'captura'],
     ['Custo de ocupação', r.ocupacao ? '<span class="dot ' + r.ocupacao.cor + '"></span>' + PCT(r.ocupacao.pct) + ' <span class="muted">(' + MES(r.ocupacao.mes) + ')</span>' : FD, 'ocupacao'],
     ['Conferência depois de abrir', r.conferencia ? PCT(r.conferencia.pct) + ' do previsto <span class="muted">(' + MES(r.conferencia.mes) + (r.conferencia.parcial ? ', mês em andamento' : '') + ')</span>' : FD, 'conferencia'],
+    ['Eixo do raio', r.eixoRaio ? nome(P.opcoes.eixos, r.eixoRaio.eixoPrincipal) + (r.eixoRaio.eixoSecundario ? ' <span class="muted">(segundo: ' + nome(P.opcoes.eixos, r.eixoRaio.eixoSecundario) + ')</span>' : '') : FD, 'eixoRaio'],
   ];
   return '<table>' + linhas.map(function (l) { return '<tr class="click" onclick="document.getElementById(\'item-' + l[2] + '\').scrollIntoView({behavior:\'smooth\'})"><th style="width:230px">' + l[0] + '</th><td>' + l[1] + '</td></tr>'; }).join('') + '</table>';
 }
@@ -162,14 +164,15 @@ function salvarArea() {
 }
 
 // lista genérica (concorrentes, mix, vizinhos)
-var SELECTS = { posicao: function () { return P.opcoes.posicoes; }, mesmoCliente: function () { return P.opcoes.mesmoCliente; } };
+var SELECTS = { posicao: function () { return P.opcoes.posicoes; }, mesmoCliente: function () { return P.opcoes.mesmoCliente; },
+  eixoPrincipal: function () { return P.opcoes.eixos; }, eixoSecundario: function () { return P.opcoes.eixos; } };
 function listaHtml(lista, linhas, cols) {
   var cel = function (c, r) { return SELECTS[c[0]] ? nome(SELECTS[c[0]](), r[c[0]]) : T(r[c[0]]); };
   var t = linhas.length ? '<table><tr>' + cols.map(function (c) { return '<th>' + c[1] + '</th>'; }).join('') + '<th></th></tr>' +
     linhas.map(function (r) { return '<tr>' + cols.map(function (c) { return '<td>' + cel(c, r) + '</td>'; }).join('') + '<td><button class="x" title="Apagar" onclick="apagar(\'' + lista + '\',\'' + r.id + '\')">✕</button></td></tr>'; }).join('') + '</table>' : '<p>' + FD + '</p>';
   var f = '<div class="form">' + cols.map(function (c) {
     var id = 'l-' + lista + '-' + c[0];
-    return '<label>' + c[1] + (SELECTS[c[0]] ? '<select id="' + id + '">' + opt(SELECTS[c[0]]()) + '</select>' : '<input id="' + id + '">') + '</label>';
+    return '<label>' + c[1] + (SELECTS[c[0]] ? '<select id="' + id + '">' + opt(SELECTS[c[0]]()) + '</select>' : '<input id="' + id + '"' + (c[2] ? ' type="' + c[2] + '"' : '') + '>') + '</label>';
   }).join('') + '<div><button class="btn sec" onclick="adicionar(\'' + lista + '\',' + esc(JSON.stringify(cols.map(function (c) { return c[0]; }))) + ')">Adicionar</button></div></div>';
   return t + f;
 }
@@ -246,6 +249,17 @@ function enviarFoto() {
   salvar('/foto', fd, 'POST');
 }
 function apagarFoto(url) { if (confirm('Apagar esta foto?')) salvar('/foto?url=' + encodeURIComponent(url), undefined, 'DELETE'); }
+
+// seção 18, item 7: eixo do raio
+function eixoRaioHtml() {
+  var e = P.eixoRaio || { lista: [], atual: null };
+  var viz = P.vizinhos.lista.length ? '<p class="muted">Vizinhos já registrados: ' + P.vizinhos.lista.map(function (v) { return esc(v.nome) + (v.tipo ? ' (' + esc(v.tipo) + ')' : ''); }).join(', ') + '</p>' : '';
+  var dado = listaHtml('eixoRaio', e.lista, [['eixoPrincipal', 'Eixo principal do raio'], ['eixoSecundario', 'Segundo eixo (opcional)'], ['motivo', 'Motivo (o que existe no raio)'], ['data', 'Data', 'date']]) + viz;
+  var sit = !e.atual ? FD : '<div class="big">' + nome(P.opcoes.eixos, e.atual.eixoPrincipal) + '</div>' +
+    (e.atual.eixoSecundario ? '<div class="muted">segundo eixo: ' + nome(P.opcoes.eixos, e.atual.eixoSecundario) + '</div>' : '') +
+    '<p class="muted">Registrado em ' + DATA(e.atual.data) + '. Depois da abertura, a comparação com a venda real fica no card Eixo do Esporte.</p>';
+  return bloco(item('eixoRaio'), dado, sit);
+}
 
 function vizinhosHtml() {
   var z = P.vizinhos;
@@ -331,7 +345,7 @@ function render() {
     return '<option value="' + l.id + '"' + (l.id === LOJA ? ' selected' : '') + '>' + esc(l.code + ' · ' + l.name + (l.mall ? ' (' + l.mall + ')' : '')) + '</option>';
   }).join('') + '</select></div>';
   app.outerHTML = '<div id="app">' + '<div class="card">' + sel + '<h3>Resumo da loja</h3>' + resumoHtml() + '</div>' +
-    areaHtml() + fluxoHtml() + visibilidadeHtml() + vizinhosHtml() + capturaHtml() + ocupacaoHtml() + conferenciaHtml() + fontesHtml() + '</div>';
+    areaHtml() + fluxoHtml() + visibilidadeHtml() + vizinhosHtml() + capturaHtml() + ocupacaoHtml() + conferenciaHtml() + eixoRaioHtml() + fontesHtml() + '</div>';
   app = document.getElementById('app');
 }
 start();

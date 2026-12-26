@@ -822,6 +822,38 @@
             </label>
           </div>
 
+          <!-- Eixo do Esporte (seção 18): nível de movimento da pessoa, já preenchido pelo histórico; o vendedor pergunta e confirma -->
+          <div id="sellEixoBox" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);">
+            <div style="font-size:13px;font-weight:700;">Nível de movimento</div>
+            <div style="font-size:13px;color:var(--text-muted);margin:2px 0 6px;">Pergunte: <b style="color:var(--text);">"Vai começar, já pratica, participa de provas ou joga em algum clube?"</b></div>
+            <div id="sellEixoCalc" style="font-size:12px;color:var(--text-muted);margin-bottom:6px;"></div>
+            <input type="hidden" id="sellEixoPessoa" value="">
+            <div id="sellEixoBtns" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button type="button" class="motivo-btn eixo-btn" data-v="COMECAR" onclick="escolherEixo(this)">Vai começar</button>
+              <button type="button" class="motivo-btn eixo-btn" data-v="PRATICAR" onclick="escolherEixo(this)">Já pratica</button>
+              <button type="button" class="motivo-btn eixo-btn" data-v="PERFORMAR" onclick="escolherEixo(this)">Provas ou clube</button>
+              <button type="button" class="motivo-btn eixo-btn" data-v="VIVER" onclick="escolherEixo(this)">Usa no dia a dia</button>
+            </div>
+            <div style="font-size:13px;font-weight:700;margin-top:10px;">É para você?</div>
+            <input type="hidden" id="sellParaPropria" value="">
+            <div id="sellPropriaBtns" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;">
+              <button type="button" class="motivo-btn eixo-btn" data-v="sim" onclick="escolherPropria(this)">Sim</button>
+              <button type="button" class="motivo-btn eixo-btn" data-v="nao" onclick="escolherPropria(this)">Não (presente, filho)</button>
+            </div>
+            <div id="sellIniBox" style="display:none;margin-top:10px;padding:10px;border-radius:10px;background:#fff4ec;">
+              <label style="display:block;font-size:13px;font-weight:700;">Esporte
+                <select id="sellIniEsporte" style="width:100%;min-height:44px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:#1d1d1f;font-size:16px;box-sizing:border-box;"><option value=""></option></select>
+              </label>
+              <div style="font-size:13px;font-weight:700;margin-top:8px;">Aceita que a gente acompanhe pelo WhatsApp da loja?</div>
+              <input type="hidden" id="sellIniAceite" value="">
+              <div id="sellIniAceiteBtns" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;">
+                <button type="button" class="motivo-btn eixo-btn" data-v="sim" onclick="escolherAceite(this)">Aceita</button>
+                <button type="button" class="motivo-btn eixo-btn" data-v="nao" onclick="escolherAceite(this)">Não aceita</button>
+              </div>
+            </div>
+            <div id="sellSinalAviso" style="display:none;margin-top:10px;padding:10px;border-radius:10px;background:#fff8e1;border-left:3px solid #b06b00;font-size:13px;"></div>
+          </div>
+
           <div id="sellCpfBox" style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--border);">
             <label for="sellCustomerCpf" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:700;color:var(--text);margin-bottom:6px;">
               🧾 CPF/CNPJ na nota
@@ -1283,6 +1315,7 @@
 
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
       <a class="btn btn-small" href="/roleta.html" style="text-decoration:none;">🎡 Roleta do dia</a>
+      <a class="btn btn-small" href="/meus-clientes" style="text-decoration:none;">👟 Meus clientes hoje</a>
       <button class="btn btn-small btn-secondary" id="rankRefresh" onclick="loadRanking()">Atualizar</button>
       <button class="btn btn-small" id="rankPdfDownload" onclick="exportRankingPdf(false)">Baixar PDF</button>
       <button class="btn btn-small btn-secondary" id="rankPdfShare" onclick="exportRankingPdf(true)">Gerar e compartilhar PDF</button>
@@ -3295,6 +3328,63 @@ function renderCustomerFound(c) {
       </div>
     </div>`;
   if (tcGroup) tcGroup.style.display = 'block';
+  carregarNivelCliente(c);
+}
+
+// Eixo do Esporte (seção 18): nível de movimento da pessoa
+const EIXO_NOME = { VIVER: 'Viver no Esporte', COMECAR: 'Começar no Esporte', PRATICAR: 'Praticar no Esporte', PERFORMAR: 'Performar no Esporte' };
+let _eixoManual = false;
+function marcaBtns(boxId, v) { document.querySelectorAll('#' + boxId + ' .eixo-btn').forEach((b) => b.classList.toggle('sel', b.dataset.v === v)); }
+function escolherEixo(b) { _eixoManual = true; setEixo(b.dataset.v); }
+function setEixo(v) {
+  document.getElementById('sellEixoPessoa').value = v || '';
+  marcaBtns('sellEixoBtns', v);
+  const ini = document.getElementById('sellIniBox');
+  if (ini) ini.style.display = v === 'COMECAR' ? 'block' : 'none';
+  if (v === 'COMECAR') carregarEsportes();
+}
+function escolherPropria(b) { document.getElementById('sellParaPropria').value = b.dataset.v; marcaBtns('sellPropriaBtns', b.dataset.v); }
+function escolherAceite(b) { document.getElementById('sellIniAceite').value = b.dataset.v; marcaBtns('sellIniAceiteBtns', b.dataset.v); }
+let _esportesOk = false;
+async function carregarEsportes() {
+  if (_esportesOk) return;
+  try {
+    const j = await api('/api/eixo/esportes');
+    const sel = document.getElementById('sellIniEsporte');
+    const modal = (cart.map((i) => i.modality).filter(Boolean)[0]) || '';
+    sel.innerHTML = '<option value=""></option>' + (j.esportes || []).map((e) => '<option' + (e === modal ? ' selected' : '') + '>' + escPreco(e) + '</option>').join('');
+    _esportesOk = true;
+  } catch (e) { /* sem lista: o vendedor segue sem o esporte */ }
+}
+async function carregarNivelCliente(c) {
+  const calc = document.getElementById('sellEixoCalc'); const av = document.getElementById('sellSinalAviso');
+  if (!c || !c.id) return;
+  try {
+    const j = await api('/api/eixo/nivel?userId=' + encodeURIComponent(c.id));
+    calc.textContent = j.calculado ? 'Pelo histórico (' + Math.round(j.prazoDias / 30) + ' meses): ' + EIXO_NOME[j.calculado] + '. Confirme com a pergunta.' : 'Sem compra para si no histórico: falta dado.';
+    if (j.calculado && !_eixoManual) setEixo(j.calculado);
+    if (j.aviso) {
+      av.style.display = 'block';
+      av.innerHTML = '<b>Sinal de desistência.</b> Pergunte: "' + escPreco(j.aviso.pergunta) + '"' + (j.aviso.semAceite ? ' (cliente sem aceite de mensagens: é agora, na visita).' : '') + ' Registre a resposta em <a href="/meus-clientes">Meus clientes hoje</a>.';
+    } else { av.style.display = 'none'; av.innerHTML = ''; }
+  } catch (e) { calc.textContent = ''; }
+}
+function limparEixo() {
+  _eixoManual = false; setEixo('');
+  ['sellParaPropria', 'sellIniAceite'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
+  marcaBtns('sellPropriaBtns', null); marcaBtns('sellIniAceiteBtns', null);
+  const e = document.getElementById('sellIniEsporte'); if (e) e.value = '';
+  const c = document.getElementById('sellEixoCalc'); if (c) c.textContent = '';
+  const a = document.getElementById('sellSinalAviso'); if (a) { a.style.display = 'none'; a.innerHTML = ''; }
+}
+function camposEixo() {
+  const v = document.getElementById('sellEixoPessoa')?.value || null;
+  return {
+    eixoPessoa: v,
+    paraPropriaPessoa: document.getElementById('sellParaPropria')?.value || null,
+    esporteInicio: v === 'COMECAR' ? (document.getElementById('sellIniEsporte')?.value || null) : null,
+    aceiteWhatsapp: v === 'COMECAR' ? (document.getElementById('sellIniAceite')?.value || null) : null,
+  };
 }
 
 // Seleciona o cliente achado (por busca ou CPF): caixa verde + libera TenisCash + preenche
@@ -3440,6 +3530,7 @@ async function finalizeSale() {
         origem: document.getElementById('sellOrigem')?.value || null,
         canal: document.getElementById('sellCanal')?.value || null,
         motivoDesconto: getDiscountRS() > 0 ? (_motivoDesc || null) : null,
+        ...camposEixo(),
         ...cardData,
       }),
     });
@@ -3467,7 +3558,7 @@ async function finalizeSale() {
       document.getElementById('sellReferralCode').value = '';
       document.getElementById('sellTcUsed').value = 0;
       document.getElementById('sellDiscount').value = 0;
-      ['sellOrigem', 'sellCanal', 'sellMotivoDesconto'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; }); atualizarMotivo();
+      ['sellOrigem', 'sellCanal', 'sellMotivoDesconto'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; }); atualizarMotivo(); limparEixo();
       document.getElementById('sellSearchInput').value = '';
       document.getElementById('sellSearchResults').innerHTML = '';
       const _inst = document.getElementById('sellInstallments'); if (_inst) _inst.value = '1';
@@ -3490,7 +3581,7 @@ async function finalizeSale() {
       document.getElementById('sellReferralCode').value = '';
       document.getElementById('sellTcUsed').value = 0;
       document.getElementById('sellDiscount').value = 0;
-      ['sellOrigem', 'sellCanal', 'sellMotivoDesconto'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; }); atualizarMotivo();
+      ['sellOrigem', 'sellCanal', 'sellMotivoDesconto'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; }); atualizarMotivo(); limparEixo();
       document.getElementById('sellSearchInput').value = '';
       document.getElementById('sellSearchResults').innerHTML = '';
       renderCart(); loadDashboard();
@@ -3520,7 +3611,7 @@ async function finalizeSale() {
     }
     // Venda REGISTRADA (qualquer forma de pagamento, com ou sem cupom) → LIMPA o carrinho SEMPRE.
     // Antes só limpava quando o cupom autorizava; em dinheiro/cupom-pulado o carrinho ficava e o re-clique duplicava.
-    cart = []; customer = null; _saleIdemKey = null;
+    cart = []; customer = null; _saleIdemKey = null; limparEixo();
     document.getElementById('sellCustomerPhone').value = '';
     document.getElementById('sellCustomerInfo').innerHTML = '';
     document.getElementById('sellCustomerResults').innerHTML = '';

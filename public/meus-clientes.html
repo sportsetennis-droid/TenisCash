@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#E5571E">
+<meta name="robots" content="noindex">
+<title>Meus clientes hoje</title>
+<style>
+  :root { --o: #E5571E; --tx: #1d1d1f; --tx3: #8e8e93; --line: #e5e5ea; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, 'Segoe UI', Inter, Roboto, sans-serif; background: #f5f5f7; color: var(--tx); padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 14px; }
+  header { background: var(--o); color: #fff; padding: 16px; border-radius: 0 0 18px 18px; }
+  header h1 { margin: 0; font-size: 22px; } header p { margin: 4px 0 0; font-size: 13px; opacity: .9; }
+  h2 { font-size: 17px; margin: 18px 0 8px; display: flex; align-items: center; gap: 8px; }
+  h2 .n { background: #111; color: #fff; border-radius: 999px; font-size: 12px; padding: 2px 9px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+  .nm { font-weight: 800; font-size: 16px; } .mt { font-size: 13px; color: var(--tx3); margin-top: 2px; }
+  .perg { margin: 10px 0; padding: 10px 12px; background: #fff4ec; border-radius: 10px; font-weight: 700; }
+  .btn { display: block; width: 100%; min-height: 46px; border-radius: 12px; border: 0; font-size: 15px; font-weight: 800; cursor: pointer; text-align: center; text-decoration: none; line-height: 46px; padding: 0 10px; }
+  .wa { background: #25D366; color: #fff; margin-bottom: 8px; }
+  .resp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .resp button { min-height: 48px; border: 2px solid var(--line); background: #fff; border-radius: 12px; font-size: 13px; font-weight: 800; color: var(--tx); cursor: pointer; padding: 6px; }
+  .resp button:active { border-color: var(--o); }
+  .aviso { font-size: 13px; color: #b06b00; font-weight: 700; margin: 6px 0; }
+  .feito { background: #111; color: #fff; }
+  .vazio { color: var(--tx3); font-size: 14px; }
+  @media (min-width: 900px) { body { padding: 30px 0; } .shell { max-width: 480px; margin: 0 auto; border-radius: 24px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.15); background: #f5f5f7; min-height: 80vh; } }
+</style>
+</head>
+<body>
+<div class="shell">
+<header><h1>Meus clientes hoje</h1><p>Iniciantes para acompanhar e clientes com sinal de desistência.</p></header>
+<div class="wrap">
+  <div id="app">Carregando…</div>
+  <p style="text-align:center;margin-top:20px"><a href="/loja.html" style="color:var(--o);font-weight:700">← Voltar ao PDV</a></p>
+</div>
+</div>
+<script>
+var TOKEN = localStorage.getItem('loja_token') || localStorage.getItem('tc_admin_token') || localStorage.getItem('tc_token');
+var D = null;
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function api(p, opt) {
+  opt = opt || {}; var h = { Authorization: 'Bearer ' + TOKEN };
+  if (opt.body) { h['Content-Type'] = 'application/json'; opt.body = JSON.stringify(opt.body); }
+  return fetch('/api/eixo' + p, Object.assign({ cache: 'no-store' }, opt, { headers: h })).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Erro'); return j; }); });
+}
+function dataBR(d) { if (!d) return ''; var p = String(d).slice(0, 10).split('-'); return p[2] + '/' + p[1]; }
+function carregar() {
+  if (!TOKEN) { document.getElementById('app').innerHTML = 'Entre no <a href="/loja.html">PDV</a> primeiro.'; return; }
+  api('/meus').then(function (j) { D = j; render(); }).catch(function (e) { document.getElementById('app').textContent = e.message; });
+}
+function render() {
+  var h = '<h2>Meus iniciantes hoje <span class="n">' + D.iniciantes.length + '</span></h2>';
+  h += D.iniciantes.length ? D.iniciantes.map(function (c) {
+    return '<div class="card"><div class="nm">' + esc(c.cliente || 'Cliente') + '</div><div class="mt">Contato do dia ' + c.dia + (c.esporte ? ' · ' + esc(c.esporte) : '') + ' · previsto ' + dataBR(c.previstoEm) + '</div>' +
+      '<p class="aviso">' + esc(c.falta) + '</p>' +
+      (c.whatsapp ? '<a class="btn wa" href="' + esc(c.whatsapp) + '" target="_blank" rel="noopener">Abrir WhatsApp</a>' : '<p class="aviso">Sem aceite de mensagens: falar na próxima visita.</p>') +
+      '<button class="btn feito" onclick="feito(\'' + c.id + '\')">Contato feito</button></div>';
+  }).join('') : '<p class="vazio">Nenhum contato para hoje.</p>';
+  h += '<h2>Sinal de desistência <span class="n">' + D.sinais.length + '</span></h2>';
+  h += '<p class="mt" style="margin:-4px 0 10px">Comprou para uma fase e depois só comprou em Viver. É sinal, não prova: a prova vem da conversa.</p>';
+  h += D.sinais.length ? D.sinais.map(function (s) {
+    return '<div class="card"><div class="nm">' + esc(s.cliente || 'Cliente') + '</div><div class="mt">' + (s.esporte ? esc(s.esporte) + ' · ' : '') + 'desde ' + dataBR(s.detectadoEm) + (s.resposta === 'SEM_RESPOSTA' ? ' · ainda sem resposta' : '') + '</div>' +
+      '<div class="perg">"' + esc(s.pergunta) + '"</div>' +
+      (s.whatsapp ? '<a class="btn wa" href="' + esc(s.whatsapp) + '" target="_blank" rel="noopener">Perguntar no WhatsApp</a>' : '<p class="aviso">' + esc(s.aviso) + '</p>') +
+      '<div class="resp">' + D.respostas.map(function (r) { return '<button onclick="responder(\'' + s.id + '\',\'' + r[0] + '\')">' + esc(r[1]) + '</button>'; }).join('') + '</div></div>';
+  }).join('') : '<p class="vazio">Nenhum cliente com sinal.</p>';
+  document.getElementById('app').innerHTML = h;
+}
+function responder(id, r) {
+  api('/sinais/' + id + '/resposta', { method: 'POST', body: { resposta: r } }).then(function (j) { if (j.proximo) alert(j.proximo); carregar(); }).catch(function (e) { alert(e.message); });
+}
+function feito(id) { api('/contatos/' + id + '/feito', { method: 'POST' }).then(carregar).catch(function (e) { alert(e.message); }); }
+carregar();
+</script>
+</body>
+</html>
