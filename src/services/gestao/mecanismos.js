@@ -9,7 +9,7 @@ module.exports = [
     id: 'avaliacao-de-ponto',
     titulo: 'Avaliação de ponto',
     linha: 'Quanto o lugar da loja pode gerar de venda.',
-    itens: ['Área', 'Fluxo do local', 'Visibilidade', 'Vizinhos', 'Captura', 'Custo de ocupação', 'Conferência depois de abrir'],
+    itens: ['Área', 'Fluxo do local', 'Visibilidade', 'Vizinhos', 'Captura', 'Custo de ocupação', 'Conferência depois de abrir', 'Eixo do raio'],
     href: '/gestao/avaliacao-de-ponto',
   },
 ].concat(LISTA.map((m) => ({

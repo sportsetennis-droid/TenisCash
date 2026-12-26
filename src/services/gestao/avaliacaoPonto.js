@@ -37,6 +37,9 @@ const DDL = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "PontoOcupacaoMensal_lojaId_mes_key" ON "PontoOcupacaoMensal"("lojaId", "mes")`,
   `CREATE TABLE IF NOT EXISTS "PontoConferencia" (${ID}, "dataAbertura" DATE, "vendaPrevistaMes" DECIMAL(14,2), ${AUD})`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "PontoConferencia_lojaId_key" ON "PontoConferencia"("lojaId")`,
+  // seção 18, item 7: eixo do raio (histórico; vale o registro mais recente)
+  `CREATE TABLE IF NOT EXISTS "PontoEixoRaio" (${ID}, "eixoPrincipal" TEXT NOT NULL, "eixoSecundario" TEXT, "motivo" TEXT, "data" DATE NOT NULL, ${AUD})`,
+  `CREATE INDEX IF NOT EXISTS "PontoEixoRaio_lojaId_idx" ON "PontoEixoRaio"("lojaId")`,
 ];
 
 async function ensureSchema(prisma) {
@@ -163,6 +166,18 @@ const LISTAS = {
       posicao: opcao(b.posicao, textos.POSICOES, 'posição'), mesmoCliente: opcao(b.mesmoCliente, textos.MESMO_CLIENTE, 'traz o mesmo cliente'),
     }),
   },
+  eixoRaio: {
+    tabela: 'PontoEixoRaio',
+    campos: (b) => {
+      const c = {
+        eixoPrincipal: opcao(b.eixoPrincipal, textos.EIXOS, 'eixo principal do raio'), eixoSecundario: opcao(b.eixoSecundario, textos.EIXOS, 'segundo eixo'),
+        motivo: txt(b.motivo, 2000), data: data(b.data, 'data', { obrig: true }),
+      };
+      if (!c.eixoPrincipal) throw new Invalido('eixo principal do raio é obrigatório');
+      if (c.eixoSecundario && c.eixoSecundario === c.eixoPrincipal) throw new Invalido('o segundo eixo tem que ser diferente do principal');
+      return c;
+    },
+  },
   contagens: {
     tabela: 'PontoContagem',
     campos: (b) => {
@@ -241,7 +256,7 @@ async function vendasPorMes(prisma, lojaId) {
 async function painel(prisma, lojaId, { now } = {}) {
   const l = await loja(prisma, lojaId);
   const q = (sql) => prisma.$queryRawUnsafe(sql, lojaId);
-  const [area, conc, mix, cont, vis, viz, vizLoja, ocup, conf, vendas] = await Promise.all([
+  const [area, conc, mix, cont, vis, viz, vizLoja, ocup, conf, vendas, raio] = await Promise.all([
     q(`SELECT * FROM "PontoArea" WHERE "lojaId" = $1`),
     q(`SELECT * FROM "PontoConcorrente" WHERE "lojaId" = $1 ORDER BY "createdAt"`),
     q(`SELECT * FROM "PontoMixLoja" WHERE "lojaId" = $1 ORDER BY "createdAt"`),
@@ -252,12 +267,13 @@ async function painel(prisma, lojaId, { now } = {}) {
     q(`SELECT * FROM "PontoOcupacaoMensal" WHERE "lojaId" = $1 ORDER BY "mes" DESC`),
     q(`SELECT * FROM "PontoConferencia" WHERE "lojaId" = $1`),
     vendasPorMes(prisma, lojaId),
+    q(`SELECT * FROM "PontoEixoRaio" WHERE "lojaId" = $1 ORDER BY "data" DESC, "createdAt" DESC`).catch(() => []),
   ]);
-  return montar({ loja: l, area: area[0], conc, mix, cont, vis: vis[0], viz, vizLoja: vizLoja[0], ocup, conf: conf[0], vendas, mesAtual: mesAtualFortaleza(now) });
+  return montar({ loja: l, area: area[0], conc, mix, cont, vis: vis[0], viz, vizLoja: vizLoja[0], ocup, conf: conf[0], vendas, raio, mesAtual: mesAtualFortaleza(now) });
 }
 
 // montagem pura (testável sem banco)
-function montar({ loja: l, area, conc = [], mix = [], cont = [], vis, viz = [], vizLoja, ocup = [], conf, vendas = {}, mesAtual }) {
+function montar({ loja: l, area, conc = [], mix = [], cont = [], vis, viz = [], vizLoja, ocup = [], conf, vendas = {}, raio = [], mesAtual }) {
   const contagens = cont.map((c) => ({
     id: c.id, data: dia(c.data), horaInicio: c.horaInicio, horaFim: c.horaFim, passantes: numOrNull(c.passantes),
     entradas: numOrNull(c.entradas), quemContou: c.quemContou, observacao: c.observacao, registradoPor: c.createdBy,
@@ -278,14 +294,15 @@ function montar({ loja: l, area, conc = [], mix = [], cont = [], vis, viz = [], 
   const visOut = vis ? { pontos: vis.pontos || [], obstrucoes: vis.obstrucoes, fotos: vis.fotos || [], revisadoEm: dia(vis.revisadoEm), registradoPor: vis.updatedBy || vis.createdBy } : null;
   const vizinhos = viz.map((v) => ({ id: v.id, nome: v.nome, tipo: v.tipo, posicao: v.posicao, mesmoCliente: v.mesmoCliente }));
   const confOut = conf ? { dataAbertura: dia(conf.dataAbertura), vendaPrevistaMes: numOrNull(conf.vendaPrevistaMes), registradoPor: conf.updatedBy || conf.createdBy } : null;
-  const dados = { area: areaOut, concorrentes: conc, contagens, visibilidade: visOut, vizinhos, ocupacao, conferencia: confOut, vendaSistema, vendaReal, mesAtual };
+  const eixoRaio = raio.map((r) => ({ id: r.id, eixoPrincipal: r.eixoPrincipal, eixoSecundario: r.eixoSecundario, motivo: r.motivo, data: dia(r.data), registradoPor: r.updatedBy || r.createdBy }));
+  const dados = { area: areaOut, concorrentes: conc, contagens, visibilidade: visOut, vizinhos, ocupacao, conferencia: confOut, eixoRaio, vendaSistema, vendaReal, mesAtual };
 
   return {
     loja: l,
     mesAtual,
     resumo: calc.resumo(dados),
     textos: textos.ITENS,
-    opcoes: { pontosVisao: textos.PONTOS_VISAO, posicoes: textos.POSICOES, mesmoCliente: textos.MESMO_CLIENTE },
+    opcoes: { pontosVisao: textos.PONTOS_VISAO, posicoes: textos.POSICOES, mesmoCliente: textos.MESMO_CLIENTE, eixos: textos.EIXOS },
     fontes: textos.fontes(),
     area: { registro: areaOut, concorrentes: conc.map((c) => ({ id: c.id, nome: c.nome, tipo: c.tipo, endereco: c.endereco })), mix: mix.map((m) => ({ id: m.id, nome: m.nome, tipo: m.tipo })) },
     fluxo: { contagens, situacao: calc.fluxo(contagens), aviso: calc.AVISO_SEMANAS },
@@ -301,6 +318,7 @@ function montar({ loja: l, area, conc = [], mix = [], cont = [], vis, viz = [], 
       vendaSistema: vendas,
     },
     conferencia: { registro: confOut, situacao: calc.conferencia(confOut, vendaReal, mesAtual) },
+    eixoRaio: { lista: eixoRaio, atual: eixoRaio[0] || null },
   };
 }
 

@@ -185,6 +185,7 @@ function resumo(d) {
     captura: cap ? { pct: cap.ultimaSemana.pct, semana: cap.ultimaSemana.semana } : null,
     ocupacao: oc && oc.pct != null ? { pct: oc.pct, cor: oc.cor, mes: oc.mes } : null,
     conferencia: comReal.length ? comReal[comReal.length - 1] : null,
+    eixoRaio: d.eixoRaio && d.eixoRaio.length ? { eixoPrincipal: d.eixoRaio[0].eixoPrincipal, eixoSecundario: d.eixoRaio[0].eixoSecundario, data: d.eixoRaio[0].data } : null,
   };
 }
 

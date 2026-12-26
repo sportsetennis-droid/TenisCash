@@ -83,7 +83,17 @@ const ITENS = [
       { frase: 'O processo completo de escolha de ponto termina com uma conferência depois da abertura, e não só com dados e visita antes de assinar.', fonte: F.safegraph },
     ],
   },
+  {
+    id: 'eixoRaio',
+    titulo: 'Eixo do raio',
+    oQueE: 'qual eixo o raio da loja pede, pelo que existe em volta: quadras, assessorias de corrida, academias, ou bairro sem esporte.',
+    estudo: [{ nota: 'O estudo não traz um número de referência para esta conta. A medida é da própria loja.' }],
+    decisao: 'O raio diz o eixo. Os eixos também orientam a abertura de uma loja nova.',
+  },
 ];
+
+// seção 18: Eixo do Esporte (nomes completos)
+const EIXOS = [['VIVER', 'Viver no Esporte'], ['COMECAR', 'Começar no Esporte'], ['PRATICAR', 'Praticar no Esporte'], ['PERFORMAR', 'Performar no Esporte']];
 
 const PONTOS_VISAO = [
   ['corredor_principal', 'corredor principal'],
@@ -99,8 +109,8 @@ const MESMO_CLIENTE = [['sim', 'sim'], ['nao', 'não'], ['nao_sei', 'não sei']]
 
 function fontes() {
   const vistas = new Set(); const out = [];
-  for (const it of ITENS) for (const e of it.estudo) if (e.fonte && !vistas.has(e.fonte)) { vistas.add(e.fonte); out.push({ url: e.fonte, item: it.titulo }); }
+  for (const it of ITENS) for (const e of it.estudo || []) if (e.fonte && !vistas.has(e.fonte)) { vistas.add(e.fonte); out.push({ url: e.fonte, item: it.titulo }); }
   return out;
 }
 
-module.exports = { ITENS, PONTOS_VISAO, POSICOES, MESMO_CLIENTE, FONTES: F, fontes };
+module.exports = { ITENS, PONTOS_VISAO, POSICOES, MESMO_CLIENTE, EIXOS, FONTES: F, fontes };

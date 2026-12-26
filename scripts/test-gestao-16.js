@@ -26,10 +26,10 @@ async function t(nome, fn) {
 
 const SLUGS = ['caminho-do-cliente', 'comunidade-e-servico', 'calendario-esportivo', 'omnicanal', 'diagnostico-de-loja', 'mix-por-categoria',
   'grade-de-numeracao', 'preco-margem-remarcacao', 'exposicao-e-padrao', 'equipe', 'gestao-de-estoque', 'planejamento-de-compra',
-  'marcas-e-fornecedores', 'perdas', 'resultado-da-loja'];
+  'marcas-e-fornecedores', 'perdas', 'resultado-da-loja', 'eixo-do-esporte'];
 const TITULOS = ['Avaliação de ponto', 'Caminho do cliente', 'Comunidade e serviço', 'Calendário esportivo', 'Omnicanal', 'Diagnóstico de loja',
   'Mix por categoria', 'Grade de numeração', 'Preço, margem e remarcação', 'Exposição e padrão', 'Equipe', 'Gestão de estoque',
-  'Planejamento de compra', 'Marcas e fornecedores', 'Perdas', 'Resultado da loja'];
+  'Planejamento de compra', 'Marcas e fornecedores', 'Perdas', 'Resultado da loja', 'Eixo do Esporte'];
 
 // banco falso: loja existe, nenhum registro em lugar nenhum
 function dbVazio() {
@@ -107,13 +107,13 @@ function req(server, metodo, p, headers = {}, body) {
   }
 
   console.log('Testes gerais');
-  await t('G1 as 15 páginas abrem em /gestao/<slug>', () => {
+  await t('G1 as 16 páginas abrem em /gestao/<slug>', () => {
     assert.deepStrictEqual(LISTA.map((m) => m.slug), SLUGS);
     const idx = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
     assert.ok(/app\.get\(\['\/gestao\/:slug'/.test(idx) && /gestao-mecanismo\.html/.test(idx));
     assert.ok(fs.existsSync(path.join(__dirname, '../public/gestao-mecanismo.html')));
   });
-  await t('G2 /gestao mostra os 16 cards na ordem', () => assert.deepStrictEqual(mecanismos.map((m) => m.titulo), TITULOS));
+  await t('G2 /gestao mostra os 17 cards na ordem', () => assert.deepStrictEqual(mecanismos.map((m) => m.titulo), TITULOS));
   await t('G3 sem perfil de admin: acesso negado em todas as páginas da Gestão', async () => {
     const s = await servidor(dbVazio());
     try {
@@ -169,9 +169,9 @@ function req(server, metodo, p, headers = {}, body) {
     assert.strictEqual(pulso.statusItem(V('pct', 90, { cor: 'amarelo' }), [{ t: 'kv', linhas: [{ rot: 'a', v: V('pct', 1, { cor: 'verde' }) }] }]).status, 'atencao');
     assert.strictEqual(pulso.statusItem(V('pct', 98, { cor: 'verde' }), [{ t: 'tabela', cols: [], linhas: [[V('brl', -5, { cor: 'vermelho' })]] }]).status, 'alerta');
   });
-  await t('P3 loja vazia: pulso dos 15 mecanismos com 0% de cobertura e nada inventado', async () => {
+  await t('P3 loja vazia: pulso dos 16 mecanismos com 0% de cobertura e nada inventado', async () => {
     const p = await pulso.pulso(dbVazio(), LISTA, 's1', {}, { now: new Date('2027-06-15T15:00:00Z'), semCache: true });
-    assert.strictEqual(p.mecanismos.length, 15);
+    assert.strictEqual(p.mecanismos.length, 16);
     for (const m of p.mecanismos) {
       assert.ok(!m.erro, m.slug + ': ' + m.erro);
       assert.strictEqual(m.total, POR_SLUG.get(m.slug).itens.length);

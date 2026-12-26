@@ -19,6 +19,8 @@ Antes de escrever ou mudar qualquer texto que o consumidor, o cliente ou o vende
 
 (dono 26/12/2026) O nome da marca é escrito **Sports & Tennis**. Frases prontas na tabela `MarcaFrase` (`GET /api/narrativa/frases`). **Não existe lista de palavras proibidas** (dono 26/12: "tira essas palavras, não tem nada a ver"). Sugestões de textos a ajustar em `docs/auditoria-narrativa.md`, para o dono decidir.
 
+Todo produto, etiqueta, layout, venda e relatório da Sports & Tennis usa o Eixo do Esporte: Viver no Esporte (a base), Começar no Esporte, Praticar no Esporte e Performar no Esporte. Viver não é fase e aparece separado nos relatórios (`docs/eixo-do-esporte.md`).
+
 ## Narrativa da Meta Fardamentos
 
 Antes de escrever ou mudar qualquer texto da Meta Fardamentos (site, catálogo, propostas, mensagens, posts, legendas, telas), ler `docs/narrativa-meta-fardamentos.md` e seguir a narrativa e as regras de escrita. A narrativa da Meta Fardamentos e a da Esportes e Tênis não se misturam: cada marca usa só a sua.

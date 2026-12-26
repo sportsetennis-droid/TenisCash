@@ -7827,6 +7827,10 @@ model GestaoTransferencia {
   lojaDestino  String?
   semanaVida  Int?
   virouVenda  Boolean?
+  testeEixo  Boolean?
+  eixoTeste  String?
+  testeInicio  DateTime?  @db.Date
+  testeFim  DateTime?  @db.Date
   createdBy String?
   updatedBy String?
   createdAt DateTime @default(now())
@@ -8460,4 +8464,95 @@ model MarcaFrase {
   atualizadoPor String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @default(now()) @updatedAt
+}
+
+// Eixo do Esporte (seção 18). Tabelas criadas no boot por src/services/eixo/banco.js e
+// src/services/gestao/avaliacaoPonto.js (aditivo); os models existem para o prisma db push não apagar nada.
+model ProdutoEixo {
+  productId String   @id
+  eixos     String[] @default([]) // VIVER | COMECAR | PRATICAR | PERFORMAR; vazio = sem eixo; fase nunca junto com VIVER
+  updatedBy String?
+  updatedAt DateTime @default(now()) @db.Timestamp(3)
+}
+
+model EixoCriterio {
+  esporte       String   @id // modalidade do produto (aiContext.classification.modality)
+  texto         String
+  atualizadoEm  DateTime @default(now()) @db.Timestamp(3)
+  atualizadoPor String?
+}
+
+model EixoConfig {
+  id                 String   @id @default("main")
+  nivelPrazoDias     Int      @default(180)
+  testeSemanas       Int      @default(4)
+  etiquetaCorAcesa   String   @default("#E5571E")
+  etiquetaCorApagada String   @default("#9A9A9A")
+  etiquetaVersao     String   @default("completo")
+  updatedBy          String?
+  updatedAt          DateTime @default(now()) @db.Timestamp(3)
+}
+
+model VendaEixo {
+  saleId            String   @id
+  eixoPessoa        String? // nível de movimento confirmado na venda
+  paraPropriaPessoa Boolean?
+  esporte           String?
+  aceiteWhatsapp    Boolean?
+  createdAt         DateTime @default(now()) @db.Timestamp(3)
+}
+
+model EixoIniciante {
+  id         String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  saleId     String   @unique
+  lojaId     String?
+  vendedorId String?
+  clienteId  String?
+  esporte    String?
+  aceite     Boolean?
+  createdAt  DateTime @default(now()) @db.Timestamp(3)
+}
+
+model EixoIniciante_contato {
+  id          String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  inicianteId String
+  dia         Int
+  previstoEm  DateTime  @db.Date
+  feitoEm     DateTime? @db.Timestamp(3)
+  feitoPor    String?
+
+  @@index([inicianteId])
+}
+
+model SinalDesistencia {
+  id                String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  clienteId         String
+  lojaId            String?
+  vendedorId        String?
+  vendaViverId      String?
+  ultimaVendaFaseId String?
+  esporte           String?
+  motivo            String?
+  detectadoEm       DateTime  @default(now()) @db.Timestamp(3)
+  resposta          String? // CONTINUA | PAROU | COMPRA_FORA | SEM_RESPOSTA
+  respondidoEm      DateTime? @db.Timestamp(3)
+  respondidoPor     String?
+  recomecouEm       DateTime? @db.Timestamp(3)
+
+  @@index([lojaId])
+}
+
+model PontoEixoRaio {
+  id             String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  lojaId         String
+  eixoPrincipal  String
+  eixoSecundario String?
+  motivo         String?
+  data           DateTime @db.Date
+  createdBy      String?
+  updatedBy      String?
+  createdAt      DateTime @default(now()) @db.Timestamp(3)
+  updatedAt      DateTime @default(now()) @db.Timestamp(3)
+
+  @@index([lojaId])
 }

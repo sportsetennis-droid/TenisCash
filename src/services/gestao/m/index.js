@@ -18,6 +18,7 @@ const ARQUIVOS = [
   'm14-marcas-e-fornecedores',
   'm15-perdas',
   'm16-resultado-da-loja',
+  'm17-eixo-do-esporte', // seção 18
 ];
 
 const fs = require('fs');

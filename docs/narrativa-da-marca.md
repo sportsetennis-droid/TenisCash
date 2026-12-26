@@ -63,3 +63,16 @@ A Sports & Tennis conta uma história só, no método StoryBrand (Donald Miller)
 5. **Fracasso como sal:** no máximo uma vez por peça. Nunca ameaça de doença, nunca culpa.
 6. **Sem comissão e sem porcentagem** em textos da narrativa, inclusive nos que vão para o vendedor.
 7. **Só história real.** Nada inventado, nada de ator fazendo papel de cliente. História com imagem de pessoa só com autorização de uso de imagem (e do responsável, se for menor de 18).
+
+## 4. Eixo do Esporte
+
+(Decisão do Douglas, 26/12/2026; detalhes em `docs/eixo-do-esporte.md`.)
+
+| Eixo | O que é |
+|---|---|
+| **Viver no Esporte** | A base: viver o esporte sem se movimentar. É a linha casual (exemplo: tênis de rua, de passeio) e tudo o que não se encaixa nas três fases. Viver no esporte não garante que a pessoa começou, pratica ou performa. |
+| **Começar no Esporte** | A pessoa sai do zero. |
+| **Praticar no Esporte** | A pessoa vira regular. |
+| **Performar no Esporte** | A evolução que vem da regularidade da prática. |
+
+**Regra dos nomes:** sempre com "no Esporte" (Viver no Esporte, Começar no Esporte, Praticar no Esporte, Performar no Esporte), para a mensagem ser entendida rápido e sem dúvida. Nas telas internas e nos relatórios, os rótulos curtos são "Viver", "Começar", "Praticar" e "Performar". Nunca "Performance", nem "iniciante / intermediário / avançado", nem "casual" ou "lifestyle" para nomear o eixo em texto que o consumidor ou o cliente vê. "Começar" tem cedilha; os outros não têm acento.

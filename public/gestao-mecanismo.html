@@ -365,7 +365,7 @@
         (it.forms.length ? '<button data-tab="lan" class="' + (tab === 'lan' ? 'on' : '') + '">Lançar dado<span class="c">' + nReg + '</span></button>' : '') + '</div>' +
         '<div class="pane' + (tab === 'sit' ? ' on' : '') + '" data-pane="sit">' + blocos(it.situacao, it) + '</div>' +
         '<div class="pane' + (tab === 'est' ? ' on' : '') + '" data-pane="est"><div class="lbl">O que é</div><p class="txt">' + esc(it.oQueE.charAt(0).toUpperCase() + it.oQueE.slice(1)) + '</p>' +
-          '<div class="lbl">O que o estudo diz</div>' + frases(it.estudo) + (it.formula ? '<div class="formula">' + esc(it.formula) + '</div>' : '') +
+          (it.estudo && it.estudo.length ? '<div class="lbl">O que o estudo diz</div>' + frases(it.estudo) : '') + (it.formula ? '<div class="formula">' + esc(it.formula) + '</div>' : '') + (it.decisao ? '<div class="lbl">Decisão do Douglas</div><p class="txt">' + esc(it.decisao) + '</p>' : '') +
           (it.dadoDaLoja ? '<div class="lbl">Dado da loja</div><p class="ref">' + esc(it.dadoDaLoja) + '</p>' : '') + '</div>' +
         (it.forms.length ? '<div class="pane' + (tab === 'lan' ? ' on' : '') + '" data-pane="lan">' + (it.dadoDaLoja ? '<p class="ref" style="margin-top:0">' + esc(it.dadoDaLoja) + '</p>' : '') + it.forms.map(formHtml).join('') + '</div>' : '') +
         '</section>';
