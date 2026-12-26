@@ -85,6 +85,7 @@ function req(server, metodo, p, headers = {}, body) {
     assert.ok(i > 0 && j > 0 && i < j, 'lerCamposVenda tem que rodar antes de tx.sale.create');
     const html = fs.readFileSync(path.join(__dirname, '../public/loja.html'), 'utf8');
     assert.ok(/id="sellMotivoDesconto"/.test(html) && /motivoDesconto:/.test(html), 'PDV manda o motivo');
+    assert.ok(/function atualizarMotivo/.test(html) && (html.match(/class="motivo-btn"/g) || []).length === 5, 'PDV mostra os 5 botões do motivo e trava o Finalizar');
   });
   await t('DDL aditivo e schema.prisma bate com as tabelas', () => {
     const schema = fs.readFileSync(path.join(__dirname, '../prisma/schema.prisma'), 'utf8');

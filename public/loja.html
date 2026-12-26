@@ -438,6 +438,8 @@
     body.has-mcart { padding-bottom: calc(130px + env(safe-area-inset-bottom)); }
     .mnav-sheet-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
   }
+  .motivo-btn{min-height:48px;padding:10px;border:2px solid #f3c3a6;border-radius:10px;background:#fff;color:#1d1d1f;font-size:15px;font-weight:700;cursor:pointer;}
+  .motivo-btn.sel{background:var(--primary);border-color:var(--primary);color:#fff;}
 </style>
 <link rel="stylesheet" href="/_design-system.css">
 <script src="/_design-system.js?v=20260520k-1841"></script>
@@ -926,16 +928,19 @@
             <button type="button" onclick="limparDesc()" style="padding:0 10px;height:40px;border:1px solid var(--border);background:#fff;border-radius:8px;font-size:13px;cursor:pointer;">limpar</button>
           </div>
           <div id="discHelper" style="font-size:12px;color:var(--text-muted);margin-top:4px;"></div>
-          <label id="sellMotivoBox" style="display:block;font-size:13px;font-weight:600;margin-top:8px;">Motivo do desconto (obrigatório quando há desconto)
-            <select id="sellMotivoDesconto" style="width:100%;min-height:44px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:#1d1d1f;font-size:16px;box-sizing:border-box;">
-              <option value=""></option>
-              <option value="regra_remarcacao">Regra de remarcação</option>
-              <option value="campanha">Campanha</option>
-              <option value="negociacao">Negociação</option>
-              <option value="defeito">Defeito</option>
-              <option value="outro">Outro</option>
-            </select>
-          </label>
+          <!-- Motivo do desconto: só aparece quando há desconto; 5 botões grandes; Finalizar trava até escolher -->
+          <input type="hidden" id="sellMotivoDesconto" value="">
+          <div id="sellMotivoBox" style="display:none;margin-top:10px;padding:12px;border:2px solid var(--primary);border-radius:12px;background:#fff4ec;">
+            <div style="font-size:15px;font-weight:800;color:var(--primary);margin-bottom:2px;">Por que o desconto?</div>
+            <div id="sellMotivoAjuda" style="font-size:12px;color:#8a3b12;margin-bottom:8px;">Toque em um motivo para liberar a venda.</div>
+            <div id="sellMotivoBtns" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <button type="button" class="motivo-btn" data-v="regra_remarcacao" onclick="escolherMotivo(this)">Remarcação</button>
+              <button type="button" class="motivo-btn" data-v="campanha" onclick="escolherMotivo(this)">Campanha</button>
+              <button type="button" class="motivo-btn" data-v="negociacao" onclick="escolherMotivo(this)">Negociação</button>
+              <button type="button" class="motivo-btn" data-v="defeito" onclick="escolherMotivo(this)">Defeito</button>
+              <button type="button" class="motivo-btn" data-v="outro" onclick="escolherMotivo(this)" style="grid-column:1 / -1;">Outro</button>
+            </div>
+          </div>
         </div>
         <div id="sellSummary" style="margin-bottom:16px;"></div>
         <button class="btn" id="sellFinalize" onclick="finalizeSale()" disabled style="font-size:16px;padding:16px;">Finalizar venda</button>
@@ -3123,6 +3128,7 @@ function renderCart() {
     list.innerHTML = ''; empty.style.display = 'block';
     document.getElementById('sellFinalize').disabled = true;
     document.getElementById('sellSummary').innerHTML = '';
+    atualizarMotivo();
     updateMobileCartBar();
     return;
   }
@@ -3149,7 +3155,7 @@ function renderCart() {
     </div>`;
   }).join('');
   updateSummary();
-  document.getElementById('sellFinalize').disabled = false;
+  atualizarMotivo();
   updateMobileCartBar();
 }
 
@@ -3205,6 +3211,29 @@ function updateSummary() {
     ` : '<div class="summary-row" style="color:var(--text-muted);font-size:12px;"><em>Sem cliente — venda não gera cashback</em></div>'}
     <div class="summary-row total"><span class="label">Total a pagar</span><span class="value">${fmt(liquido)}</span></div>
   `;
+  atualizarMotivo();
+}
+// Motivo do desconto (Gestão, mecanismo 9): a caixa só aparece com desconto e o Finalizar trava até escolher.
+function escolherMotivo(b) {
+  const h = document.getElementById('sellMotivoDesconto');
+  if (h) h.value = b.dataset.v;
+  atualizarMotivo();
+}
+function atualizarMotivo() {
+  const box = document.getElementById('sellMotivoBox');
+  const h = document.getElementById('sellMotivoDesconto');
+  const btn = document.getElementById('sellFinalize');
+  if (!box || !h || !btn) return;
+  const desc = cart.length ? getDiscountRS() : 0;
+  if (!(desc > 0)) h.value = '';
+  box.style.display = desc > 0 ? 'block' : 'none';
+  document.querySelectorAll('#sellMotivoBtns .motivo-btn').forEach((x) => x.classList.toggle('sel', x.dataset.v === h.value));
+  const ajuda = document.getElementById('sellMotivoAjuda');
+  if (ajuda) ajuda.textContent = h.value ? 'Motivo escolhido. Pode finalizar.' : 'Toque em um motivo para liberar a venda.';
+  if (btn.textContent === 'Processando...') return;
+  if (!cart.length) { btn.disabled = true; btn.textContent = 'Finalizar venda'; }
+  else if (desc > 0 && !h.value) { btn.disabled = true; btn.textContent = 'Escolha o motivo do desconto'; }
+  else { btn.disabled = false; btn.textContent = 'Finalizar venda'; }
 }
 let _discMode = 'rs'; // 'rs' = valor em R$ | 'pct' = porcentagem
 function setDiscMode(m) {
@@ -3376,7 +3405,7 @@ async function finalizeSale() {
   const _motivoDesc = document.getElementById('sellMotivoDesconto')?.value || '';
   if (getDiscountRS() > 0 && !_motivoDesc) {
     alert('Venda com desconto: escolha o motivo do desconto.');
-    document.getElementById('sellMotivoDesconto').focus();
+    document.getElementById('sellMotivoBox')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     return;
   }
   const trackingMissing = [];
@@ -3434,7 +3463,7 @@ async function finalizeSale() {
       document.getElementById('sellReferralCode').value = '';
       document.getElementById('sellTcUsed').value = 0;
       document.getElementById('sellDiscount').value = 0;
-      ['sellOrigem', 'sellCanal', 'sellMotivoDesconto'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
+      ['sellOrigem', 'sellCanal', 'sellMotivoDesconto'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; }); atualizarMotivo();
       document.getElementById('sellSearchInput').value = '';
       document.getElementById('sellSearchResults').innerHTML = '';
       const _inst = document.getElementById('sellInstallments'); if (_inst) _inst.value = '1';
@@ -3457,7 +3486,7 @@ async function finalizeSale() {
       document.getElementById('sellReferralCode').value = '';
       document.getElementById('sellTcUsed').value = 0;
       document.getElementById('sellDiscount').value = 0;
-      ['sellOrigem', 'sellCanal', 'sellMotivoDesconto'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
+      ['sellOrigem', 'sellCanal', 'sellMotivoDesconto'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; }); atualizarMotivo();
       document.getElementById('sellSearchInput').value = '';
       document.getElementById('sellSearchResults').innerHTML = '';
       renderCart(); loadDashboard();
@@ -3508,7 +3537,7 @@ async function finalizeSale() {
   } catch (e) {
     alert('Erro: ' + e.message);
   } finally {
-    btn.disabled = false; btn.textContent = 'Finalizar venda';
+    btn.disabled = false; btn.textContent = 'Finalizar venda'; atualizarMotivo();
   }
 }
 
