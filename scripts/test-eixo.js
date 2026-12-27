@@ -51,23 +51,33 @@ const etq = fs.readFileSync(path.join(__dirname, '../public/eixo-etiquetas.html'
 function blocoDaPagina() {
   const ini = etq.indexOf('function bloco('); const fim = etq.indexOf('\nfunction carregar');
   const src = 'var NOME = { PERFORMAR: "PERFORMAR NO ESPORTE", PRATICAR: "PRATICAR NO ESPORTE", COMECAR: "COMEÇAR NO ESPORTE", VIVER: "VIVER NO ESPORTE" };' +
-    'var VERBO = { PERFORMAR: "PERFORMAR", PRATICAR: "PRATICAR", COMECAR: "COMEÇAR", VIVER: "VIVER" };' + etq.slice(ini, fim) + '; return bloco;';
+    'var VERBO = { PERFORMAR: "PERFORMAR", PRATICAR: "PRATICAR", COMECAR: "COMEÇAR", VIVER: "VIVER" }; function esc(s){return String(s);}' + etq.slice(ini, fim) + '; return bloco;';
   return new Function(src)(); // eslint-disable-line no-new-func
 }
 const bloco = blocoDaPagina();
 const CFG = { etiquetaCorAcesa: '#E5571E', etiquetaCorApagada: '#9A9A9A', etiquetaVersao: 'completo' };
 const linhas = (html) => [...html.matchAll(/<div class="lin" style="([^"]+)">([^<]+)<\/div>/g)].map((m) => ({ acesa: m[1].includes('background:#E5571E'), txt: m[2] }));
-t('9. Etiqueta Começar+Praticar: pilha, Performar apagada, Viver apagada embaixo', () => {
-  const h = bloco(['COMECAR', 'PRATICAR'], CFG); const l = linhas(h);
-  assert.deepStrictEqual(l.map((x) => x.txt), ['PERFORMAR NO ESPORTE', 'PRATICAR NO ESPORTE', 'COMEÇAR NO ESPORTE', 'VIVER NO ESPORTE']);
-  assert.deepStrictEqual(l.map((x) => x.acesa), [false, true, true, false]);
-  assert.ok(h.indexOf('class="div"') > h.indexOf('COMEÇAR') && h.indexOf('class="div"') < h.indexOf('VIVER'), 'linha divisória antes de Viver');
+// dono 27/12: a etiqueta mostra só o que foi marcado; o que não foi marcado sai
+t('9. Etiqueta Começar+Praticar: só Praticar e Começar, acesas', () => {
+  const l = linhas(bloco(['COMECAR', 'PRATICAR'], CFG));
+  assert.deepStrictEqual(l.map((x) => x.txt), ['PRATICAR NO ESPORTE', 'COMEÇAR NO ESPORTE']);
+  assert.ok(l.every((x) => x.acesa));
 });
-t('10. Etiqueta de Viver → só Viver acesa', () => { assert.deepStrictEqual(linhas(bloco(['VIVER'], CFG)).map((x) => x.acesa), [false, false, false, true]); });
-t('11. Etiqueta curta → "NO ESPORTE" uma vez e os quatro verbos', () => {
+t('10. Etiqueta de Viver → só Viver', () => { assert.deepStrictEqual(linhas(bloco(['VIVER'], CFG)).map((x) => x.txt), ['VIVER NO ESPORTE']); });
+t('11. Etiqueta curta → "NO ESPORTE" uma vez e só o verbo marcado', () => {
   const h = bloco(['COMECAR'], Object.assign({}, CFG, { etiquetaVersao: 'curto' }));
   assert.strictEqual((h.match(/NO ESPORTE/g) || []).length, 1);
-  assert.deepStrictEqual(linhas(h).map((x) => x.txt), ['PERFORMAR', 'PRATICAR', 'COMEÇAR', 'VIVER']);
+  assert.deepStrictEqual(linhas(h).map((x) => x.txt), ['COMEÇAR']);
+});
+t('11b. Arch Fit: caminhada e academia juntas, todas as fases marcadas e nada mais', () => {
+  const p = { grupos: R.gruposEtiqueta({ principal: 'caminhada', esportes: { academia: ['COMECAR', 'PRATICAR'], caminhada: ['COMECAR', 'PRATICAR'] } }, { caminhada: 'Caminhada', academia: 'Academia' }) };
+  const h = bloco([], CFG, p);
+  assert.ok(h.includes('CAMINHADA · ACADEMIA'));
+  assert.deepStrictEqual(linhas(h).map((x) => x.txt), ['PRATICAR NO ESPORTE', 'COMEÇAR NO ESPORTE']);
+  const p2 = { grupos: R.gruposEtiqueta({ principal: 'corrida', esportes: { caminhada: ['COMECAR', 'PRATICAR'], corrida: ['COMECAR'] } }, { caminhada: 'Caminhada', corrida: 'Corrida' }) };
+  const h2 = bloco([], CFG, p2);
+  assert.ok(h2.indexOf('CORRIDA') < h2.indexOf('CAMINHADA'));
+  assert.deepStrictEqual(linhas(h2).map((x) => x.txt), ['COMEÇAR NO ESPORTE', 'PRATICAR NO ESPORTE', 'COMEÇAR NO ESPORTE']);
 });
 
 // ---- card (12 a 14)
@@ -212,6 +222,7 @@ t('18.1-1. Arch Fit: caminhada e academia em Praticar, principal caminhada', () 
   assert.strictEqual(R.linhaTambem(p, NOMES, { curta: true }), 'Também: Academia');
   const html = fs.readFileSync(path.join(__dirname, '../public/eixo-etiquetas.html'), 'utf8');
   assert.ok(html.includes("'<div class=\"esp\">'"), 'etiqueta com o esporte no topo');
+  assert.deepStrictEqual(R.gruposEtiqueta(p, NOMES), [{ esportes: ['Caminhada', 'Academia'], eixos: ['PRATICAR', 'COMECAR'] }]);
 });
 t('18.1-2. Arch Fit não atende corrida', () => {
   const p = ARCH();

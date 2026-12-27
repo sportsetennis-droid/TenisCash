@@ -150,6 +150,22 @@ function acertoHistorico(vendas) {
   return pct(dois.filter((v) => v.confirmado === v.calculado).length, dois.length);
 }
 
+// Etiqueta (dono 27/12): só o que foi marcado. Esportes com as mesmas fases ficam juntos; principal primeiro.
+function gruposEtiqueta(prod, nomes) {
+  if (!prod) return [];
+  if (prod.viver) return [{ esportes: prod.principal ? [nomes[prod.principal] || prod.principal] : [], eixos: ['VIVER'] }];
+  const ids = Object.keys(prod.esportes || {}).sort((a, b) => (a === prod.principal ? -1 : b === prod.principal ? 1 : 0));
+  const g = [];
+  for (const id of ids) {
+    const fases = FASES.filter((f) => (prod.esportes[id] || []).includes(f)).reverse();
+    if (!fases.length) continue;
+    const k = fases.join(',');
+    let x = g.find((y) => y.k === k);
+    if (!x) g.push(x = { k, esportes: [], eixos: fases });
+    x.esportes.push(nomes[id] || id);
+  }
+  return g.map(({ esportes, eixos }) => ({ esportes, eixos }));
+}
 module.exports = {
   EIXOS, FASES, NOME, CURTO, ORDEM, ehEixo, ehFase, EixoInvalido,
   eixosDoNivel, normalizar, validarEixos, eixoPrincipal, nivelCalculado, somaDias,
@@ -241,4 +257,4 @@ function linhaTambem(prod, nomes, { curta = false } = {}) {
   return 'Também: ' + outros.map((id) => (curta ? nome(id) : nome(id) + ' · ' + prod.esportes[id].map((f) => CURTO[f]).join(', '))).join(curta ? ', ' : ' | ');
 }
 
-Object.assign(module.exports, { fasesDoNivel, normalizarFases, validarProduto, eixoNoEsporte, eixosEfetivos, esporteDaVenda, nivelPorEsporte, esporteSugerido, linhaTambem });
+Object.assign(module.exports, { fasesDoNivel, normalizarFases, validarProduto, eixoNoEsporte, eixosEfetivos, esporteDaVenda, nivelPorEsporte, esporteSugerido, linhaTambem, gruposEtiqueta });
