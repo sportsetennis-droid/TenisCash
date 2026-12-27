@@ -156,3 +156,89 @@ module.exports = {
   PERGUNTA, RESPOSTAS, produtoSemFaseDaPessoa, sinalDesistencia, perguntaDesistencia, RESPOSTAS_SINAL,
   vendaPorEixo, giro, ranking, acertoHistorico, r1, pct,
 };
+
+// ================================================================ Seção 18.1 — eixo por esporte
+// O produto tem as fases marcadas em cada esporte que atende, um esporte principal (obrigatório
+// para produto de fase) e a opção Viver (sem fase em esporte nenhum; esporte opcional).
+// esportes: { [esporteId]: ['COMECAR', ...] }
+
+function fasesDoNivel(nivel) {
+  const i = FASES.indexOf(nivel);
+  if (i < 0) throw new EixoInvalido('Nível inválido.');
+  return FASES.slice(0, i + 1);
+}
+
+function normalizarFases(eixos) {
+  const lista = Array.isArray(eixos) ? eixos : [];
+  for (const e of lista) if (!ehFase(e)) throw new EixoInvalido(e === 'VIVER' ? 'Produto de fase não pode ser Viver' : 'Fase inválida: ' + e);
+  return [...new Set(lista)].sort((a, b) => ORDEM[a] - ORDEM[b]);
+}
+
+// valida e normaliza a classificação de um produto. Devolve { viver, principal, esportes }.
+function validarProduto({ viver, principal, esportes } = {}) {
+  const out = {};
+  for (const [id, eixos] of Object.entries(esportes || {})) {
+    const k = String(id || '').trim();
+    if (!k) continue;
+    const f = normalizarFases(eixos);
+    if (f.length) out[k] = f;
+  }
+  const temFase = Object.keys(out).length > 0;
+  const p = principal ? String(principal).trim() : null;
+  if (viver === true) {
+    if (temFase) throw new EixoInvalido('Produto de fase não pode ser Viver');
+    return { viver: true, principal: p || null, esportes: {} };
+  }
+  if (!temFase) return { viver: false, principal: null, esportes: {} };
+  if (!p) throw new EixoInvalido('Escolha o esporte principal');
+  if (!out[p]) throw new EixoInvalido('O esporte principal tem que ser um dos esportes marcados.');
+  return { viver: false, principal: p, esportes: out };
+}
+
+// fase mais alta marcada num esporte (null se o produto não atende o esporte)
+function eixoNoEsporte(esportes, id) { return eixoPrincipal((esportes || {})[id] || []); }
+
+// eixos que valem para a faixa da parede e a etiqueta: os do esporte principal (ou Viver)
+function eixosEfetivos(prod) {
+  if (!prod) return [];
+  if (prod.viver) return ['VIVER'];
+  return prod.principal ? ((prod.esportes || {})[prod.principal] || []).slice() : [];
+}
+
+// item 6.1 / 5.3: em que esporte e eixo um item vendido conta. Esporte da compra se o produto o
+// atende; senão o esporte principal. Produto de Viver conta em Viver (no esporte principal, se houver).
+function esporteDaVenda(prod, esporteCompra) {
+  if (!prod) return { esporte: null, eixo: null };
+  if (prod.viver) return { esporte: prod.principal || null, eixo: 'VIVER' };
+  const e = esporteCompra && (prod.esportes || {})[esporteCompra] ? esporteCompra : prod.principal;
+  return { esporte: e || null, eixo: e ? eixoNoEsporte(prod.esportes, e) : null };
+}
+
+// item 5.3: nível por esporte. itens: [{ dia, principal, paraPropria, esporte }]
+function nivelPorEsporte(itens, opts) {
+  const grupos = {};
+  for (const i of itens || []) { if (!i.esporte) continue; (grupos[i.esporte] = grupos[i.esporte] || []).push(i); }
+  const out = {};
+  for (const [e, lista] of Object.entries(grupos)) { const n = nivelCalculado(lista, opts); if (n) out[e] = n; }
+  return out;
+}
+
+// item 5.1: esporte que abre preenchido na venda = esporte principal do item de fase mais alto
+function esporteSugerido(prods) {
+  const fase = (prods || []).filter((p) => p && !p.viver && p.principal)
+    .map((p) => ({ p, e: eixoNoEsporte(p.esportes, p.principal) })).filter((x) => x.e)
+    .sort((a, b) => ORDEM[b.e] - ORDEM[a.e]);
+  return fase.length ? fase[0].p.principal : null;
+}
+
+// item 3.3 (etiqueta): "Também: Academia · Começar, Praticar"
+function linhaTambem(prod, nomes, { curta = false } = {}) {
+  if (!prod || prod.viver) return null;
+  const outros = Object.keys(prod.esportes || {}).filter((id) => id !== prod.principal)
+    .sort((a, b) => String((nomes || {})[a] || a).localeCompare(String((nomes || {})[b] || b), 'pt-BR'));
+  if (!outros.length) return null;
+  const nome = (id) => (nomes || {})[id] || id;
+  return 'Também: ' + outros.map((id) => (curta ? nome(id) : nome(id) + ' · ' + prod.esportes[id].map((f) => CURTO[f]).join(', '))).join(curta ? ', ' : ' | ');
+}
+
+Object.assign(module.exports, { fasesDoNivel, normalizarFases, validarProduto, eixoNoEsporte, eixosEfetivos, esporteDaVenda, nivelPorEsporte, esporteSugerido, linhaTambem });

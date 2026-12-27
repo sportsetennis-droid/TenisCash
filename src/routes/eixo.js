@@ -37,7 +37,11 @@ function criarRouter({ db = prisma, auth = authMiddleware } = {}) {
   // ---------------- admin
   router.get('/admin/filtros', soAdmin, wrap(async () => Object.assign(await banco.filtros(db), { contador: await banco.contador(db) })));
   router.get('/admin/produtos', soAdmin, wrap((req) => banco.listarProdutos(db, req.query || {})));
-  router.put('/admin/produtos', soAdmin, wrap((req) => banco.salvarEixos(db, (req.body || {}).ids, (req.body || {}).eixos, req.actor)));
+  router.put('/admin/produtos/lote', soAdmin, wrap((req) => banco.salvarLote(db, req.body || {}, req.actor)));
+  router.put('/admin/produtos/:id', soAdmin, wrap((req) => banco.salvarProduto(db, req.params.id, req.body || {}, req.actor)));
+  router.get('/admin/esportes', soAdmin, wrap(async () => ({ esportes: await banco.esportes(db, { todos: true }) })));
+  router.post('/admin/esportes', soAdmin, wrap((req) => banco.salvarEsporte(db, null, req.body || {}, req.actor)));
+  router.put('/admin/esportes/:id', soAdmin, wrap((req) => banco.salvarEsporte(db, req.params.id, req.body || {}, req.actor)));
   router.put('/admin/criterio', soAdmin, wrap((req) => banco.salvarCriterio(db, (req.body || {}).esporte, (req.body || {}).texto, req.actor)));
   router.get('/admin/produtos/:id/fotos', soAdmin, wrap((req) => banco.fotosProduto(db, req.params.id)));
   router.get('/admin/config', soAdmin, wrap(() => banco.config(db)));
@@ -45,11 +49,12 @@ function criarRouter({ db = prisma, auth = authMiddleware } = {}) {
   router.get('/admin/etiquetas', soAdmin, wrap((req) => banco.etiquetas(db, req.query.ids)));
 
   // ---------------- loja
-  router.get('/esportes', wrap(async () => ({ esportes: (await banco.esportes(db)).map((e) => e.esporte) })));
+  router.get('/esportes', wrap(async () => ({ esportes: (await banco.esportes(db)).map((e) => ({ id: e.id, nome: e.nome })) })));
+  router.get('/produtos-venda', wrap((req) => banco.produtosVenda(db, req.query.ids)));
   router.get('/nivel', wrap(async (req) => {
     let id = req.query.userId ? String(req.query.userId) : null;
     if (!id && req.query.phone) { const u = await banco.clientePorTelefone(db, req.query.phone); id = u ? u.id : null; }
-    if (!id) return { calculado: null, aviso: null };
+    if (!id) return { calculado: null, porEsporte: {}, aviso: null };
     return banco.nivel(db, id);
   }));
   router.get('/meus', wrap((req) => {

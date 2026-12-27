@@ -824,7 +824,10 @@
 
           <!-- Eixo do Esporte (seção 18): nível de movimento da pessoa, já preenchido pelo histórico; o vendedor pergunta e confirma -->
           <div id="sellEixoBox" style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);">
-            <div style="font-size:13px;font-weight:700;">Nível de movimento</div>
+            <label style="display:block;font-size:13px;font-weight:700;">Esporte <span style="font-weight:400;color:var(--text-muted);">(para qual esporte a pessoa está comprando)</span>
+              <select id="sellEsporte" onchange="escolherEsporte()" style="width:100%;min-height:44px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:#1d1d1f;font-size:16px;box-sizing:border-box;margin-top:4px;"><option value=""></option></select>
+            </label>
+            <div style="font-size:13px;font-weight:700;margin-top:10px;">Nível de movimento</div>
             <div style="font-size:13px;color:var(--text-muted);margin:2px 0 6px;">Pergunte: <b style="color:var(--text);">"Vai começar, já pratica, participa de provas ou joga em algum clube?"</b></div>
             <div id="sellEixoCalc" style="font-size:12px;color:var(--text-muted);margin-bottom:6px;"></div>
             <input type="hidden" id="sellEixoPessoa" value="">
@@ -841,10 +844,7 @@
               <button type="button" class="motivo-btn eixo-btn" data-v="nao" onclick="escolherPropria(this)">Não (presente, filho)</button>
             </div>
             <div id="sellIniBox" style="display:none;margin-top:10px;padding:10px;border-radius:10px;background:#fff4ec;">
-              <label style="display:block;font-size:13px;font-weight:700;">Esporte
-                <select id="sellIniEsporte" style="width:100%;min-height:44px;padding:10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:#1d1d1f;font-size:16px;box-sizing:border-box;"><option value=""></option></select>
-              </label>
-              <div style="font-size:13px;font-weight:700;margin-top:8px;">Aceita que a gente acompanhe pelo WhatsApp da loja?</div>
+              <div style="font-size:13px;font-weight:700;">Aceita que a gente acompanhe pelo WhatsApp da loja?</div>
               <input type="hidden" id="sellIniAceite" value="">
               <div id="sellIniAceiteBtns" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;">
                 <button type="button" class="motivo-btn eixo-btn" data-v="sim" onclick="escolherAceite(this)">Aceita</button>
@@ -3159,6 +3159,7 @@ function changeQty(idx, delta) {
 }
 
 function renderCart() {
+  if (typeof sugerirEsporteVenda === 'function') sugerirEsporteVenda();
   const list = document.getElementById('cartList');
   const empty = document.getElementById('cartEmpty');
   if (!cart.length) {
@@ -3341,28 +3342,53 @@ function setEixo(v) {
   marcaBtns('sellEixoBtns', v);
   const ini = document.getElementById('sellIniBox');
   if (ini) ini.style.display = v === 'COMECAR' ? 'block' : 'none';
-  if (v === 'COMECAR') carregarEsportes();
 }
 function escolherPropria(b) { document.getElementById('sellParaPropria').value = b.dataset.v; marcaBtns('sellPropriaBtns', b.dataset.v); }
 function escolherAceite(b) { document.getElementById('sellIniAceite').value = b.dataset.v; marcaBtns('sellIniAceiteBtns', b.dataset.v); }
-let _esportesOk = false;
+// Seção 18.1: esporte da compra (um campo só, o mesmo do iniciante). Abre com o esporte principal do item
+// de fase mais alto do carrinho; o vendedor confirma ou troca. O nível abre com o calculado daquele esporte.
+let _esportesOk = false, _esporteManual = false, _nivelCli = null, _cartChave = '';
 async function carregarEsportes() {
   if (_esportesOk) return;
   try {
     const j = await api('/api/eixo/esportes');
-    const sel = document.getElementById('sellIniEsporte');
-    const modal = (cart.map((i) => i.modality).filter(Boolean)[0]) || '';
-    sel.innerHTML = '<option value=""></option>' + (j.esportes || []).map((e) => '<option' + (e === modal ? ' selected' : '') + '>' + escPreco(e) + '</option>').join('');
+    const sel = document.getElementById('sellEsporte');
+    const atual = sel.value;
+    sel.innerHTML = '<option value=""></option>' + (j.esportes || []).map((e) => '<option value="' + escPreco(e.id) + '">' + escPreco(e.nome) + '</option>').join('');
+    sel.value = atual;
     _esportesOk = true;
   } catch (e) { /* sem lista: o vendedor segue sem o esporte */ }
+}
+function escolherEsporte() { _esporteManual = true; aplicarNivelDoEsporte(); }
+function aplicarNivelDoEsporte() {
+  const calc = document.getElementById('sellEixoCalc'); if (!calc || !_nivelCli) return;
+  const sel = document.getElementById('sellEsporte'); const esp = sel.value;
+  const nome = esp && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : '';
+  const n = esp ? (_nivelCli.porEsporte || {})[esp] : _nivelCli.calculado;
+  const meses = Math.round(_nivelCli.prazoDias / 30);
+  calc.textContent = n ? 'Pelo histórico (' + meses + ' meses' + (nome ? ', ' + nome : '') + '): ' + EIXO_NOME[n] + '. Confirme com a pergunta.'
+    : (nome ? 'Sem compra de ' + nome.toLowerCase() + ' para si no histórico: falta dado.' : 'Sem compra para si no histórico: falta dado.');
+  if (!_eixoManual) setEixo(n || '');
+}
+async function sugerirEsporteVenda() {
+  const ids = [...new Set(cart.map((i) => i.productId).filter(Boolean))];
+  const chave = ids.join(',');
+  if (chave === _cartChave) return;
+  _cartChave = chave;
+  await carregarEsportes();
+  if (_esporteManual || !ids.length) return;
+  try {
+    const j = await api('/api/eixo/produtos-venda?ids=' + encodeURIComponent(chave));
+    const sel = document.getElementById('sellEsporte');
+    if (!_esporteManual && sel) { sel.value = j.sugerido || ''; aplicarNivelDoEsporte(); }
+  } catch (e) { /* sem sugestão: o vendedor escolhe */ }
 }
 async function carregarNivelCliente(c) {
   const calc = document.getElementById('sellEixoCalc'); const av = document.getElementById('sellSinalAviso');
   if (!c || !c.id) return;
   try {
     const j = await api('/api/eixo/nivel?userId=' + encodeURIComponent(c.id));
-    calc.textContent = j.calculado ? 'Pelo histórico (' + Math.round(j.prazoDias / 30) + ' meses): ' + EIXO_NOME[j.calculado] + '. Confirme com a pergunta.' : 'Sem compra para si no histórico: falta dado.';
-    if (j.calculado && !_eixoManual) setEixo(j.calculado);
+    _nivelCli = j; aplicarNivelDoEsporte();
     if (j.aviso) {
       av.style.display = 'block';
       av.innerHTML = '<b>Sinal de desistência.</b> Pergunte: "' + escPreco(j.aviso.pergunta) + '"' + (j.aviso.semAceite ? ' (cliente sem aceite de mensagens: é agora, na visita).' : '') + ' Registre a resposta em <a href="/meus-clientes">Meus clientes hoje</a>.';
@@ -3370,10 +3396,10 @@ async function carregarNivelCliente(c) {
   } catch (e) { calc.textContent = ''; }
 }
 function limparEixo() {
-  _eixoManual = false; setEixo('');
+  _eixoManual = false; _esporteManual = false; _nivelCli = null; _cartChave = ''; setEixo('');
   ['sellParaPropria', 'sellIniAceite'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
   marcaBtns('sellPropriaBtns', null); marcaBtns('sellIniAceiteBtns', null);
-  const e = document.getElementById('sellIniEsporte'); if (e) e.value = '';
+  const e = document.getElementById('sellEsporte'); if (e) e.value = '';
   const c = document.getElementById('sellEixoCalc'); if (c) c.textContent = '';
   const a = document.getElementById('sellSinalAviso'); if (a) { a.style.display = 'none'; a.innerHTML = ''; }
 }
@@ -3382,7 +3408,7 @@ function camposEixo() {
   return {
     eixoPessoa: v,
     paraPropriaPessoa: document.getElementById('sellParaPropria')?.value || null,
-    esporteInicio: v === 'COMECAR' ? (document.getElementById('sellIniEsporte')?.value || null) : null,
+    esporteId: document.getElementById('sellEsporte')?.value || null,
     aceiteWhatsapp: v === 'COMECAR' ? (document.getElementById('sellIniAceite')?.value || null) : null,
   };
 }

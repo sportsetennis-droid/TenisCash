@@ -45,6 +45,7 @@ function montar(mod, { loja, ctx, registros = {}, calc = {}, vendedores = [] }) 
       situacao: sit[it.id] && sit[it.id].length ? sit[it.id] : falta(),
     })),
     opcoes: { vendedores },
+    filtros: calc.filtros || [],
     fontes: fontesDe(mod),
   };
 }
@@ -52,6 +53,9 @@ function montar(mod, { loja, ctx, registros = {}, calc = {}, vendedores = [] }) 
 async function painel(db, mod, lojaId, query, now) {
   const loja = await dados.loja(db, lojaId);
   const ctx = periodo(query, now);
+  // filtros próprios do mecanismo (ex.: esporte no Eixo do Esporte); só os que ele declara
+  ctx.filtro = {};
+  for (const k of mod.filtros || []) if (query && query[k]) ctx.filtro[k] = String(query[k]).slice(0, 80);
   if (mod.semente) await mod.semente(db, lojaId);
   const registros = {};
   await Promise.all((mod.tabelas || []).map(async (t) => { registros[t.nome] = await tabelas.listar(db, t, lojaId); }));

@@ -19,11 +19,13 @@
   .res div { padding: 8px 10px; border-top: 1px solid #f0f0f0; cursor: pointer; font-size: 14px; } .res div:hover { background: #fff4ec; }
   .aviso { color: #b06b00; font-weight: 700; font-size: 13px; }
   .folha { background: #fff; width: 190mm; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
-  .etq { border: 1px dashed #bbb; padding: 4mm; height: 62mm; display: flex; flex-direction: column; gap: 2.2mm; break-inside: avoid; position: relative; }
+  .etq { border: 1px dashed #bbb; padding: 3.5mm 4mm; height: 62mm; display: flex; flex-direction: column; gap: 1.6mm; break-inside: avoid; position: relative; }
   .etq .nome { font-family: -apple-system, 'Segoe UI', Arial, sans-serif; font-size: 8pt; font-weight: 700; line-height: 1.15; color: #333; max-height: 2.4em; overflow: hidden; }
   .etq .tit { font-weight: 800; font-size: 10pt; letter-spacing: .08em; text-align: center; }
   .lin { border-radius: 1.6mm; text-align: center; font-weight: 800; letter-spacing: .04em; font-size: 10.5pt; padding: 1.4mm 1mm; border: .4mm solid; line-height: 1.1; }
   .div { border-top: .5mm solid #1d1d1f; margin: .6mm 0; }
+  .esp { font-weight: 800; font-size: 12pt; letter-spacing: .1em; text-align: center; line-height: 1; }
+  .tamb { font-family: -apple-system, 'Segoe UI', Arial, sans-serif; font-size: 6.5pt; color: #444; text-align: center; line-height: 1.15; max-height: 2.4em; overflow: hidden; }
   .semeixo { border: 1px dashed #bbb; padding: 4mm; height: 62mm; display: flex; align-items: center; justify-content: center; text-align: center; color: #b06b00; font-family: Arial, sans-serif; font-size: 10pt; font-weight: 700; }
   .rm { position: absolute; top: 1mm; right: 1mm; border: 0; background: none; color: #d70015; cursor: pointer; font-size: 12px; }
   @media print { body { background: #fff; } .tela, .rm { display: none !important; } .folha { width: 100%; } }
@@ -52,26 +54,31 @@ function api(p) { return fetch('/api/eixo' + p, { cache: 'no-store', headers: { 
 function sinc() { history.replaceState(null, '', IDS.length ? '?ids=' + IDS.join(',') : location.pathname); }
 
 // bloco em pilha, como uma escada: Viver embaixo (a base), separado por uma linha
-function bloco(eixos, cfg) {
+// Seção 18.1: no topo o esporte principal; a pilha acende conforme o eixo no esporte principal;
+// embaixo, pequeno, os outros esportes (curto, só os nomes, quando não cabe).
+function bloco(eixos, cfg, p) {
   var linha = function (e) {
     var on = eixos.indexOf(e) >= 0;
     var st = on ? 'background:' + cfg.etiquetaCorAcesa + ';border-color:' + cfg.etiquetaCorAcesa + ';color:#fff' : 'background:#fff;border-color:' + cfg.etiquetaCorApagada + ';color:' + cfg.etiquetaCorApagada;
     return '<div class="lin" style="' + st + '">' + (cfg.etiquetaVersao === 'curto' ? VERBO[e] : NOME[e]) + '</div>';
   };
-  return (cfg.etiquetaVersao === 'curto' ? '<div class="tit">NO ESPORTE</div>' : '') +
-    linha('PERFORMAR') + linha('PRATICAR') + linha('COMECAR') + '<div class="div"></div>' + linha('VIVER');
+  var tamb = p && p.tambem ? (p.tambem.length > 70 ? p.tambemCurta : p.tambem) : null;
+  return (p && p.esporte ? '<div class="esp">' + esc(String(p.esporte).toUpperCase()) + '</div>' : '') +
+    (cfg.etiquetaVersao === 'curto' ? '<div class="tit">NO ESPORTE</div>' : '') +
+    linha('PERFORMAR') + linha('PRATICAR') + linha('COMECAR') + '<div class="div"></div>' + linha('VIVER') +
+    (tamb ? '<div class="tamb">' + esc(tamb) + '</div>' : '');
 }
 function carregar() {
   var f = document.getElementById('folha'), m = document.getElementById('msg');
   if (!TOKEN) { m.innerHTML = 'Faça login de administrador em <a href="/admin.html">/admin.html</a>.'; return; }
   if (!IDS.length) { f.innerHTML = ''; m.textContent = 'Nenhum produto na folha. Busque acima ou selecione na classificação.'; return; }
   api('/admin/etiquetas?ids=' + IDS.join(',')).then(function (j) {
-    var sem = j.produtos.filter(function (p) { return !p.eixos.length; }).length;
-    m.textContent = j.produtos.length + ' produtos na folha' + (sem ? ' · ' + sem + ' sem eixo (não geram bloco)' : '');
+    var sem = j.produtos.filter(function (p) { return !p.eixos.length || p.aviso; }).length;
+    m.textContent = j.produtos.length + ' produtos na folha' + (sem ? ' · ' + sem + ' sem eixo ou sem esporte principal (não geram bloco)' : '');
     f.innerHTML = j.produtos.map(function (p) {
       var rm = '<button class="rm" title="Tirar da folha" onclick="tirar(\'' + p.id + '\')">✕</button>';
-      if (!p.eixos.length) return '<div class="semeixo" style="position:relative">' + rm + 'produto sem eixo<br><span style="font-weight:400;color:#555">' + esc(p.nome) + '</span></div>';
-      return '<div class="etq">' + rm + '<div class="nome">' + esc(p.nome) + '</div>' + bloco(p.eixos, j.config) + '</div>';
+      if (p.aviso || !p.eixos.length) return '<div class="semeixo" style="position:relative">' + rm + esc(p.aviso || 'produto sem eixo') + '<br><span style="font-weight:400;color:#555">' + esc(p.nome) + '</span></div>';
+      return '<div class="etq">' + rm + '<div class="nome">' + esc(p.nome) + '</div>' + bloco(p.eixos, j.config, p) + '</div>';
     }).join('');
   }).catch(function (e) { m.textContent = e.message; });
 }
@@ -83,7 +90,7 @@ var t; document.getElementById('busca').oninput = function () {
   t = setTimeout(function () {
     api('/admin/produtos?limite=20&busca=' + encodeURIComponent(q)).then(function (j) {
       res.style.display = 'block';
-      res.innerHTML = j.produtos.map(function (p) { return '<div onclick="incluir(\'' + p.id + '\')">' + esc(p.nome) + ' <span style="color:#8e8e93">· ' + (p.eixos.length ? p.eixos.join(', ') : 'sem eixo') + '</span></div>'; }).join('') || '<div>Nada encontrado</div>';
+      res.innerHTML = j.produtos.map(function (p) { return '<div onclick="incluir(\'' + p.id + '\')">' + esc(p.nome) + ' <span style="color:#8e8e93">· ' + (p.eixoPrincipal ? p.eixoPrincipal : (p.fasesSemEsporte && p.fasesSemEsporte.length ? 'sem esporte principal' : 'sem eixo')) + '</span></div>'; }).join('') || '<div>Nada encontrado</div>';
     });
   }, 300);
 };

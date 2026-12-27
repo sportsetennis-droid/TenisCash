@@ -176,7 +176,7 @@
   var esc = G.esc, app = document.getElementById('app');
   var SLUG = location.pathname.replace(/\/+$/, '').split('/').pop();
   var S = { loja: null, preset: '30', de: null, ate: null, custom: false };
-  var P = null, EDIT = {}, TAB = {}, PRIMEIRA = true;
+  var P = null, EDIT = {}, TAB = {}, PRIMEIRA = true, FILTRO = {};
 
   // ------------------------------------------------ estado de cada item (mesma regra do servidor: pulso.js)
   function cores(v, acc) {
@@ -336,6 +336,7 @@
       '<div class="ctl no-print"><div class="seg" id="per">' + G.PRESETS.map(function (p) { return '<button data-p="' + p.id + '" class="' + (!S.custom && p.id === S.preset ? 'on' : '') + '">' + p.rot + '</button>'; }).join('') +
       '<button data-p="custom" class="' + (S.custom ? 'on' : '') + '">Escolher datas</button></div>' +
       '<div class="datas' + (S.custom ? ' on' : '') + '" id="datas"><input type="date" id="selDe" value="' + esc(P.periodo.de) + '"><span class="muted">até</span><input type="date" id="selAte" value="' + esc(P.periodo.ate) + '"><button class="btn" id="btnPer">Ver</button></div></div>' +
+      ((P.filtros || []).length ? '<div class="ctl no-print" id="filtrosMec">' + P.filtros.map(function (f) { return '<label class="muted" style="display:inline-flex;gap:8px;align-items:center;margin-right:12px">' + esc(f.rot) + ' <select data-f="' + esc(f.id) + '" style="min-height:38px;border-radius:10px;padding:6px 10px;background:#1c1c1e;color:#fff;border:1px solid rgba(255,255,255,.18)"><option value="">Todos</option>' + f.opcoes.map(function (o) { return '<option value="' + esc(o.v) + '"' + (o.v === f.atual ? ' selected' : '') + '>' + esc(o.rot) + '</option>'; }).join('') + '</select></label>'; }).join('') + '</div>' : '') +
       '<div class="perinfo">Período ' + G.dataBR(P.periodo.de) + ' a ' + G.dataBR(P.periodo.ate) + ' (' + P.periodo.dias + ' dias) · comparado com ' + G.dataBR(P.periodo.deAnt) + ' a ' + G.dataBR(P.periodo.ateAnt) + '</div></div>' +
       '<div class="panel score rv" style="animation-delay:.08s"><div class="ring">' + anel(cob, corA) + '<div class="c"><div><b class="num"><span data-cu="' + cob.toFixed(1) + '" data-d="0">' + Math.round(cob) + '</span>%</b><span class="lb">com dado</span></div></div></div>' +
       '<ul>' + ['alerta', 'atencao', 'bom', 'dado', 'falta'].map(function (s) {
@@ -386,6 +387,7 @@
     if (rolar) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function ligar() {
+    app.querySelectorAll('#filtrosMec select').forEach(function (sl) { sl.onchange = function () { FILTRO[sl.getAttribute('data-f')] = sl.value; carregar(window.scrollY); }; });
     app.querySelectorAll('#lojas .chip').forEach(function (b) { b.onclick = function () { S.loja = b.getAttribute('data-l'); salvarEstado(); carregar(); }; });
     app.querySelectorAll('#per button').forEach(function (b) {
       b.onclick = function () {
@@ -492,6 +494,7 @@
   // ------------------------------------------------ carga
   function carregar(manterY) {
     var q = S.de && S.ate ? '?de=' + encodeURIComponent(S.de) + '&ate=' + encodeURIComponent(S.ate) : '';
+    Object.keys(FILTRO).forEach(function (k) { if (FILTRO[k]) q += (q ? '&' : '?') + encodeURIComponent(k) + '=' + encodeURIComponent(FILTRO[k]); });
     app.style.transition = 'opacity .2s'; if (P) app.style.opacity = '.5';
     return G.api('/m/' + SLUG + '/' + encodeURIComponent(S.loja) + q).then(function (j) {
       P = j; EDIT = {}; app.style.opacity = '1'; render();
