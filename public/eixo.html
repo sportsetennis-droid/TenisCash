@@ -55,7 +55,10 @@
   .cfg { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; align-items: end; }
   details summary { cursor: pointer; font-weight: 800; }
   .regra { font-size: 13px; color: var(--tx2); line-height: 1.5; }
-  @media (max-width: 700px) { .row { grid-template-columns: 26px 48px 1fr; } .row .ctl, .cls { grid-column: 1 / -1; align-items: stretch; } .chips { justify-content: flex-start; } .tab .cr { display: none; } }
+  @media (max-width: 700px) { .row { grid-template-columns: 26px 48px 1fr; } .row .ctl, .cls { grid-column: 1 / -1; align-items: stretch; } .chips { justify-content: flex-start; } .tab .cr { display: none; }
+    .tab tr { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 4px 6px; border-top: 1px solid var(--line); padding: 6px 0; }
+    .tab td { border-top: 0; padding: 0; } .tab td:nth-child(3) { grid-column: 1 / -1; grid-row: 2; } .tab td:nth-child(5) { grid-column: 3; grid-row: 1; }
+    .tab .chips .chip { flex: 1; text-align: center; } }
   .row img, .row .ph { cursor: pointer; }
   .ph.foto { display: flex; align-items: center; justify-content: center; font-size: 11px; color: #666; text-align: center; }
   #gal { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 999; display: none; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
