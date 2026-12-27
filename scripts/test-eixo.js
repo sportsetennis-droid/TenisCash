@@ -103,7 +103,7 @@ t('20. Campo da venda grava o que o vendedor confirmou (corrigiu para Performar)
   assert.strictEqual(banco.lerCamposEixo({ eixoPessoa: 'PERFORMAR' }).eixoPessoa, 'PERFORMAR');
   assert.throws(() => banco.lerCamposEixo({ eixoPessoa: 'AVANCADO' }), /inválido/);
   const pdv = fs.readFileSync(path.join(__dirname, '../public/loja.html'), 'utf8');
-  assert.ok(pdv.includes('if (j.calculado && !_eixoManual) setEixo(j.calculado)'), 'PDV abre no calculado e respeita a correção');
+  assert.ok(pdv.includes('if (!_eixoManual) setEixo(n || \'\')'), 'PDV abre no calculado (do esporte da compra) e respeita a correção');
 });
 
 // ---- indicadores (21 a 23)
@@ -134,8 +134,8 @@ t('25. Migração da seção 17: a seção não estava no sistema (nada a migrar
 });
 t('26. Iniciante: Começar + aceite → contatos dos dias 7, 21, 45 e 80', () => {
   assert.deepStrictEqual(banco.CONTATOS_INICIANTE, [7, 21, 45, 80]);
-  const c = banco.lerCamposEixo({ eixoPessoa: 'COMECAR', esporteInicio: 'Corrida', aceiteWhatsapp: 'sim' });
-  assert.strictEqual(c.aceiteWhatsapp, true); assert.strictEqual(c.esporte, 'Corrida');
+  const c = banco.lerCamposEixo({ eixoPessoa: 'COMECAR', esporteId: 'corrida', aceiteWhatsapp: 'sim' });
+  assert.strictEqual(c.aceiteWhatsapp, true); assert.strictEqual(c.esporteId, 'corrida');
   assert.strictEqual(banco.lerCamposEixo({ eixoPessoa: 'PRATICAR', aceiteWhatsapp: 'sim' }).aceiteWhatsapp, null);
 });
 
@@ -193,12 +193,92 @@ t('Avaliação de ponto: item Eixo do raio, lista e DDL', () => {
 });
 t('schema.prisma tem os models do eixo e o GestaoTransferencia bate', () => {
   const sch = fs.readFileSync(path.join(__dirname, '../prisma/schema.prisma'), 'utf8').replace(/\r\n/g, '\n');
-  for (const m of ['ProdutoEixo', 'EixoCriterio', 'EixoConfig', 'VendaEixo', 'EixoIniciante', 'EixoIniciante_contato', 'SinalDesistencia', 'PontoEixoRaio']) assert.ok(sch.includes('model ' + m + ' {'), m);
+  for (const m of ['ProdutoEixo', 'EixoCriterio', 'EixoConfig', 'VendaEixo', 'EixoIniciante', 'EixoIniciante_contato', 'SinalDesistencia', 'PontoEixoRaio', 'EixoEsporte', 'ProdutoEsporteEixo']) assert.ok(sch.includes('model ' + m + ' {'), m);
   assert.ok(sch.includes(tabelas.prismaModel(TRANSFERENCIA)));
 });
 t('Nomes: nunca "Performance" nem iniciante/intermediário/avançado nos textos do eixo', () => {
   const todos = ['../public/eixo.html', '../public/eixo-etiquetas.html', '../public/meus-clientes.html', '../src/services/eixo/regras.js', '../src/services/gestao/m/m17-eixo-do-esporte.js'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
   assert.ok(!/\bPerformance\b/.test(todos)); assert.ok(!/intermedi[aá]rio|avan[cç]ado/i.test(todos));
+});
+
+// ================================================================ Seção 18.1 — eixo por esporte
+const ARCH = () => R.validarProduto({ principal: 'caminhada', esportes: { caminhada: R.fasesDoNivel('PRATICAR'), academia: R.fasesDoNivel('PRATICAR') } });
+const NOMES = { caminhada: 'Caminhada', academia: 'Academia', corrida: 'Corrida' };
+t('18.1-1. Arch Fit: caminhada e academia em Praticar, principal caminhada', () => {
+  const p = ARCH();
+  assert.strictEqual(R.eixoPrincipal(R.eixosEfetivos(p)), 'PRATICAR');
+  assert.deepStrictEqual(R.eixosEfetivos(p), ['COMECAR', 'PRATICAR']);
+  assert.strictEqual(R.linhaTambem(p, NOMES), 'Também: Academia · Começar, Praticar');
+  assert.strictEqual(R.linhaTambem(p, NOMES, { curta: true }), 'Também: Academia');
+  const html = fs.readFileSync(path.join(__dirname, '../public/eixo-etiquetas.html'), 'utf8');
+  assert.ok(html.includes("'<div class=\"esp\">'"), 'etiqueta com o esporte no topo');
+});
+t('18.1-2. Arch Fit não atende corrida', () => {
+  const p = ARCH();
+  assert.strictEqual(R.eixoNoEsporte(p.esportes, 'corrida'), null);
+  assert.ok(fs.readFileSync(path.join(__dirname, '../src/services/eixo/banco.js'), 'utf8').includes('x."esporteId" = ?)'), 'filtro de esporte pela tabela esporte × fase');
+});
+t('18.1-3. Eixos diferentes por esporte: principal corrida → Começar', () => {
+  const p = R.validarProduto({ principal: 'corrida', esportes: { caminhada: ['COMECAR', 'PRATICAR'], corrida: ['COMECAR'] } });
+  assert.strictEqual(R.eixoPrincipal(R.eixosEfetivos(p)), 'COMECAR');
+});
+t('18.1-4. Produto de fase sem esporte principal → erro', () => {
+  assert.throws(() => R.validarProduto({ esportes: { caminhada: ['COMECAR'] } }), /Escolha o esporte principal/);
+});
+t('18.1-5. Esporte principal fora da lista → erro', () => {
+  assert.throws(() => R.validarProduto({ principal: 'corrida', esportes: { caminhada: ['COMECAR'] } }), /esporte principal/);
+});
+t('18.1-6. Viver com fase → erro', () => {
+  assert.throws(() => R.validarProduto({ viver: true, esportes: { caminhada: ['COMECAR'] } }), /Produto de fase não pode ser Viver/);
+  assert.throws(() => R.validarProduto({ principal: 'caminhada', esportes: { caminhada: ['VIVER'] } }), /Produto de fase não pode ser Viver/);
+  const v = R.validarProduto({ viver: true, principal: 'caminhada' });
+  assert.deepStrictEqual(R.eixosEfetivos(v), ['VIVER']);
+});
+t('18.1-8. Academia e musculação separados, cada um com a descrição', () => {
+  const a = banco.ESPORTES_INICIAIS.find((e) => e[0] === 'academia'); const m = banco.ESPORTES_INICIAIS.find((e) => e[0] === 'musculacao');
+  assert.ok(a && m && a[2] && m[2] && a[2] !== m[2]);
+  assert.strictEqual(banco.ESPORTES_INICIAIS.length, 18);
+  for (const n of ['Vôlei de praia', 'Futevôlei', 'Treino funcional', 'Crossfit', 'Yoga', 'Natação', 'Futebol de campo', 'Society', 'Futsal']) assert.ok(banco.ESPORTES_INICIAIS.some((e) => e[1] === n), n);
+});
+t('18.1-9/10. Venda: conta no esporte da compra; fora do produto, no principal', () => {
+  const p = ARCH();
+  assert.deepStrictEqual(R.esporteDaVenda(p, 'academia'), { esporte: 'academia', eixo: 'PRATICAR' });
+  assert.deepStrictEqual(R.esporteDaVenda(p, 'corrida'), { esporte: 'caminhada', eixo: 'PRATICAR' });
+  assert.deepStrictEqual(R.esporteDaVenda(p, null), { esporte: 'caminhada', eixo: 'PRATICAR' });
+  assert.deepStrictEqual(R.esporteDaVenda({ viver: true, principal: null, esportes: {} }, 'academia'), { esporte: null, eixo: 'VIVER' });
+});
+t('18.1-11. Nível por esporte: Começar na corrida, Praticar na academia', () => {
+  const n = R.nivelPorEsporte([{ dia: '2026-10-01', principal: 'COMECAR', esporte: 'corrida' }, { dia: '2026-11-01', principal: 'PRATICAR', esporte: 'academia' }], { hoje: '2026-12-27', prazoDias: 180 });
+  assert.deepStrictEqual(n, { corrida: 'COMECAR', academia: 'PRATICAR' });
+});
+t('18.1-12. Cobertura: o Arch Fit aparece em caminhada e em academia, Começar e Praticar', () => {
+  const est = [{ esporte: 'Caminhada', eixo: 'COMECAR', q: 3 }, { esporte: 'Caminhada', eixo: 'PRATICAR', q: 3 }, { esporte: 'Academia', eixo: 'COMECAR', q: 3 }, { esporte: 'Academia', eixo: 'PRATICAR', q: 3 }];
+  const c = m17.calcular({ lojaId: 'L', lojas: [{ id: 'L', code: 'LOJA02' }], estoque: est }, {});
+  const lin = c.itens['tres-eixos'][0].linhas;
+  assert.deepStrictEqual(lin.map((l) => l[0].v), ['Academia', 'Caminhada']);
+  for (const l of lin) { assert.strictEqual(l[1].v, 3); assert.strictEqual(l[2].v, 3); assert.strictEqual(l[3].v, 'sem estoque'); }
+});
+t('18.1-13. Migração: fases sem esporte vão para a fila com as fases guardadas', () => {
+  assert.ok(banco.MIGRACAO.some((q) => q.includes('"fasesSemEsporte" =')));
+  assert.ok(banco.MIGRACAO.some((q) => q.includes('SET "viver" = true')));
+});
+t('18.1-14. Sinal: pergunta com o esporte da compra', () => {
+  const s = R.sinalDesistencia([{ dia: '2026-10-05', principal: 'PRATICAR', esporte: 'academia', saleId: 's1' }], { itens: [{ principal: 'VIVER' }] });
+  assert.strictEqual(R.perguntaDesistencia(NOMES[s.ultimaFase.esporte]), 'E aí, ainda tá praticando academia?');
+});
+t('18.1. Venda abre com o esporte principal do item de fase mais alto', () => {
+  const corr = R.validarProduto({ principal: 'corrida', esportes: { corrida: ['COMECAR'] } });
+  assert.strictEqual(R.esporteSugerido([corr, ARCH(), { viver: true, esportes: {} }]), 'caminhada');
+  assert.strictEqual(R.esporteSugerido([{ viver: true, esportes: {} }]), null);
+});
+t('18.1. Gestão: venda filtrada por esporte e tabela esporte × eixo', () => {
+  const vendas = [{ loja: 'L', esporte: 'academia', principal: 'PRATICAR', espPrinc: 'caminhada', eixoPrinc: 'PRATICAR', qtd: 2, valor: 200 },
+    { loja: 'L', esporte: 'caminhada', principal: 'COMECAR', espPrinc: 'caminhada', eixoPrinc: 'COMECAR', qtd: 1, valor: 100 }];
+  const c = m17.calcular({ lojaId: 'L', lojas: [{ id: 'L', code: 'LOJA02' }], vendas, nomes: NOMES, filtroEsporte: 'academia' }, {});
+  const tab = c.itens.venda.find((b) => b.t === 'tabela' && b.cols[0].rot === 'Esporte');
+  assert.deepStrictEqual(tab.linhas.map((l) => l[0].v), ['Academia']);
+  assert.strictEqual(tab.linhas[0][2].v, 2);
+  assert.strictEqual(c.filtros[0].atual, 'academia');
 });
 
 console.log('\n' + ok + ' ok, ' + falhou + ' falha(s)');

@@ -8470,16 +8470,43 @@ model MarcaFrase {
 // src/services/gestao/avaliacaoPonto.js (aditivo); os models existem para o prisma db push não apagar nada.
 model ProdutoEixo {
   productId String   @id
+  // Seção 18.1: eixos = os do esporte principal (ou VIVER), recalculados a cada gravação
+  esportePrincipalId String? // obrigatório quando o produto tem fase
+  viver              Boolean  @default(false)
+  fasesSemEsporte    String[] // fases marcadas antes do eixo por esporte, na fila "sem esporte principal"
   eixos     String[] @default([]) // VIVER | COMECAR | PRATICAR | PERFORMAR; vazio = sem eixo; fase nunca junto com VIVER
   updatedBy String?
   updatedAt DateTime @default(now()) @db.Timestamp(3)
 }
 
 model EixoCriterio {
-  esporte       String   @id // modalidade do produto (aiContext.classification.modality)
+  esporte       String   @id // EixoEsporte.id (Seção 18.1)
   texto         String
   atualizadoEm  DateTime @default(now()) @db.Timestamp(3)
   atualizadoPor String?
+}
+
+// Seção 18.1 — lista de esportes do eixo (editável pelo admin)
+model EixoEsporte {
+  id        String   @id // slug: corrida, caminhada, academia, musculacao...
+  nome      String
+  descricao String?
+  ordem     Int      @default(0)
+  ativo     Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamp(3)
+  updatedBy String?
+}
+
+// Seção 18.1 — fases do produto em cada esporte que ele atende (só fases; Viver fica em ProdutoEixo.viver)
+model ProdutoEsporteEixo {
+  productId String
+  esporteId String
+  eixos     String[]
+  updatedBy String?
+  updatedAt DateTime @default(now()) @db.Timestamp(3)
+
+  @@id([productId, esporteId])
+  @@index([esporteId])
 }
 
 model EixoConfig {
@@ -8497,7 +8524,8 @@ model VendaEixo {
   saleId            String   @id
   eixoPessoa        String? // nível de movimento confirmado na venda
   paraPropriaPessoa Boolean?
-  esporte           String?
+  esporte           String? // nome do esporte da compra (o mesmo campo do iniciante)
+  esporteId         String? // EixoEsporte.id: esporte da compra (Seção 18.1)
   aceiteWhatsapp    Boolean?
   createdAt         DateTime @default(now()) @db.Timestamp(3)
 }

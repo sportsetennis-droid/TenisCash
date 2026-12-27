@@ -85,3 +85,31 @@ Nas fases a regra é cumulativa. Produto de fase não acende Viver, e produto de
 | Gestão | card "Eixo do Esporte" (`/gestao/eixo-do-esporte`) e item "Eixo do raio" na Avaliação de ponto (tabela `PontoEixoRaio`) |
 | Teste antes de cortar | campos "Teste do eixo" nas transferências do Omnicanal |
 | Testes | `node scripts/test-eixo.js` |
+
+---
+
+# Seção 18.1 — Eixo por esporte (Decisão do Douglas, 27/12/2026)
+
+O eixo passa a ser marcado **por esporte**: para cada produto, escolhe-se o esporte e, dentro dele, as fases. Um mesmo tênis pode servir a mais de um esporte, com eixo diferente em cada um (ex.: Skechers Arch Fit = Começar e Praticar em caminhada e em academia; corrida, não).
+
+## Onde está no sistema
+
+| O quê | Onde |
+|---|---|
+| Lista de esportes (editável) | tabela `EixoEsporte`; tela `/admin/eixo` → "Esportes". Lista inicial com 18 esportes; academia e musculação separados, com a descrição de cada um; futebol de campo, society e futsal separados (proposta do Claude, o Douglas pode juntar) |
+| Fases por esporte | tabela `ProdutoEsporteEixo` (produto × esporte, só fases, trava no banco) |
+| Esporte principal e Viver | `ProdutoEixo.esportePrincipalId` e `ProdutoEixo.viver`. `ProdutoEixo.eixos` guarda os eixos do esporte principal (faixa da parede, etiqueta e relatórios) e é recalculado a cada gravação |
+| Regras puras | `src/services/eixo/regras.js` (`validarProduto`, `eixosEfetivos`, `esporteDaVenda`, `nivelPorEsporte`, `esporteSugerido`, `linhaTambem`) |
+| Classificação | `/admin/eixo`: tabela esporte × fase por produto, esporte principal, Viver, critério ao lado de cada esporte; filtros esporte, eixo, marca, categoria, modalidade do cadastro, "sem eixo", "sem esporte principal"; lote que soma o esporte sem apagar os outros |
+| Etiqueta | `/admin/eixo/etiquetas`: esporte principal no topo, pilha acesa pelo esporte principal, linha "Também: …" (só nomes quando não cabe); produto sem esporte principal mostra o aviso |
+| Venda | PDV (`/loja`): campo "Esporte" acima do nível, aberto com o esporte principal do item de fase mais alto; é o mesmo campo do iniciante (Seção 17). `VendaEixo.esporteId` |
+| Nível por esporte | `GET /api/eixo/nivel` devolve `porEsporte`; o campo do nível abre com o calculado do esporte da compra |
+| Gestão | card "Eixo do Esporte": filtro por esporte no topo; item 1 com a tabela esporte × eixo (cada peça uma vez, no esporte da compra ou no principal); item 2 pelo esporte principal; item 4 conta o produto em todos os esportes e fases (cobertura) |
+
+## Decisões de implementação (marcadas)
+
+- **Produto de Viver** conta como classificado sem esporte principal (o esporte é opcional para Viver, item 2.1). O contador mostra à parte quantos produtos de fase estão sem esporte principal.
+- **Lote:** produto de Viver não recebe fase (fica de fora, com o motivo); produto sem esporte principal recebe o esporte do lote como principal. Lote "Viver" só marca os produtos sem fase.
+- **Giro:** vendidas, estoque e transferidas contam pelo esporte principal e eixo principal do produto, a mesma régua nos dois lados da divisão.
+- **Migração:** os produtos classificados na Seção 18 com fase foram para a fila "sem esporte principal" com as fases guardadas (`fasesSemEsporte`); ao escolher o primeiro esporte na tela, as fases guardadas entram nele. A coluna antiga não é apagada (o deploy só faz mudança aditiva no banco).
+- **VM (item 4):** ordem na loja = esporte principal → eixo principal → cor.
