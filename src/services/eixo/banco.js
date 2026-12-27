@@ -352,6 +352,7 @@ async function etiquetas(db, ids) {
       return { id: r.id, nome: r.name, marca: r.brand, ref: r.sku, eixos: R.eixosEfetivos(prod),
         esporte: prod.principal ? nomes[prod.principal] || prod.principal : null,
         tambem: R.linhaTambem(prod, nomes), tambemCurta: R.linhaTambem(prod, nomes, { curta: true }),
+        grupos: R.gruposEtiqueta(prod, nomes),
         aviso: semPrincipal ? 'produto sem esporte principal' : null };
     }),
   };

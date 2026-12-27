@@ -56,17 +56,17 @@ function sinc() { history.replaceState(null, '', IDS.length ? '?ids=' + IDS.join
 // bloco em pilha, como uma escada: Viver embaixo (a base), separado por uma linha
 // Seção 18.1: no topo o esporte principal; a pilha acende conforme o eixo no esporte principal;
 // embaixo, pequeno, os outros esportes (curto, só os nomes, quando não cabe).
+// só o que foi marcado (dono 27/12): cada esporte com as fases dele; o que não foi marcado não aparece
 function bloco(eixos, cfg, p) {
-  var linha = function (e) {
-    var on = eixos.indexOf(e) >= 0;
-    var st = on ? 'background:' + cfg.etiquetaCorAcesa + ';border-color:' + cfg.etiquetaCorAcesa + ';color:#fff' : 'background:#fff;border-color:' + cfg.etiquetaCorApagada + ';color:' + cfg.etiquetaCorApagada;
-    return '<div class="lin" style="' + st + '">' + (cfg.etiquetaVersao === 'curto' ? VERBO[e] : NOME[e]) + '</div>';
-  };
-  var tamb = p && p.tambem ? (p.tambem.length > 70 ? p.tambemCurta : p.tambem) : null;
-  return (p && p.esporte ? '<div class="esp">' + esc(String(p.esporte).toUpperCase()) + '</div>' : '') +
-    (cfg.etiquetaVersao === 'curto' ? '<div class="tit">NO ESPORTE</div>' : '') +
-    linha('PERFORMAR') + linha('PRATICAR') + linha('COMECAR') + '<div class="div"></div>' + linha('VIVER') +
-    (tamb ? '<div class="tamb">' + esc(tamb) + '</div>' : '');
+  var st = 'background:' + cfg.etiquetaCorAcesa + ';border-color:' + cfg.etiquetaCorAcesa + ';color:#fff';
+  var linha = function (e) { return '<div class="lin" style="' + st + '">' + (cfg.etiquetaVersao === 'curto' ? VERBO[e] : NOME[e]) + '</div>'; };
+  var grupos = (p && p.grupos && p.grupos.length) ? p.grupos : [{ esportes: p && p.esporte ? [p.esporte] : [], eixos: eixos }];
+  return grupos.map(function (g, i) {
+    return (i ? '<div class="div"></div>' : '') +
+      (g.esportes.length ? '<div class="esp">' + esc(g.esportes.join(' · ').toUpperCase()) + '</div>' : '') +
+      (cfg.etiquetaVersao === 'curto' && g.eixos[0] !== 'VIVER' ? '<div class="tit">NO ESPORTE</div>' : '') +
+      ['PERFORMAR', 'PRATICAR', 'COMECAR', 'VIVER'].filter(function (e) { return g.eixos.indexOf(e) >= 0; }).map(linha).join('');
+  }).join('');
 }
 function carregar() {
   var f = document.getElementById('folha'), m = document.getElementById('msg');
