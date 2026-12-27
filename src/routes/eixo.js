@@ -39,6 +39,7 @@ function criarRouter({ db = prisma, auth = authMiddleware } = {}) {
   router.get('/admin/produtos', soAdmin, wrap((req) => banco.listarProdutos(db, req.query || {})));
   router.put('/admin/produtos', soAdmin, wrap((req) => banco.salvarEixos(db, (req.body || {}).ids, (req.body || {}).eixos, req.actor)));
   router.put('/admin/criterio', soAdmin, wrap((req) => banco.salvarCriterio(db, (req.body || {}).esporte, (req.body || {}).texto, req.actor)));
+  router.get('/admin/produtos/:id/fotos', soAdmin, wrap((req) => banco.fotosProduto(db, req.params.id)));
   router.get('/admin/config', soAdmin, wrap(() => banco.config(db)));
   router.put('/admin/config', soAdmin, wrap((req) => banco.salvarConfig(db, req.body || {}, req.actor)));
   router.get('/admin/etiquetas', soAdmin, wrap((req) => banco.etiquetas(db, req.query.ids)));

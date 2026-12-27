@@ -118,6 +118,15 @@ async function contador(db) {
   return { ativos: r.ativos, comEixo: r.com, pct: R.pct(r.com, r.ativos) };
 }
 
+// Fotos do produto para identificar na classificação (imageUrl + imageUrls, inclusive base64).
+async function fotosProduto(db, id) {
+  const r = (await db.$queryRawUnsafe('SELECT name, brand, sku, "imageUrl", "imageUrls" FROM "Product" WHERE id = $1', String(id || '')))[0];
+  if (!r) throw Object.assign(new Error('produto não encontrado'), { status: 404 });
+  const lista = [r.imageUrl].concat(Array.isArray(r.imageUrls) ? r.imageUrls : [])
+    .map((u) => (typeof u === 'string' ? u : u && u.url)).filter((u) => typeof u === 'string' && u.trim());
+  return { nome: r.name, marca: r.brand, ref: r.sku, fotos: [...new Set(lista)] };
+}
+
 async function listarProdutos(db, q = {}) {
   await ensureSchema(db);
   const where = ['p.active = true']; const args = [];
@@ -140,7 +149,7 @@ async function listarProdutos(db, q = {}) {
     total: tot[0].n, pagina, limite,
     produtos: rows.map((r) => {
       const eixos = R.normalizar((r.eixos || []).filter(R.ehEixo));
-      return { id: r.id, nome: r.name, marca: r.brand, categoria: r.category, ref: r.sku, foto: r.imageUrl && !String(r.imageUrl).startsWith('data:') ? r.imageUrl : null, esporte: r.esporte, eixos, principal: R.eixoPrincipal(eixos) };
+      return { id: r.id, nome: r.name, marca: r.brand, categoria: r.category, ref: r.sku, foto: r.imageUrl && !String(r.imageUrl).startsWith('data:') ? r.imageUrl : null, esporte: r.esporte, temFoto: !!r.imageUrl, eixos, principal: R.eixoPrincipal(eixos) };
     }),
   };
 }
@@ -348,7 +357,7 @@ async function contatoFeito(db, id, quem) {
 }
 
 module.exports = {
-  DDL, ensureSchema, config, salvarConfig, esportes, salvarCriterio, filtros, contador, listarProdutos, salvarEixos, etiquetas,
+  DDL, ensureSchema, config, salvarConfig, esportes, salvarCriterio, filtros, contador, listarProdutos, fotosProduto, salvarEixos, etiquetas,
   historicoCliente, clientePorTelefone, aceiteCliente, nivel, lerCamposEixo, registrarVenda, meus, responderSinal, contatoFeito,
   hojeFortaleza, ESPORTE, CLIENTE, DIA, iso, CONTATOS_INICIANTE, waLink,
 };

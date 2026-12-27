@@ -44,9 +44,21 @@
   details summary { cursor: pointer; font-weight: 800; }
   .regra { font-size: 13px; color: var(--tx2); line-height: 1.5; }
   @media (max-width: 700px) { .row { grid-template-columns: 26px 48px 1fr; } .row .ctl { grid-column: 1 / -1; align-items: stretch; } .chips { justify-content: flex-start; } }
+  .row img, .row .ph { cursor: pointer; }
+  .ph.foto { display: flex; align-items: center; justify-content: center; font-size: 11px; color: #666; text-align: center; }
+  #gal { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 999; display: none; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  #gal.on { display: flex; }
+  #gal .top { display: flex; justify-content: space-between; align-items: center; color: #fff; padding: 12px 16px; gap: 12px; }
+  #gal .top b { font-size: 15px; } #gal .top small { display: block; color: #bbb; font-size: 12px; }
+  #gal .x { background: #fff; border: 0; border-radius: 22px; min-width: 44px; min-height: 44px; font-size: 20px; }
+  #gal .fot { flex: 1; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px; align-content: start; max-width: 900px; width: 100%; margin: 0 auto; }
+  #gal .fot img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; border-radius: 10px; }
+  #gal .fot img.so { grid-column: 1 / -1; }
+  #gal .cont { color: #fff; text-align: center; padding: 10px; font-size: 13px; }
 </style>
 </head>
 <body>
+<div id="gal" onclick="if(event.target===this)fecharFotos()"><div class="top"><div></div><button class="x" onclick="fecharFotos()">✕</button></div><div class="fot"></div><div class="cont"></div></div>
 <header>
   <h1>Eixo do Esporte</h1>
   <a href="/admin.html">← Admin</a>
@@ -163,6 +175,20 @@ function carregar() {
   api('/admin/produtos?' + qs).then(function (j) { DADOS = j; ESTADO = {}; j.produtos.forEach(function (p) { ESTADO[p.id] = p.eixos.slice(); }); render(); })
     .catch(function (e) { document.getElementById('lista').textContent = e.message; });
 }
+function verFotos(id) {
+  var g = document.getElementById('gal');
+  g.querySelector('.top div').innerHTML = '<b>Carregando…</b>'; g.querySelector('.fot').innerHTML = ''; g.querySelector('.cont').textContent = '';
+  g.classList.add('on');
+  api('/admin/produtos/' + encodeURIComponent(id) + '/fotos').then(function (d) {
+    g.querySelector('.top div').innerHTML = '<b>' + esc(d.nome) + '</b><small>' + esc(d.marca) + ' · ref ' + esc(d.ref) + '</small>';
+    var f = g.querySelector('.fot');
+    if (!d.fotos.length) { f.innerHTML = '<p style="color:#fff;margin:auto">Sem foto</p>'; return; }
+    var n = d.fotos.length;
+    f.innerHTML = d.fotos.map(function (u, i) { return '<img src="' + esc(u) + '" alt=""' + (i === 0 ? ' class="so"' : '') + '>'; }).join('');
+    g.querySelector('.cont').textContent = n + (n === 1 ? ' foto' : ' fotos');
+  }).catch(function (e) { g.querySelector('.top div').innerHTML = '<b>Erro: ' + esc(e.message || e) + '</b>'; });
+}
+function fecharFotos() { document.getElementById('gal').classList.remove('on'); }
 function val(id) { return document.getElementById(id).value.trim(); }
 
 function chipsHtml(id, eixos, onclick) {
@@ -176,7 +202,7 @@ function render() {
   l.innerHTML = DADOS.produtos.map(function (p) {
     var e = ESTADO[p.id];
     return '<div class="row" id="r-' + p.id + '"><input type="checkbox" ' + (SEL[p.id] ? 'checked' : '') + ' onchange="sel(\'' + p.id + '\',this.checked)" style="width:20px;height:20px">' +
-      (p.foto ? '<img src="' + esc(p.foto) + '" loading="lazy" alt="">' : '<div class="ph"></div>') +
+      (p.foto ? '<img src="' + esc(p.foto) + '" loading="lazy" alt="" onclick="verFotos(\'' + p.id + '\')">' : (p.temFoto ? '<div class="ph foto" onclick="verFotos(\'' + p.id + '\')">ver<br>fotos</div>' : '<div class="ph"></div>')) +
       '<div><div class="nm">' + esc(p.nome) + '</div><div class="mt">' + esc(p.marca) + ' · ' + esc(p.categoria) + ' · ' + esc(p.esporte || 'sem esporte') + ' · ref ' + esc(p.ref) + '</div></div>' +
       '<div class="ctl"><div class="niv"><select onchange="nivel(\'' + p.id + '\',this.value)"><option value="">Sem eixo</option>' + EIXOS.map(function (n) { return '<option value="' + n + '"' + (nivelDe(e) === n ? ' selected' : '') + '>' + CURTO[n] + '</option>'; }).join('') + '</select>' +
       '<button class="btn" style="min-height:36px;padding:6px 12px" onclick="salvar(\'' + p.id + '\')">Salvar</button></div>' +
