@@ -171,6 +171,10 @@ t('busca do Google (Gemini): domínios vistos e fontes de cada fato', () => {
   const b = IA.completarFontes({ fatos: [{ fato: 'palmilha com suporte de arco', fontes: [] }] }, g);
   assert.deepStrictEqual(b.fatos[0].fontes.sort(), ['https://netshoes.com.br', 'https://skechers.com.br']);
 });
+t('busca do Groq: domínios das páginas abertas', () => {
+  const ex = [{ type: 'search', output: 'Title: X URL: https://www.skechers.com.br/arch-fit', search_results: { results: [{ url: 'https://www.netshoes.com.br/p/1' }] } }];
+  assert.deepStrictEqual([...IA.dominiosDoGroq(ex)].sort(), ['netshoes.com.br', 'skechers.com.br']);
+});
 t('tipo do produto sem marca', () => {
   assert.strictEqual(R.tipoProduto('Tênis', 'TENIS SKECHERS X'), 'tênis');
   assert.strictEqual(R.tipoProduto('Chuteiras', 'CHUTEIRA X'), 'chuteira');

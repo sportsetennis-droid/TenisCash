@@ -128,6 +128,37 @@ function completarFontes(bruto, g) {
   return bruto;
 }
 
+// ------------------------------------------------------------- Groq (grátis; IA_GRATIS_* já no Railway)
+// Pesquisa: groq/compound (busca na web embutida) e, de reserva, gpt-oss-120b com browser_search.
+const temGroq = () => /groq\.com/i.test(process.env.IA_GRATIS_URL || '') && !!process.env.IA_GRATIS_KEY;
+async function groqChamar({ system, texto, modelo, tools, json = false, maxTokens = 4000, ms }, fetchFn = fetch) {
+  const corpo = { model: modelo, max_tokens: maxTokens, temperature: tools ? 0.2 : 0.8,
+    messages: [{ role: 'system', content: system }, { role: 'user', content: texto }],
+    ...(tools ? { tools } : {}), ...(json ? { response_format: { type: 'json_object' } } : {}) };
+  const r = await fetchFn(process.env.IA_GRATIS_URL, { method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.IA_GRATIS_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(corpo), signal: AbortSignal.timeout(ms) });
+  const raw = await r.text();
+  if (!r.ok) { let m = raw.slice(0, 300); try { m = JSON.parse(raw).error.message || m; } catch (_) {} throw Object.assign(new Error(`Groq ${r.status}: ${m}`), { status: 502 }); }
+  const j = JSON.parse(raw);
+  const msg = (j.choices && j.choices[0] && j.choices[0].message) || {};
+  return { texto: String(msg.content || '').trim(), executados: msg.executed_tools || [], modelo };
+}
+// domínios das páginas que a busca do Groq abriu de verdade
+function dominiosDoGroq(executados) {
+  const out = new Set();
+  const visitar = (x) => {
+    if (!x || typeof x !== 'object') return;
+    if (Array.isArray(x)) { x.forEach(visitar); return; }
+    if (typeof x.url === 'string') { const d = R.dominio(x.url); if (d) out.add(d); }
+    for (const v of Object.values(x)) if (v && typeof v === 'object') visitar(v);
+  };
+  visitar(executados);
+  // texto de saída da ferramenta também traz links
+  for (const e of executados || []) for (const m of String((e && e.output) || '').matchAll(/https?:\/\/[^\s)"'\]]+/g)) { const d = R.dominio(m[0]); if (d) out.add(d); }
+  return out;
+}
+
 const INSTRUCAO_PESQUISA = (max) => `Você pesquisa um produto esportivo na internet para uma loja não errar ao falar dele.
 Faça no máximo ${max} buscas. Ordem das fontes: primeiro o site oficial da marca; depois grandes varejistas e sites de review especializados.
 Nunca use fórum, comentário de cliente ou rede social como fonte.
@@ -145,6 +176,20 @@ async function pesquisar(entrada, { cliente, maxBuscas = 5, modelo = MODELO(), f
   const pedido = {
     nome: entrada.nome, marca: entrada.marca || null, codigo: entrada.codigo || null, ean: entrada.ean || null, categoria: entrada.categoria || null,
   };
+  if (!cliente && temGroq()) {
+    let ultimo = null;
+    for (const [m, tools] of [['groq/compound', null], ['openai/gpt-oss-120b', [{ type: 'browser_search' }]]]) {
+      try {
+        const r = await groqChamar({ system: INSTRUCAO_PESQUISA(maxBuscas), texto: `Pesquise este produto na internet e responda o JSON:\n${JSON.stringify(pedido)}`, modelo: m, tools, maxTokens: 6000, ms: TEMPO_PESQUISA }, fetchFn);
+        const bruto = lerJson(r.texto);
+        if (!bruto) throw Object.assign(new Error(`${m}: a pesquisa não devolveu JSON.`), { status: 502 });
+        const vistos = dominiosDoGroq(r.executados);
+        if (!vistos.size) throw Object.assign(new Error(`${m}: a busca na web não rodou.`), { status: 502 });
+        return { bruto, vistos, buscasUsadas: r.executados.length || null, modelo: m };
+      } catch (e) { ultimo = e; console.error('[roteiro] pesquisa groq:', e.message); }
+    }
+    if (!temGemini()) throw ultimo;
+  }
   if (!cliente && temGemini()) {
     const r = await geminiChamar({ system: INSTRUCAO_PESQUISA(maxBuscas), texto: `Pesquise este produto no Google e responda o JSON:\n${JSON.stringify(pedido)}`, buscar: true, maxTokens: 6000, ms: TEMPO_PESQUISA }, fetchFn);
     const bruto = lerJson(r.texto);
@@ -181,6 +226,15 @@ function instrucao() {
 async function escrever(ficha, { cliente, modelo = MODELO(), erros = null, fetchFn } = {}) {
   let texto = `Ficha:\n${JSON.stringify(ficha)}`;
   if (erros && erros.length) texto += `\n\nA versão anterior foi reprovada por: ${erros.map((e) => `${e.campo}: ${e.erro}`).join('; ')}. Escreva de novo sem esses erros.`;
+  if (!cliente && temGroq()) {
+    try {
+      const m = process.env.IA_GRATIS_MODEL || 'openai/gpt-oss-120b';
+      const r = await groqChamar({ system: instrucao(), texto, modelo: m, json: true, maxTokens: 3000, ms: TEMPO_ESCRITA }, fetchFn);
+      const json = lerJson(r.texto);
+      if (json) return { json, modelo: m, pedido: texto };
+      if (!temGemini()) throw Object.assign(new Error('A IA não devolveu o roteiro em JSON.'), { status: 502 });
+    } catch (e) { if (!temGemini()) throw e; console.error('[roteiro] escrita groq:', e.message); }
+  }
   if (!cliente && temGemini()) {
     const r = await geminiChamar({ system: instrucao(), texto, json: true, maxTokens: 3000, ms: TEMPO_ESCRITA }, fetchFn);
     const json = lerJson(r.texto);
@@ -195,7 +249,7 @@ async function escrever(ficha, { cliente, modelo = MODELO(), erros = null, fetch
   return { json, modelo, pedido: texto };
 }
 
-const iaConfigurada = () => temGemini() || !!process.env.ANTHROPIC_API_KEY;
-const modeloAtual = () => (temGemini() ? GEMINI() : MODELO());
+const iaConfigurada = () => temGroq() || temGemini() || !!process.env.ANTHROPIC_API_KEY;
+const modeloAtual = () => (temGroq() ? 'Groq (grátis)' : temGemini() ? GEMINI() : MODELO());
 
-module.exports = { iaConfigurada, modeloAtual, temGemini, dominiosDoGoogle, fontesDoTrecho, completarFontes, pesquisar, escrever, instrucao, lerJson, dominiosVistos, SemChave, SemCredito, erroDaConta, MODELO, clientePadrao };
+module.exports = { temGroq, dominiosDoGroq, iaConfigurada, modeloAtual, temGemini, dominiosDoGoogle, fontesDoTrecho, completarFontes, pesquisar, escrever, instrucao, lerJson, dominiosVistos, SemChave, SemCredito, erroDaConta, MODELO, clientePadrao };
