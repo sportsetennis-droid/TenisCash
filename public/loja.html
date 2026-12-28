@@ -1938,6 +1938,23 @@ async function api(path, opts = {}) {
   return r.json();
 }
 
+// Página nova no ar: o caixa recarrega sozinho quando o carrinho está vazio, para nenhuma loja
+// ficar com a versão antiga aberta (Baratão 28/12: página velha travava a venda com desconto).
+(function vigiarVersao() {
+  let versao = null;
+  const ler = () => fetch('/loja.html', { method: 'HEAD', cache: 'no-store' }).then((r) => r.headers.get('last-modified') || r.headers.get('etag')).catch(() => null);
+  ler().then((v) => { versao = v; });
+  setInterval(async () => {
+    const v = await ler();
+    if (!v || !versao) { if (v) versao = v; return; }
+    if (v !== versao) {
+      const btn = document.getElementById('sellFinalize');
+      const ocupado = (typeof cart !== 'undefined' && cart.length) || (btn && btn.textContent === 'Processando...');
+      if (!ocupado) location.reload();
+    }
+  }, 120000);
+})();
+
 // ============== NAV ==============
 // ===== CONSULTA DE PRECO (card da loja) =====
 let _precoTimer = null;

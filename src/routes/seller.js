@@ -854,6 +854,15 @@ router.get('/dashboard', sellerOnly, async (req, res) => {
 // Dedup de venda por chave de idempotência (anti duplo-clique / re-envio do mesmo carrinho). TTL 15min, em memória.
 const _recentSaleKeys = new Map();
 router.post('/sale', authMiddleware, sellerOnly, async (req, res) => {
+  // Toda recusa da venda fica no log com o motivo (sem dado do cliente), para achar o que trava o caixa.
+  const _json = res.json.bind(res);
+  res.json = (body) => {
+    if (res.statusCode >= 400) {
+      const b = req.body || {};
+      console.warn('[venda-recusada]', res.statusCode, (body && body.error) || '', JSON.stringify({ loja: b.storeId || null, itens: Array.isArray(b.items) ? b.items.length : 0, desconto: Number(b.discount) || 0, motivo: b.motivoDesconto === undefined ? 'ausente' : (b.motivoDesconto || null), pagamento: b.paymentMethod || null }));
+    }
+    return _json(body);
+  };
   try {
     const operatorId = req.userId; // quem operou o PDV (loja ou vendedor)
     const { customerPhone, items, paymentMethod, tcUsed, note, storeId, vendorId } = req.body || {};

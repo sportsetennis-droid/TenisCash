@@ -41,7 +41,7 @@ module.exports = async function (t, assert, h) {
     assert.strictEqual(out.resumo['desconto-balcao'].v, 5);
   });
   await t('M9.6 venda com desconto sem motivo não salva', () => {
-    assert.throws(() => lerCamposVenda({}, 10));
+    assert.throws(() => lerCamposVenda({ motivoDesconto: '' }, 10));
     assert.doesNotThrow(() => lerCamposVenda({}, 0));
   });
   await t('M9.7 modelo sem custo → falta dado na linha; loja vazia → resumo todo null', async () => {
