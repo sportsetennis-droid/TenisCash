@@ -1,4 +1,6 @@
 // Seção 19 — as duas chamadas à IA: pesquisa (com busca na web) e escrita (só com a ficha).
+// Dono 28/12/2026: "Faça isso sem precisar de crédito em api". Primeiro vai o Google Gemini (GOOGLE_API_KEY,
+// uso gratuito, com busca no Google); a Anthropic só entra se não houver a chave do Google.
 // O cliente da Anthropic é injetável (os testes passam um falso, sem rede).
 'use strict';
 
@@ -57,6 +59,75 @@ function comPrazo(promessa, ms, msg) {
   return Promise.race([promessa, new Promise((_, rej) => { t = setTimeout(() => rej(Object.assign(new Error(msg), { status: 504 })), ms); })]).finally(() => clearTimeout(t));
 }
 
+
+// ------------------------------------------------------------- Google Gemini (sem crédito)
+const GEMINI = () => process.env.ROTEIRO_GEMINI_MODELO || process.env.GEMINI_VISION_MODEL || 'gemini-3.6-flash';
+const GEMINI_RESERVA = 'gemini-2.5-flash';
+const temGemini = () => !!process.env.GOOGLE_API_KEY;
+async function geminiChamar({ system, texto, buscar = false, json = false, maxTokens = 4000, ms }, fetchFn = fetch) {
+  const corpo = {
+    system_instruction: { parts: [{ text: system }] },
+    contents: [{ role: 'user', parts: [{ text: texto }] }],
+    generationConfig: { temperature: buscar ? 0.2 : 0.8, maxOutputTokens: maxTokens, ...(json ? { responseMimeType: 'application/json' } : {}) },
+    ...(buscar ? { tools: [{ google_search: {} }] } : {}),
+  };
+  let ultimo = null;
+  for (const modelo of [...new Set([GEMINI(), GEMINI_RESERVA])]) {
+    const r = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`, {
+      method: 'POST', headers: { 'x-goog-api-key': process.env.GOOGLE_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(corpo), signal: AbortSignal.timeout(ms),
+    });
+    const raw = await r.text();
+    if (r.ok) {
+      const j = JSON.parse(raw);
+      const cand = (j.candidates || [])[0] || {};
+      return { texto: ((cand.content && cand.content.parts) || []).map((x) => x.text || '').join('\n').trim(), grounding: cand.groundingMetadata || null, modelo };
+    }
+    let msg = raw.slice(0, 300); try { msg = JSON.parse(raw).error.message || msg; } catch (_) {}
+    ultimo = Object.assign(new Error(`Gemini ${r.status}: ${msg}`), { status: 502 });
+    if (r.status !== 404 && r.status !== 400) break; // modelo inexistente: tenta o de reserva
+  }
+  throw ultimo;
+}
+// domínios das páginas que a busca do Google usou de verdade
+function dominiosDoGoogle(g) {
+  const out = new Set();
+  for (const c of (g && g.groundingChunks) || []) {
+    const t = String((c.web && c.web.title) || '').trim().toLowerCase().replace(/^www\./, '');
+    if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(t)) out.add(t);
+    const d = c.web && c.web.uri ? R.dominio(c.web.uri) : null;
+    if (d && !/vertexaisearch|googleusercontent|google\.com$/.test(d)) out.add(d);
+  }
+  return out;
+}
+// fontes de um trecho: as páginas que o Google ligou ao pedaço da resposta onde o trecho está
+function fontesDoTrecho(g, trecho) {
+  const alvo = R.semAcento(trecho).slice(0, 40);
+  if (!g || !alvo) return [];
+  const chunks = g.groundingChunks || [];
+  const out = new Set();
+  for (const s of g.groundingSupports || []) {
+    const seg = R.semAcento((s.segment && s.segment.text) || '');
+    if (!seg.includes(alvo)) continue;
+    for (const i of s.groundingChunkIndices || []) {
+      const c = chunks[i] && chunks[i].web; if (!c) continue;
+      const t = String(c.title || '').trim().toLowerCase().replace(/^www\./, '');
+      out.add(/^[a-z0-9.-]+\.[a-z]{2,}$/.test(t) ? 'https://' + t : c.uri);
+    }
+  }
+  return [...out].filter(Boolean);
+}
+function completarFontes(bruto, g) {
+  for (const lista of [bruto.fatos, bruto.para_que_serve]) {
+    for (const f of Array.isArray(lista) ? lista : []) {
+      if (!f || typeof f !== 'object') continue;
+      const extra = fontesDoTrecho(g, f.fato || f.uso || '');
+      f.fontes = [...new Set([...(Array.isArray(f.fontes) ? f.fontes : []), ...extra])];
+    }
+  }
+  return bruto;
+}
+
 const INSTRUCAO_PESQUISA = (max) => `Você pesquisa um produto esportivo na internet para uma loja não errar ao falar dele.
 Faça no máximo ${max} buscas. Ordem das fontes: primeiro o site oficial da marca; depois grandes varejistas e sites de review especializados.
 Nunca use fórum, comentário de cliente ou rede social como fonte.
@@ -70,11 +141,18 @@ Responda só com JSON, sem texto antes ou depois:
  "contradicoes": [{"assunto": "...", "fontes": ["https://...", "https://..."]}], "alertas": ["..."]}`;
 
 // Item 3.1. entrada: { nome, marca, codigo, ean, categoria } — aqui (e só aqui) vão nome e marca.
-async function pesquisar(entrada, { cliente, maxBuscas = 5, modelo = MODELO() } = {}) {
-  const c = cliente || clientePadrao();
+async function pesquisar(entrada, { cliente, maxBuscas = 5, modelo = MODELO(), fetchFn } = {}) {
   const pedido = {
     nome: entrada.nome, marca: entrada.marca || null, codigo: entrada.codigo || null, ean: entrada.ean || null, categoria: entrada.categoria || null,
   };
+  if (!cliente && temGemini()) {
+    const r = await geminiChamar({ system: INSTRUCAO_PESQUISA(maxBuscas), texto: `Pesquise este produto no Google e responda o JSON:\n${JSON.stringify(pedido)}`, buscar: true, maxTokens: 6000, ms: TEMPO_PESQUISA }, fetchFn);
+    const bruto = lerJson(r.texto);
+    if (!bruto) throw Object.assign(new Error('A pesquisa não devolveu JSON.'), { status: 502 });
+    const g = r.grounding;
+    return { bruto: completarFontes(bruto, g), vistos: dominiosDoGoogle(g), buscasUsadas: ((g && g.webSearchQueries) || []).length || null, modelo: r.modelo };
+  }
+  const c = cliente || clientePadrao();
   const messages = [{ role: 'user', content: `Pesquise este produto e responda o JSON:\n${JSON.stringify(pedido)}` }];
   const tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: maxBuscas, user_location: { type: 'approximate', country: 'BR', timezone: 'America/Fortaleza' } }];
   let msg = null; const conteudo = [];
@@ -100,10 +178,16 @@ function instrucao() {
 }
 
 // Item 4.1. Só a ficha vai (sem nome, marca, preço e lojas). erros: lista da tentativa anterior.
-async function escrever(ficha, { cliente, modelo = MODELO(), erros = null } = {}) {
-  const c = cliente || clientePadrao();
+async function escrever(ficha, { cliente, modelo = MODELO(), erros = null, fetchFn } = {}) {
   let texto = `Ficha:\n${JSON.stringify(ficha)}`;
   if (erros && erros.length) texto += `\n\nA versão anterior foi reprovada por: ${erros.map((e) => `${e.campo}: ${e.erro}`).join('; ')}. Escreva de novo sem esses erros.`;
+  if (!cliente && temGemini()) {
+    const r = await geminiChamar({ system: instrucao(), texto, json: true, maxTokens: 3000, ms: TEMPO_ESCRITA }, fetchFn);
+    const json = lerJson(r.texto);
+    if (!json) throw Object.assign(new Error('A IA não devolveu o roteiro em JSON.'), { status: 502 });
+    return { json, modelo: r.modelo, pedido: texto };
+  }
+  const c = cliente || clientePadrao();
   const msg = await comPrazo(chamar(c, { model: modelo, max_tokens: 2000, system: instrucao(), messages: [{ role: 'user', content: texto }] }),
     TEMPO_ESCRITA, 'A escrita do roteiro passou de 60 segundos.');
   const json = lerJson(textoDe(msg));
@@ -111,4 +195,7 @@ async function escrever(ficha, { cliente, modelo = MODELO(), erros = null } = {}
   return { json, modelo, pedido: texto };
 }
 
-module.exports = { pesquisar, escrever, instrucao, lerJson, dominiosVistos, SemChave, SemCredito, erroDaConta, MODELO, clientePadrao };
+const iaConfigurada = () => temGemini() || !!process.env.ANTHROPIC_API_KEY;
+const modeloAtual = () => (temGemini() ? GEMINI() : MODELO());
+
+module.exports = { iaConfigurada, modeloAtual, temGemini, dominiosDoGoogle, fontesDoTrecho, completarFontes, pesquisar, escrever, instrucao, lerJson, dominiosVistos, SemChave, SemCredito, erroDaConta, MODELO, clientePadrao };

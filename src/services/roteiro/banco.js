@@ -75,7 +75,7 @@ async function config(db) {
     janelaVendasDias: Number(r.janelaVendasDias) || 7, pesquisaMaxBuscas: Number(r.pesquisaMaxBuscas) || 5,
     pesquisaValidadeDias: Number(r.pesquisaValidadeDias) || 90, parcelas: r.parcelas == null ? 10 : Number(r.parcelas),
     parcelasSemJuros: r.parcelasSemJuros !== false, updatedBy: r.updatedBy || null, updatedAt: r.updatedAt || null,
-    chaveIA: !!process.env.ANTHROPIC_API_KEY, modelo: IA.MODELO(),
+    chaveIA: IA.iaConfigurada(), modelo: IA.modeloAtual(),
   };
 }
 const FAIXAS = { palavrasPorMinuto: [60, 300], duracaoAlvoSegundos: [10, 180], janelaVendasDias: [1, 60], pesquisaMaxBuscas: [1, 10], pesquisaValidadeDias: [1, 365], parcelas: [0, 24] };
@@ -237,7 +237,7 @@ const MARCAS_PALAVRA = new Set(['fila', 'rainha', 'vitoria', 'impacto', 'leader'
 // Primeira etapa da tela ("Pesquisando o produto…"): reaproveita a pesquisa válida ou faz uma nova.
 async function prepararPesquisa(db, produtoId, { pesquisarDeNovo = false, cliente = null } = {}) {
   await ensureSchema(db);
-  if (!cliente && !process.env.ANTHROPIC_API_KEY) throw new IA.SemChave();
+  if (!cliente && !IA.iaConfigurada()) throw new IA.SemChave();
   const cfg = await config(db);
   const p = await carregarProduto(db, produtoId);
   const dec = await decidir(db, p.id);
@@ -251,7 +251,7 @@ async function prepararPesquisa(db, produtoId, { pesquisarDeNovo = false, client
 
 async function gerar(db, produtoId, { pesquisarDeNovo = false, semPesquisa = false, roteiroId = null, quem = null, cliente = null } = {}) {
   await ensureSchema(db);
-  if (!cliente && !process.env.ANTHROPIC_API_KEY) throw new IA.SemChave();
+  if (!cliente && !IA.iaConfigurada()) throw new IA.SemChave();
   const cfg = await config(db);
   const p = await carregarProduto(db, produtoId);
   const dec = await decidir(db, p.id);
