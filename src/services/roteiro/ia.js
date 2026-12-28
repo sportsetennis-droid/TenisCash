@@ -130,13 +130,15 @@ function completarFontes(bruto, g) {
 
 // ------------------------------------------------------------- Groq (grátis; IA_GRATIS_* já no Railway)
 // Pesquisa: groq/compound (busca na web embutida) e, de reserva, gpt-oss-120b com browser_search.
-const temGroq = () => /groq\.com/i.test(process.env.IA_GRATIS_URL || '') && !!process.env.IA_GRATIS_KEY;
+const temGroq = () => /groq\.com/i.test(process.env.IA_GRATIS_URL || '') && !!String(process.env.IA_GRATIS_KEY || process.env.GROQ_API_KEY || '').trim();
+// só presença (nunca o valor), para a tela de Ajustes mostrar qual IA está pronta
+const estadoIA = () => ({ groq: /groq\.com/i.test(process.env.IA_GRATIS_URL || ''), groqChave: !!String(process.env.IA_GRATIS_KEY || '').trim(), groqKey: !!process.env.GROQ_API_KEY, google: !!process.env.GOOGLE_API_KEY, anthropic: !!process.env.ANTHROPIC_API_KEY, usando: temGroq() ? 'groq' : temGemini() ? 'gemini' : process.env.ANTHROPIC_API_KEY ? 'anthropic' : null });
 async function groqChamar({ system, texto, modelo, tools, json = false, maxTokens = 4000, ms }, fetchFn = fetch) {
   const corpo = { model: modelo, max_tokens: maxTokens, temperature: tools ? 0.2 : 0.8,
     messages: [{ role: 'system', content: system }, { role: 'user', content: texto }],
     ...(tools ? { tools } : {}), ...(json ? { response_format: { type: 'json_object' } } : {}) };
   const r = await fetchFn(process.env.IA_GRATIS_URL, { method: 'POST',
-    headers: { Authorization: `Bearer ${process.env.IA_GRATIS_KEY}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${String(process.env.IA_GRATIS_KEY || process.env.GROQ_API_KEY || '').trim()}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(corpo), signal: AbortSignal.timeout(ms) });
   const raw = await r.text();
   if (!r.ok) { let m = raw.slice(0, 300); try { m = JSON.parse(raw).error.message || m; } catch (_) {} throw Object.assign(new Error(`Groq ${r.status}: ${m}`), { status: 502 }); }
@@ -252,4 +254,4 @@ async function escrever(ficha, { cliente, modelo = MODELO(), erros = null, fetch
 const iaConfigurada = () => temGroq() || temGemini() || !!process.env.ANTHROPIC_API_KEY;
 const modeloAtual = () => (temGroq() ? 'Groq (grátis)' : temGemini() ? GEMINI() : MODELO());
 
-module.exports = { temGroq, dominiosDoGroq, iaConfigurada, modeloAtual, temGemini, dominiosDoGoogle, fontesDoTrecho, completarFontes, pesquisar, escrever, instrucao, lerJson, dominiosVistos, SemChave, SemCredito, erroDaConta, MODELO, clientePadrao };
+module.exports = { estadoIA, temGroq, dominiosDoGroq, iaConfigurada, modeloAtual, temGemini, dominiosDoGoogle, fontesDoTrecho, completarFontes, pesquisar, escrever, instrucao, lerJson, dominiosVistos, SemChave, SemCredito, erroDaConta, MODELO, clientePadrao };

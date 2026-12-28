@@ -75,7 +75,7 @@ async function config(db) {
     janelaVendasDias: Number(r.janelaVendasDias) || 7, pesquisaMaxBuscas: Number(r.pesquisaMaxBuscas) || 5,
     pesquisaValidadeDias: Number(r.pesquisaValidadeDias) || 90, parcelas: r.parcelas == null ? 10 : Number(r.parcelas),
     parcelasSemJuros: r.parcelasSemJuros !== false, updatedBy: r.updatedBy || null, updatedAt: r.updatedAt || null,
-    chaveIA: IA.iaConfigurada(), modelo: IA.modeloAtual(),
+    chaveIA: IA.iaConfigurada(), modelo: IA.modeloAtual(), ia: IA.estadoIA(),
   };
 }
 const FAIXAS = { palavrasPorMinuto: [60, 300], duracaoAlvoSegundos: [10, 180], janelaVendasDias: [1, 60], pesquisaMaxBuscas: [1, 10], pesquisaValidadeDias: [1, 365], parcelas: [0, 24] };
