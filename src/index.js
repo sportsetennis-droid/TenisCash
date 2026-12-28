@@ -514,6 +514,7 @@ app.use('/api/roleta', require('./routes/roleta')); // Roleta do dia: uma para t
 app.use('/api/premissa', require('./routes/premissa')); // Premissa da empresa bilionária (seção 13): só o dono
 app.use('/api/gestao', require('./routes/gestao')); // Gestão (seção 15): Avaliação de ponto; só administrador
 app.use('/api/eixo', require('./routes/eixo')); // Eixo do Esporte (seção 18): classificação (admin), nível de movimento e sinal de desistência (loja)
+app.use('/api/roteiro', require('./routes/roteiro')); // Roteiro de vídeo do produto (seção 19): admin escolhe o produto, o sistema pesquisa e escreve
 app.use('/api/escola', require('./routes/escola')); // Escola: questionário invertido do vendedor
 app.use('/api/crediario', require('./routes/crediario')); // Cartão Digital Sports & Tennis (crediário interno)
 app.use('/api/stores', storesRoutes);
@@ -951,6 +952,7 @@ app.get(['/escala','/escala/'], (_req,res)=>{res.set('Cache-Control','no-store')
 // Gestão (seção 15): /gestão (com acento) → 301 /gestao; páginas só abrem os dados com login de admin (a API devolve 403)
 app.use(require('./routes/gestao').redirecionarAcento);
 // Eixo do Esporte (seção 18): classificação e etiqueta (admin) e tela do vendedor
+app.get(['/roteiro','/roteiro/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/roteiro.html'),{cacheControl:false});});
 app.get(['/admin/eixo','/admin/eixo/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/eixo.html'),{cacheControl:false});});
 app.get(['/admin/eixo/etiquetas','/admin/eixo/etiquetas/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/eixo-etiquetas.html'),{cacheControl:false});});
 app.get(['/meus-clientes','/meus-clientes/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/meus-clientes.html'),{cacheControl:false});});
@@ -2730,6 +2732,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     require('./services/gestao/avaliacaoPonto').ensureSchema(prePonto).catch((e) => console.error('[gestao] schema:', e.message));
     require('./services/gestao/esquema16').ensureSchema(prePonto).catch((e) => console.error('[gestao] schema 16:', e.message)); // seção 16
     require('./services/eixo/banco').ensureSchema(prePonto).catch((e) => console.error('[eixo] schema:', e.message)); // seção 18
+    require('./services/roteiro/banco').ensureSchema(prePonto).catch((e) => console.error('[roteiro] schema:', e.message)); // seção 19
   } catch (e) {
     console.error('[gestao] falha ao iniciar:', e.message);
   }
