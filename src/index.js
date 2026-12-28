@@ -950,6 +950,7 @@ require('./ai/rede/mcp/servidor').mount(app); // MCP da rede (/mcp) — só admi
 
 app.get(['/pedidos','/pedidos/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/pedido-compra.html'),{cacheControl:false});}); // link curto do pedido de compra (dono 10/12/2026)
 app.get(['/escala','/escala/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/escala.html'),{cacheControl:false});}); // teniscash.com.br/escala (dono 18/12/2026)
+app.get(['/si','/si/','/sist','/sist/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/super-inteligencia.html'),{cacheControl:false});}); // teniscash.com.br/si = Super Inteligência (dono 28/12/2026)
 // Gestão (seção 15): /gestão (com acento) → 301 /gestao; páginas só abrem os dados com login de admin (a API devolve 403)
 app.use(require('./routes/gestao').redirecionarAcento);
 // Eixo do Esporte (seção 18): classificação e etiqueta (admin) e tela do vendedor
