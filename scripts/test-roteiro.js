@@ -157,6 +157,11 @@ t('instrução tem as palavras proibidas e o JSON lê bloco ```json', () => {
   assert.deepStrictEqual(IA.lerJson('aqui:\n```json\n{"a":1}\n```'), { a: 1 });
   assert.deepStrictEqual([...IA.dominiosVistos([{ type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: 'https://www.x.com.br/a' }] }])], ['x.com.br']);
 });
+t('conta sem crédito ou chave errada param com mensagem clara', () => {
+  assert.strictEqual(IA.erroDaConta(new Error('400 {"error":{"message":"Your credit balance is too low to access the Anthropic API."}}')).code, 'SEM_CREDITO');
+  assert.strictEqual(IA.erroDaConta(Object.assign(new Error('invalid x-api-key'), { status: 401 })).code, 'SEM_CHAVE');
+  assert.strictEqual(IA.erroDaConta(new Error('timeout')), null);
+});
 t('tipo do produto sem marca', () => {
   assert.strictEqual(R.tipoProduto('Tênis', 'TENIS SKECHERS X'), 'tênis');
   assert.strictEqual(R.tipoProduto('Chuteiras', 'CHUTEIRA X'), 'chuteira');

@@ -155,6 +155,12 @@ async function salvarSensacoes(db, produtoId, lista, quem) {
 
 // lojas Sports & Tennis da legenda: as que têm o produto em estoque; sem estoque por loja, todas (item 2.7).
 const FORA_DA_LEGENDA = ['LOJA01', 'LOJA04']; // Baratão é outra empresa; Loja 04 é o e-commerce
+// nomes oficiais das lojas (dono 2026-11-12, CLAUDE.md); o cadastro guarda "Loja 02 - Bessa"
+const NOME_OFICIAL = {
+  LOJA02: 'Sports & Tennis Praia do Bessa', LOJA03: 'Sports & Tennis Rainha da Borborema', LOJA05: 'Sports & Tennis Praia de Tambaú',
+  LOJA06: 'Sports & Tennis Tambiá', LOJA07: 'Sports & Tennis Praia de Manaíra',
+};
+const nomeOficial = (l) => NOME_OFICIAL[String(l.code || '').toUpperCase()] || l.name;
 async function lojasDoProduto(db, produtoId) {
   const ids = nuvemshopStockStoreIds();
   const lojas = await db.$queryRawUnsafe(`SELECT id, name, code, city FROM "Store" WHERE id = ANY($1::text[]) AND active = true AND NOT (code = ANY($2::text[])) ORDER BY code`, ids, FORA_DA_LEGENDA);
@@ -162,7 +168,7 @@ async function lojasDoProduto(db, produtoId) {
     WHERE ps."productId" = $1 GROUP BY ss."storeId"`, produtoId);
   const com = new Set(est.filter((e) => e.n > 0).map((e) => e.storeId));
   const escolhidas = com.size ? lojas.filter((l) => com.has(l.id)) : lojas;
-  return { lojas: (escolhidas.length ? escolhidas : lojas).map((l) => ({ id: l.id, nome: l.name, cidade: l.city })), porEstoque: com.size > 0 };
+  return { lojas: (escolhidas.length ? escolhidas : lojas).map((l) => ({ id: l.id, nome: nomeOficial(l), cidade: l.city || (String(l.code).toUpperCase() === 'LOJA03' ? 'Campina Grande' : 'João Pessoa') })), porEstoque: com.size > 0 };
 }
 
 async function carregarProduto(db, produtoId) {
@@ -205,7 +211,7 @@ async function pesquisarProduto(db, p, dec, cfg, cliente) {
   try {
     res = await IA.pesquisar({ nome: p.name, marca: p.brand, codigo: p.sku, ean: p.ean, categoria: p.category }, { cliente, maxBuscas: cfg.pesquisaMaxBuscas });
   } catch (e) {
-    if (e instanceof IA.SemChave) throw e;
+    if (e instanceof IA.SemChave || e instanceof IA.SemCredito) throw e;
     console.error('[roteiro] pesquisa:', e.message);
     return null;
   }
@@ -453,7 +459,7 @@ async function resultados(db) {
 }
 async function lojas(db) {
   const ids = nuvemshopStockStoreIds();
-  return (await db.$queryRawUnsafe(`SELECT id, name, code FROM "Store" WHERE id = ANY($1::text[]) AND active = true ORDER BY code`, ids)).map((l) => ({ id: l.id, nome: l.name }));
+  return (await db.$queryRawUnsafe(`SELECT id, name, code FROM "Store" WHERE id = ANY($1::text[]) AND active = true ORDER BY code`, ids)).map((l) => ({ id: l.id, nome: nomeOficial(l) }));
 }
 
 module.exports = {
