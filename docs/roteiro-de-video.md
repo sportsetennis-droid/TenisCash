@@ -16,7 +16,7 @@ Testes:
 
 | # | Bloco | Quem escreve |
 |---|---|---|
-| 1 | Conexão: "Você tá deixando {marco} pra depois?" | sistema |
+| 1 | Conexão (aviso, nunca pergunta — dono 28/12/2026): "Não deixe o esporte pra depois." | sistema |
 | 2 | Empatia: frase `empatia` de `MarcaFrase` | sistema |
 | 3 | Imaginar praticando (começa com "Imagina") | IA |
 | 4 | Dificuldade do início | IA |

@@ -22,12 +22,12 @@ const com = (campo, texto) => ({ ...BOM, [campo]: texto });
 
 t('2. conexão de corrida em Começar', () => {
   assert.strictEqual(R.marcoPadrao('corrida', 'COMECAR').texto, 'o primeiro km');
-  assert.strictEqual(R.conexao('o primeiro km'), 'Você tá deixando o primeiro km pra depois?');
+  assert.strictEqual(R.conexao('o primeiro km'), 'Não deixe o esporte pra depois.');
 });
 t('3. eixo: fase mais baixa; só Performar em corrida → a próxima prova', () => {
   assert.strictEqual(R.eixoDoRoteiro(['PRATICAR', 'COMECAR']), 'COMECAR');
   assert.strictEqual(R.eixoDoRoteiro(['PERFORMAR']), 'PERFORMAR');
-  assert.strictEqual(R.conexao(R.marcoPadrao('corrida', 'PERFORMAR').texto), 'Você tá deixando a próxima prova pra depois?');
+  assert.strictEqual(R.conexao(R.marcoPadrao('corrida', 'PERFORMAR').texto), 'Não deixe o esporte pra depois.');
   assert.strictEqual(R.marcoPadrao('futsal', 'PERFORMAR').texto, 'o próximo campeonato');
   assert.strictEqual(R.marcoPadrao('yoga', 'PRATICAR').texto, 'o treino de hoje');
   assert.strictEqual(R.marcosIniciais().length, 18 * 3);

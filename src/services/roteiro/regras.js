@@ -61,7 +61,10 @@ function oferta({ nome, preco, parcelas = 0, semJuros = false, marca = 'Sports &
   }
   return `${nome}. R$ ${reais(cent)}. ${lojas}`;
 }
-const conexao = (marco) => `Você tá deixando ${marco} pra depois?`;
+// Abertura é AVISO, não pergunta (dono 28/12/2026): a frase crava e a pessoa se pergunta sozinha se está deixando.
+// O marco do esporte continua na ficha/IA; a abertura é sempre a mesma.
+const ABERTURA = 'Não deixe o esporte pra depois.';
+const conexao = () => ABERTURA;
 
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const hashtag = (s) => '#' + String(s || '').replace(/[^\p{L}\p{N}]/gu, '');
@@ -302,6 +305,6 @@ function comparar(antes, depois) {
 
 module.exports = {
   FASES, BLOCOS, BLOCOS_IA, TITULO, PROIBIDAS, marcoPadrao, marcosIniciais, eixoDoRoteiro, centavos, parcelaCentavos, reais,
-  oferta, conexao, legenda, hashtag, palavras, duracao, dominio, confirmar, avaliarPesquisa, usoBate, ficha, tipoProduto,
+  oferta, conexao, ABERTURA, legenda, hashtag, palavras, duracao, dominio, confirmar, avaliarPesquisa, usoBate, ficha, tipoProduto,
   conferir, conferirLegenda, nomesProprios, numerosDe, comparar, semAcento,
 };

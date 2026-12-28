@@ -57,7 +57,7 @@ t('M2b selo "proposta" no texto_completo (sem banco: cai no padrão)', () => {
 t('M3 frases da Sports & Tennis ficam esportes-e-tenis e não mudaram de texto', () => {
   assert.strictEqual(n.ST, 'esportes-e-tenis');
   assert.strictEqual(n.MARCAS['esportes-e-tenis'].frases, n.FRASES);
-  assert.strictEqual(n.FRASES.pergunta, 'Você tá deixando o esporte pra depois?');
+  assert.strictEqual(n.FRASES.pergunta, 'Não deixe o esporte pra depois.');
   const sql = require('../src/services/ensureApexSchema').STATEMENTS.join('\n');
   assert(/ADD COLUMN IF NOT EXISTS "marca" TEXT NOT NULL DEFAULT 'esportes-e-tenis'/.test(sql));
   assert(!/\bDROP\b/i.test(sql), 'nada destrutivo no boot');
