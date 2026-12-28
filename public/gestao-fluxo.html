@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#06070a">
+<meta name="robots" content="noindex">
+<title>Fluxo e atendimento — Gestão Sports & Tennis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/gestao-ui.css?v=1">
+<style>
+  body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 18px 16px 90px; }
+  h1 { font-family: var(--disp); font-size: 34px; text-transform: uppercase; margin: 6px 0 4px; }
+  .barra { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 14px 0; }
+  select, input { background: var(--panel2); color: var(--tx); border: 1px solid var(--line2); border-radius: 12px; padding: 10px 12px; font-size: 14px; min-height: 44px; }
+  .abas { display: flex; gap: 6px; overflow-x: auto; margin: 6px 0 16px; padding-bottom: 4px; }
+  .abas button { flex: none; min-height: 44px; }
+  .abas button.on { background: linear-gradient(135deg, var(--o), var(--o2)); color: #fff; border-color: transparent; }
+  .kp { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .kp .panel { padding: 14px; }
+  .kp .k { font-size: 11px; color: var(--tx3); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .kp .v { font-family: var(--disp); font-size: 32px; font-weight: 800; margin-top: 6px; }
+  .kp .v .fd, .fd { font-family: Inter, sans-serif; font-size: 13px; color: var(--tx3); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--tx3); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  .tw { overflow-x: auto; }
+  .panel.p { padding: 16px; margin-bottom: 12px; }
+  .aviso { background: rgba(255,197,61,.12); color: var(--amarelo); border-radius: 12px; padding: 10px 12px; font-size: 13px; margin: 10px 0; }
+  .grade-h { display: grid; grid-template-columns: 44px repeat(7, 1fr); gap: 3px; font-size: 11px; }
+  .grade-h div { padding: 6px 2px; text-align: center; border-radius: 6px; }
+  .zfoto { width: 120px; border-radius: 10px; display: block; }
+  .tok { font-family: monospace; background: #000; padding: 10px; border-radius: 10px; word-break: break-all; user-select: all; }
+  label.f { display: block; font-size: 12px; color: var(--tx3); margin: 8px 0 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="muted" href="/gestao">← Centro de comando</a>
+  <h1>Fluxo e atendimento</h1>
+  <div class="muted">Pelas câmeras da loja, sem reconhecimento de rosto. O vídeo não sai da loja: só números e fotos de zona chegam aqui.</div>
+  <div class="barra"><select id="loja"></select><input type="date" id="dia"></div>
+  <div class="abas" id="abas"></div>
+  <div id="corpo"><div class="muted">Carregando…</div></div>
+</div>
+<script src="/gestao-ui.js?v=2"></script>
+<script>
+(function () {
+  'use strict';
+  var esc = G.esc, S = { aba: 'dia', loja: null };
+  var ABAS = [['dia', 'Dia'], ['vend', 'Por vendedor'], ['mapa', 'Mapa de horas'], ['zonas', 'Zonas'], ['cams', 'Câmeras'], ['conf', 'Conferência'], ['cfg', 'Regras']];
+  function api(p, o) {
+    o = o || {}; var h = { Authorization: 'Bearer ' + G.token };
+    if (o.body) { h['Content-Type'] = 'application/json'; o.body = JSON.stringify(o.body); }
+    return fetch('/api/fluxo' + p, Object.assign({ cache: 'no-store' }, o, { headers: h })).then(function (r) {
+      if (r.status === 401 || r.status === 403) { var e = new Error('acesso negado'); e.negado = true; throw e; }
+      return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Erro'); return j; });
+    });
+  }
+  function n(v) { return v == null ? G.FD : G.nb(v, 0); }
+  function p(v) { return v == null ? G.FD : G.nb(v, 1) + '%'; }
+  function hoje() { return new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10); }
+  var C = document.getElementById('corpo');
+  document.getElementById('dia').value = hoje();
+  document.getElementById('abas').innerHTML = ABAS.map(function (a) { return '<button class="btn" data-a="' + a[0] + '">' + a[1] + '</button>'; }).join('');
+  document.getElementById('abas').onclick = function (e) { var b = e.target.closest('button'); if (b) { S.aba = b.dataset.a; pintar(); } };
+  document.getElementById('loja').onchange = function () { S.loja = this.value; location.hash = 'loja=' + S.loja; pintar(); };
+  document.getElementById('dia').onchange = pintar;
+  function erro(e) { if (e.negado) return G.negado(C); C.innerHTML = '<div class="aviso">' + esc(e.message) + '</div>'; }
+
+  function kp(rot, v) { return '<div class="panel"><div class="k">' + esc(rot) + '</div><div class="v num">' + v + '</div></div>'; }
+  function dia() {
+    return api('/resumo?lojaId=' + encodeURIComponent(S.loja) + '&dia=' + document.getElementById('dia').value).then(function (r) {
+      var t = r.total;
+      var h = (r.ligado ? '' : '<div class="aviso">Contador desta loja não esteve ligado neste dia: entradas e atendimento ficam como "falta dado".</div>') +
+        (r.aviso ? '<div class="aviso">' + esc(r.aviso === 'sem conferência ainda' ? 'Ainda sem conferência: o número não foi checado contra a gravação.' : 'Contagem com erro alto na última conferência: o número fica fora do Mecanismo da intenção.') + '</div>' : '') +
+        (r.avisoImportadas ? '<div class="aviso">' + esc(r.avisoImportadas) + '</div>' : '') +
+        '<div class="kp">' + kp('Entradas (pessoas)', n(t.entradas)) + kp('Entradas (grupos)', n(t.grupos)) + kp('Atendidas', n(t.atendidas)) + kp('Não atendidas', n(t.naoAtendidas)) +
+        kp('Taxa de atendimento', p(t.taxaAtendimento)) + kp('Vendas', n(t.vendas)) + kp('Conversão', p(t.conversao)) + kp('Conversão por grupo', p(t.conversaoGrupo)) + kp('Conversão do atendimento', p(t.conversaoAtendimento)) + '</div>' +
+        '<div class="panel p" style="margin-top:14px"><b>Por hora</b><div class="tw"><table><tr><th>Hora</th><th>Entradas</th><th>Grupos</th><th>Atendidas</th><th>Taxa</th><th>Vendas</th><th>Conversão</th></tr>' +
+        (r.horas.length ? r.horas.map(function (x) { return '<tr><td>' + x.hora + 'h</td><td>' + n(x.entradas) + '</td><td>' + n(x.grupos) + '</td><td>' + n(x.atendidas) + '</td><td>' + p(x.taxaAtendimento) + '</td><td>' + n(x.vendas) + '</td><td>' + p(x.conversao) + '</td></tr>'; }).join('') : '<tr><td colspan="7">' + G.FD + '</td></tr>') +
+        '</table></div></div>';
+      C.innerHTML = h;
+    });
+  }
+  function vend() {
+    var d = document.getElementById('dia').value, de = new Date(new Date(d + 'T12:00:00Z').getTime() - 6 * 86400000).toISOString().slice(0, 10);
+    return api('/vendedores?lojaId=' + encodeURIComponent(S.loja) + '&de=' + de + '&ate=' + d).then(function (r) {
+      var linhas = r.vendedores.map(function (v) { return '<tr><td>' + esc(v.nome) + '</td><td>' + v.vendas + '</td><td>' + v.atendimentosVenda + '</td><td>' + v.atendimentosEscala + '</td></tr>'; }).join('');
+      var dl = r.daLoja ? '<tr><td><i>Da loja</i></td><td>—</td><td>—</td><td>' + r.daLoja.atendimentosLoja + '</td></tr>' : '';
+      C.innerHTML = '<div class="panel p"><b>7 dias até ' + G.dataBR(d) + '</b><div class="tw"><table><tr><th>Vendedor</th><th>Vendas</th><th>Atend. ligados à venda</th><th>Atend. pela escala</th></tr>' + (linhas + dl || '<tr><td colspan="4">' + G.FD + '</td></tr>') + '</table></div>' +
+        '<div class="muted" style="margin-top:8px">O atendimento ganha o nome pela venda registrada no TenisCash, nunca pelo rosto. Sem venda e com mais de um vendedor no turno, fica "da loja".</div></div>';
+    });
+  }
+  function mapa() {
+    return api('/mapa?lojaId=' + encodeURIComponent(S.loja) + '&semanas=4').then(function (r) {
+      if (!r.celulas.length) { C.innerHTML = '<div class="panel p">' + G.FD + ' — o contador ainda não mandou entradas desta loja.</div>'; return; }
+      var M = {}, max = 1; r.celulas.forEach(function (c) { M[c.dia + '-' + c.hora] = c; max = Math.max(max, c.entradas); });
+      var DS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'], h = '<div class="grade-h"><div></div>' + DS.map(function (d) { return '<div><b>' + d + '</b></div>'; }).join('');
+      for (var hr = 8; hr <= 22; hr++) {
+        h += '<div>' + hr + 'h</div>';
+        for (var d = 0; d < 7; d++) { var c = M[d + '-' + hr]; h += c ? '<div style="background:rgba(229,87,30,' + (0.12 + 0.75 * c.entradas / max).toFixed(2) + ')" title="' + c.entradas + ' entradas, ' + c.vendas + ' vendas">' + c.entradas + '<br><small>' + p(c.conversao) + '</small></div>' : '<div style="background:rgba(255,255,255,.03)">·</div>'; }
+      }
+      C.innerHTML = '<div class="panel p"><b>Entradas e conversão, últimas 4 semanas</b><div class="tw" style="margin-top:10px">' + h + '</div></div>';
+    });
+  }
+  function zonas() {
+    return api('/zonas/historico?lojaId=' + encodeURIComponent(S.loja) + '&dias=7').then(function (r) {
+      C.innerHTML = '<div class="aviso">A câmera diz qual zona mudou e quando, não qual produto. Abra a gravação daquela câmera no minuto marcado.</div>' +
+        '<div class="panel p"><div class="tw"><table><tr><th>Quando</th><th>Zona</th><th>O quê</th><th>Foto</th></tr>' +
+        (r.length ? r.map(function (e) { return '<tr><td>' + G.dataBR(new Date(new Date(e.ts).getTime() - 3 * 3600000).toISOString()) + '</td><td>' + esc(e.zona) + ' · ' + esc(e.camera) + '</td><td>' + ({ MUDOU: 'mudou', VOLTOU: 'voltou', FORA_DA_REGUA: '<b style="color:var(--vermelho)">fora da régua</b>' }[e.tipo] || e.tipo) + '</td><td>' + (e.fotoUrl ? '<a href="' + esc(e.fotoUrl) + '" target="_blank"><img class="zfoto" src="' + esc(e.fotoUrl) + '"></a>' : '') + '</td></tr>'; }).join('') : '<tr><td colspan="4">Nenhum evento de zona nos últimos 7 dias.</td></tr>') +
+        '</table></div></div>';
+    });
+  }
+  function cams() {
+    return api('/cameras?lojaId=' + encodeURIComponent(S.loja)).then(function (r) {
+      var h = '<div class="panel p"><b>Contador da loja</b>' + (r.contadores.length ? r.contadores.map(function (c) {
+        var cpu = c.cpu ? ' · processador ' + G.nb(c.cpu.cpuPct, 0) + '%' + (c.cpu.aguenta === false ? ' · <b style="color:var(--vermelho)">computador não aguenta</b> (porta ' + c.cpu.fpsPorta + ' q/s, salão ' + c.cpu.fpsSalao + ' q/s)' : '') : '';
+        return '<div style="margin-top:8px"><span class="st ' + (c.status.ligado ? 'bom' : 'alerta') + '"><i></i>' + esc(c.status.texto) + '</span> ' + esc(c.nome || 'contador') + (c.versao ? ' · v' + esc(c.versao) : '') + cpu + ' <button class="btn gh" data-del="' + esc(c.id) + '">Desligar código</button></div>';
+      }).join('') : '<div class="muted" style="margin-top:6px">Nenhum contador. Gere o código e coloque no arquivo .env do computador da loja.</div>') +
+        '<div style="margin-top:12px"><button class="btn pri" id="novoTok">Gerar código do contador</button></div><div id="tok"></div></div>';
+      h += r.cameras.map(function (c) {
+        return '<div class="panel p"><b>' + esc(c.nome) + '</b> <span class="st dado"><i></i>' + esc(c.papel) + '</span>' +
+          '<div class="muted" style="margin-top:6px">Linha da porta: ' + (c.linhaPorta ? 'desenhada (dentro: ' + esc(c.linhaPorta.dentro) + ')' : (c.papel === 'PORTA' ? '<b style="color:var(--amarelo)">falta desenhar</b>' : '—')) +
+          ' · 1 metro: ' + (c.escalaMetro ? G.nb(c.escalaMetro, 0) + ' pixels' : '<b style="color:var(--amarelo)">falta calibrar</b>') +
+          ' · Fardamento: ' + (c.fardamento ? 'aprendido' : '<b style="color:var(--amarelo)">falta marcar</b>') + '</div>' +
+          (c.zonas.length ? '<div class="muted" style="margin-top:6px">Zonas: ' + c.zonas.map(function (z) { return esc(z.nome) + (z.fotoReferenciaUrl ? ' ✓' : ' (sem foto de referência)'); }).join(' · ') + '</div>' : '') + '</div>';
+      }).join('') || '<div class="panel p muted">Nenhuma câmera ainda. A linha da porta, o metro, o fardamento e as zonas são desenhados no computador da loja (programa do contador, modo "calibrar"), para nenhuma imagem de pessoa sair da loja.</div>';
+      C.innerHTML = h;
+      document.getElementById('novoTok').onclick = function () {
+        api('/contador', { method: 'POST', body: { lojaId: S.loja, nome: 'Computador da loja' } }).then(function (t) {
+          document.getElementById('tok').innerHTML = '<p class="aviso">' + esc(t.aviso) + '</p><div class="tok">' + esc(t.token) + '</div>';
+        }).catch(erro);
+      };
+      C.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { if (confirm('Desligar este código? O contador para de mandar números.')) api('/contador/' + b.dataset.del, { method: 'DELETE' }).then(cams).catch(erro); }; });
+    });
+  }
+  function conf() {
+    return api('/conferencias?lojaId=' + encodeURIComponent(S.loja)).then(function (r) {
+      C.innerHTML = '<div class="panel p"><b>Conferência semanal</b><div class="muted" style="margin:6px 0 10px">O sistema sorteia 1 hora. Assista à gravação da câmera da porta, conte as entradas na mão e digite. Erro acima do limite deixa o número fora do Mecanismo da intenção.</div><button class="btn pri" id="sortear">Sortear uma hora</button></div>' +
+        r.map(function (c) {
+          var ini = new Date(new Date(c.inicio).getTime() - 3 * 3600000).toISOString();
+          return '<div class="panel p">' + G.dataBR(ini) + ' (1 hora) · ' + (c.conferidoEm ? 'manual ' + c.manual + ' · sistema ' + c.sistema + ' · erro ' + p(c.erroPct) : '<input type="number" min="0" placeholder="entradas contadas" data-m="' + esc(c.id) + '" style="width:170px"> <button class="btn" data-ok="' + esc(c.id) + '">Gravar</button>') + '</div>';
+        }).join('');
+      document.getElementById('sortear').onclick = function () { api('/conferencia/sortear', { method: 'POST', body: { lojaId: S.loja } }).then(function (x) { alert(x.instrucao); conf(); }).catch(erro); };
+      C.querySelectorAll('[data-ok]').forEach(function (b) { b.onclick = function () { var v = C.querySelector('[data-m="' + b.dataset.ok + '"]').value; api('/conferencia/' + b.dataset.ok, { method: 'POST', body: { manual: Number(v) } }).then(conf).catch(erro); }; });
+    });
+  }
+  var ROT = { fpsPorta: 'Quadros por segundo — porta', fpsSalao: 'Quadros por segundo — salão', distanciaAtendimentoM: 'Distância do atendimento (m)', tempoAtendimentoSeg: 'Tempo mínimo do atendimento (s)', janelaVendaAntesMin: 'Venda: atendimento até X min antes', janelaVendaDepoisMin: 'Venda: atendimento até X min depois', grupoSeg: 'Grupo: entradas a menos de X s', zonaForaMin: 'Zona fora da régua depois de X min', erroMaximoPct: 'Erro máximo da conferência (%)', sinalMaxMin: 'Contador parado sem sinal por X min' };
+  function cfg() {
+    return api('/config').then(function (c) {
+      C.innerHTML = '<div class="panel p">' + Object.keys(ROT).map(function (k) { return '<label class="f">' + ROT[k] + '</label><input type="number" step="any" data-k="' + k + '" value="' + c[k] + '">'; }).join('') +
+        '<div style="margin-top:14px"><button class="btn pri" id="salvar">Salvar</button></div><div class="muted" style="margin-top:8px">Os valores de fábrica de distância, tempo, janelas, grupo e zona são proposta do Claude.</div></div>';
+      document.getElementById('salvar').onclick = function () { var b = {}; C.querySelectorAll('[data-k]').forEach(function (i) { b[i.dataset.k] = Number(i.value); }); api('/config', { method: 'PUT', body: b }).then(function () { alert('Salvo'); }).catch(erro); };
+    });
+  }
+  function pintar() {
+    document.querySelectorAll('#abas button').forEach(function (b) { b.classList.toggle('on', b.dataset.a === S.aba); });
+    C.innerHTML = '<div class="muted">Carregando…</div>';
+    ({ dia: dia, vend: vend, mapa: mapa, zonas: zonas, cams: cams, conf: conf, cfg: cfg })[S.aba]().catch(erro);
+  }
+  api('/lojas').then(function (ls) {
+    var h = (location.hash.match(/loja=([^&]+)/) || [])[1];
+    S.loja = ls.some(function (l) { return l.id === h; }) ? h : (ls[0] && ls[0].id);
+    document.getElementById('loja').innerHTML = ls.map(function (l) { return '<option value="' + esc(l.id) + '"' + (l.id === S.loja ? ' selected' : '') + '>' + esc(l.nome) + '</option>'; }).join('');
+    pintar();
+  }).catch(erro);
+})();
+</script>
+</body>
+</html>

@@ -97,7 +97,7 @@
   </section>
 </main>
 
-<script src="/gestao-ui.js?v=1"></script>
+<script src="/gestao-ui.js?v=2"></script>
 <script>
 (function () {
   'use strict';
@@ -182,6 +182,13 @@
       '<div class="kpis">' + m.itens.slice(0, 4).map(function (n) { return '<div class="kpi"><div class="k">' + esc(n) + '</div></div>'; }).join('') + '</div>' +
       '<div class="pe">' + m.itens.length + ' itens · página própria<span class="seta">→</span></div></a>';
   }
+  function cardFluxo() {
+    var m = (G.MECS || []).filter(function (x) { return x.id === 'fluxo-e-atendimento'; })[0]; if (!m) return '';
+    var loja = S.loja ? '#loja=' + encodeURIComponent(S.loja) : '';
+    return '<a class="panel mc rv" href="' + esc(m.href) + loja + '"><div class="top"><span class="idx">◉</span><div><h3>' + esc(m.titulo) + '</h3><div class="def" style="margin-top:6px">' + esc(m.linha) + '</div></div></div>' +
+      '<div class="kpis">' + m.itens.slice(0, 4).map(function (n) { return '<div class="kpi"><div class="k">' + esc(n) + '</div></div>'; }).join('') + '</div>' +
+      '<div class="pe">' + m.itens.length + ' itens · câmeras da loja<span class="seta">→</span></div></a>';
+  }
   function listas(P) {
     var acao = [], falta = [];
     P.mecanismos.forEach(function (m) {
@@ -228,7 +235,7 @@
   }
   function corpo() {
     var c = document.getElementById('corpo'); if (!c) return;
-    if (S.aba === 'mec') { c.innerHTML = '<div class="grade">' + cardPonto() + S.pulso.mecanismos.map(cardMec).join('') + '</div>'; return; }
+    if (S.aba === 'mec') { c.innerHTML = '<div class="grade">' + cardPonto() + S.pulso.mecanismos.map(cardMec).join('') + cardFluxo() + '</div>'; return; }
     redeCarregar(c);
   }
 

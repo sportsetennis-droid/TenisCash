@@ -8775,3 +8775,116 @@ model SiConfig {
   autorId  String?
   criadoEm DateTime @default(now()) @db.Timestamptz(6)
 }
+
+// Seção 21 — Fluxo e atendimento pelas câmeras. Tabelas criadas no boot (src/services/fluxo/banco.js).
+// Sem reconhecimento de rosto: trackId é um número de rastreamento que não identifica a pessoa.
+model FluxoConfig {
+  id                    String   @id @default("main")
+  fpsPorta              Int      @default(5)
+  fpsSalao              Int      @default(3)
+  distanciaAtendimentoM Float    @default(1.5)
+  tempoAtendimentoSeg   Int      @default(20)
+  janelaVendaAntesMin   Int      @default(15)
+  janelaVendaDepoisMin  Int      @default(2)
+  grupoSeg              Int      @default(3)
+  zonaForaMin           Int      @default(30)
+  erroMaximoPct         Float    @default(10)
+  sinalMaxMin           Int      @default(15)
+  updatedBy             String?
+  updatedAt             DateTime @default(now()) @db.Timestamp(3)
+}
+
+model ContadorDispositivo {
+  id          String    @id
+  lojaId      String
+  nome        String?
+  tokenHash   String    @unique // sha256 do código; o código aparece uma vez só para o admin
+  ultimoSinal DateTime? @db.Timestamp(3)
+  versao      String?
+  cpu         Json?
+  ativo       Boolean   @default(true)
+  criadoPor   String?
+  criadoEm    DateTime  @default(now()) @db.Timestamp(3)
+}
+
+model Camera {
+  id          String   @id
+  lojaId      String
+  nome        String
+  papel       String   @default("SALAO") // PORTA | SALAO
+  linhaPorta  Json? // { pontos: [[x,y],[x,y]], dentro: "esquerda"|"direita" }
+  escalaMetro Float? // pixels por metro
+  fardamento  Json? // faixa de cor do tronco (HSV); nunca imagem
+  ativa       Boolean  @default(true)
+  updatedBy   String?
+  updatedAt   DateTime @default(now()) @db.Timestamp(3)
+
+  @@index([lojaId])
+}
+
+model EventoFluxo {
+  id       String   @id
+  lojaId   String
+  cameraId String
+  tipo     String // ENTRADA | SAIDA
+  grupoId  String?
+  trackId  String
+  ts       DateTime @db.Timestamp(3)
+
+  @@unique([cameraId, tipo, trackId, ts], map: "EventoFluxo_unico")
+  @@index([lojaId, ts], map: "EventoFluxo_loja_ts_idx")
+}
+
+model Atendimento {
+  id             String   @id
+  lojaId         String
+  cameraId       String
+  trackId        String
+  inicio         DateTime @db.Timestamp(3)
+  fim            DateTime @db.Timestamp(3)
+  duracaoSeg     Int
+  vendaId        String?
+  vendedorId     String?
+  origemVendedor String   @default("NENHUMA") // VENDA | ESCALA | NENHUMA
+
+  @@unique([cameraId, trackId, inicio], map: "Atendimento_unico")
+  @@index([lojaId, fim], map: "Atendimento_loja_fim_idx")
+}
+
+model Zona {
+  id                String   @id
+  cameraId          String
+  nome              String
+  poligono          Json?
+  fotoReferenciaUrl String?
+  limiteDiferenca   Float?
+  ativa             Boolean  @default(true)
+  updatedBy         String?
+  updatedAt         DateTime @default(now()) @db.Timestamp(3)
+}
+
+model EventoZona {
+  id        String   @id
+  zonaId    String
+  ts        DateTime @db.Timestamp(3)
+  tipo      String // MUDOU | VOLTOU | FORA_DA_REGUA
+  diferenca Float?
+  fotoUrl   String?
+
+  @@index([zonaId, ts], map: "EventoZona_zona_ts_idx")
+}
+
+model ConferenciaContagem {
+  id           String    @id
+  lojaId       String
+  inicio       DateTime  @db.Timestamp(3)
+  fim          DateTime  @db.Timestamp(3)
+  manual       Int?
+  sistema      Int?
+  erroPct      Float?
+  conferidoPor String?
+  conferidoEm  DateTime? @db.Timestamp(3)
+  criadoEm     DateTime  @default(now()) @db.Timestamp(3)
+
+  @@index([lojaId, inicio], map: "ConferenciaContagem_loja_idx")
+}

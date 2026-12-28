@@ -29,7 +29,7 @@ const SLUGS = ['caminho-do-cliente', 'comunidade-e-servico', 'calendario-esporti
   'marcas-e-fornecedores', 'perdas', 'resultado-da-loja', 'eixo-do-esporte'];
 const TITULOS = ['Avaliação de ponto', 'Caminho do cliente', 'Comunidade e serviço', 'Calendário esportivo', 'Omnicanal', 'Diagnóstico de loja',
   'Mix por categoria', 'Grade de numeração', 'Preço, margem e remarcação', 'Exposição e padrão', 'Equipe', 'Gestão de estoque',
-  'Planejamento de compra', 'Marcas e fornecedores', 'Perdas', 'Resultado da loja', 'Eixo do Esporte'];
+  'Planejamento de compra', 'Marcas e fornecedores', 'Perdas', 'Resultado da loja', 'Eixo do Esporte', 'Fluxo e atendimento'];
 
 // banco falso: loja existe, nenhum registro em lugar nenhum
 function dbVazio() {
@@ -113,7 +113,7 @@ function req(server, metodo, p, headers = {}, body) {
     assert.ok(/app\.get\(\['\/gestao\/:slug'/.test(idx) && /gestao-mecanismo\.html/.test(idx));
     assert.ok(fs.existsSync(path.join(__dirname, '../public/gestao-mecanismo.html')));
   });
-  await t('G2 /gestao mostra os 17 cards na ordem', () => assert.deepStrictEqual(mecanismos.map((m) => m.titulo), TITULOS));
+  await t('G2 /gestao mostra os 18 cards na ordem (o 18º é Fluxo e atendimento, seção 21)', () => assert.deepStrictEqual(mecanismos.map((m) => m.titulo), TITULOS));
   await t('G3 sem perfil de admin: acesso negado em todas as páginas da Gestão', async () => {
     const s = await servidor(dbVazio());
     try {

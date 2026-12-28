@@ -65,6 +65,10 @@ Ao subir produto pro Nuvemshop (`pushProductToNuvemshop`), o Nuvemshop responde 
 
 Roteiro de vídeo: ver docs/roteiro-de-video.md. Só o produto é escolhido; o sistema pesquisa o produto antes; o roteiro só usa fato confirmado; a IA escreve só os blocos 3 a 6; preço e lojas nunca passam pela IA.
 
+## Fluxo e atendimento (Seção 21, dono 28/12/2026)
+
+Fluxo e atendimento: ver docs/fluxo-e-atendimento.md. Sem reconhecimento de rosto; vendedor pelo fardamento; vídeo não sai da loja; só números e fotos de zona vão para o TenisCash.
+
 ## Hierarquia de agentes
 
 ```
