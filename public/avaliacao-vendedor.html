@@ -195,6 +195,8 @@
       var h = '<h2 class="bl">Mapa de categorias (confira)</h2><div class="muted">Categorias vendidas nos últimos 90 dias e em que conta cada uma entra (venda casada e roupa da marca própria).</div>' +
         '<div class="tw"><table><thead><tr><th>Categoria</th><th>Peças</th><th>Entra como</th></tr></thead><tbody>' +
         m.categorias.map(function (k) { return '<tr><td>' + esc(k.categoria) + '</td><td>' + G.nb(k.pecas, 0) + '</td><td>' + esc(k.grupoNome) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      h += '<h2 class="bl">Marcas das roupas vendidas (confira a marca própria)</h2><div class="tw"><table><thead><tr><th>Marca</th><th>Peças</th><th>Marca própria?</th></tr></thead><tbody>' +
+        (m.marcasRoupa || []).map(function (k) { return '<tr><td>' + esc(k.marca) + '</td><td>' + G.nb(k.pecas, 0) + '</td><td>' + (k.propria ? 'Sim' : 'Não') + '</td></tr>'; }).join('') + '</tbody></table></div>';
       h += '<div class="panel p" style="margin-top:14px"><h2 class="bl" style="margin-top:0">Regras</h2>' +
         '<label class="f" for="cCal">Calçado (texto na categoria, separado por vírgula)</label><input id="cCal" value="' + esc(c.calcado.join(', ')) + '">' +
         '<label class="f" for="cAce">Meia / acessório</label><input id="cAce" value="' + esc(c.meiaAcessorio.join(', ')) + '">' +
