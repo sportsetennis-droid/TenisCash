@@ -132,7 +132,7 @@ function completarFontes(bruto, g) {
 // Pesquisa: groq/compound (busca na web embutida) e, de reserva, gpt-oss-120b com browser_search.
 const temGroq = () => /groq\.com/i.test(process.env.IA_GRATIS_URL || '') && !!String(process.env.IA_GRATIS_KEY || process.env.GROQ_API_KEY || '').trim();
 // só presença (nunca o valor), para a tela de Ajustes mostrar qual IA está pronta
-const estadoIA = () => ({ groq: /groq\.com/i.test(process.env.IA_GRATIS_URL || ''), groqChave: !!String(process.env.IA_GRATIS_KEY || '').trim(), groqKey: !!process.env.GROQ_API_KEY, google: !!process.env.GOOGLE_API_KEY, anthropic: !!process.env.ANTHROPIC_API_KEY, usando: temGroq() ? 'groq' : temGemini() ? 'gemini' : process.env.ANTHROPIC_API_KEY ? 'anthropic' : null });
+const estadoIA = () => ({ groq: /groq\.com/i.test(process.env.IA_GRATIS_URL || ''), groqChave: !!String(process.env.IA_GRATIS_KEY || '').trim(), groqKey: !!process.env.GROQ_API_KEY, google: !!process.env.GOOGLE_API_KEY, anthropic: !!process.env.ANTHROPIC_API_KEY, usando: ordem() });
 async function groqChamar({ system, texto, modelo, tools, json = false, maxTokens = 4000, ms }, fetchFn = fetch) {
   const corpo = { model: modelo, max_tokens: maxTokens, temperature: tools ? 0.2 : 0.8,
     messages: [{ role: 'system', content: system }, { role: 'user', content: texto }],
@@ -174,32 +174,26 @@ Responda só com JSON, sem texto antes ou depois:
  "contradicoes": [{"assunto": "...", "fontes": ["https://...", "https://..."]}], "alertas": ["..."]}`;
 
 // Item 3.1. entrada: { nome, marca, codigo, ean, categoria } — aqui (e só aqui) vão nome e marca.
-async function pesquisar(entrada, { cliente, maxBuscas = 5, modelo = MODELO(), fetchFn } = {}) {
-  const pedido = {
-    nome: entrada.nome, marca: entrada.marca || null, codigo: entrada.codigo || null, ean: entrada.ean || null, categoria: entrada.categoria || null,
-  };
-  if (!cliente && temGroq()) {
-    let ultimo = null;
-    for (const [m, tools] of [['groq/compound', null], ['openai/gpt-oss-120b', [{ type: 'browser_search' }]]]) {
-      try {
-        const r = await groqChamar({ system: INSTRUCAO_PESQUISA(maxBuscas), texto: `Pesquise este produto na internet e responda o JSON:\n${JSON.stringify(pedido)}`, modelo: m, tools, maxTokens: 6000, ms: TEMPO_PESQUISA }, fetchFn);
-        const bruto = lerJson(r.texto);
-        if (!bruto) throw Object.assign(new Error(`${m}: a pesquisa não devolveu JSON.`), { status: 502 });
-        const vistos = dominiosDoGroq(r.executados);
-        if (!vistos.size) throw Object.assign(new Error(`${m}: a busca na web não rodou.`), { status: 502 });
-        return { bruto, vistos, buscasUsadas: r.executados.length || null, modelo: m };
-      } catch (e) { ultimo = e; console.error('[roteiro] pesquisa groq:', e.message); }
-    }
-    if (!temGemini()) throw ultimo;
+// Ordem (dono 28/12/2026: "Já tem saldo na antropic"): Anthropic primeiro; Groq e Gemini de reserva.
+// Se uma falhar (sem crédito, chave sem permissão, fora do ar), tenta a próxima.
+function ordem() {
+  const o = [];
+  if (process.env.ANTHROPIC_API_KEY) o.push('anthropic');
+  if (temGroq()) o.push('groq');
+  if (temGemini()) o.push('gemini');
+  return o;
+}
+async function emOrdem(nome, passos) {
+  const erros = [];
+  for (const [prov, fn] of passos) {
+    try { return await fn(); } catch (e) { erros.push(e); console.error(`[roteiro] ${nome} ${prov}:`, e.message); }
   }
-  if (!cliente && temGemini()) {
-    const r = await geminiChamar({ system: INSTRUCAO_PESQUISA(maxBuscas), texto: `Pesquise este produto no Google e responda o JSON:\n${JSON.stringify(pedido)}`, buscar: true, maxTokens: 6000, ms: TEMPO_PESQUISA }, fetchFn);
-    const bruto = lerJson(r.texto);
-    if (!bruto) throw Object.assign(new Error('A pesquisa não devolveu JSON.'), { status: 502 });
-    const g = r.grounding;
-    return { bruto: completarFontes(bruto, g), vistos: dominiosDoGoogle(g), buscasUsadas: ((g && g.webSearchQueries) || []).length || null, modelo: r.modelo };
-  }
-  const c = cliente || clientePadrao();
+  if (!passos.length) throw new SemChave();
+  if (erros.length === 1) throw erros[0];
+  throw Object.assign(new Error(erros.map((x) => x.message).join(' | ')), { status: 502 });
+}
+
+async function pesquisarAnthropic(c, pedido, maxBuscas, modelo) {
   const messages = [{ role: 'user', content: `Pesquise este produto e responda o JSON:\n${JSON.stringify(pedido)}` }];
   const tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: maxBuscas, user_location: { type: 'approximate', country: 'BR', timezone: 'America/Fortaleza' } }];
   let msg = null; const conteudo = [];
@@ -217,6 +211,36 @@ async function pesquisar(entrada, { cliente, maxBuscas = 5, modelo = MODELO(), f
   const buscas = (msg.usage && msg.usage.server_tool_use && msg.usage.server_tool_use.web_search_requests) || null;
   return { bruto, vistos: dominiosVistos(conteudo), buscasUsadas: buscas, modelo };
 }
+async function pesquisarGroq(pedido, maxBuscas, fetchFn) {
+  let ultimo = null;
+  for (const [m, tools] of [['groq/compound', null], ['openai/gpt-oss-120b', [{ type: 'browser_search' }]]]) {
+    try {
+      const r = await groqChamar({ system: INSTRUCAO_PESQUISA(maxBuscas), texto: `Pesquise este produto na internet e responda o JSON:\n${JSON.stringify(pedido)}`, modelo: m, tools, maxTokens: 6000, ms: TEMPO_PESQUISA }, fetchFn);
+      const bruto = lerJson(r.texto);
+      if (!bruto) throw Object.assign(new Error(`${m}: a pesquisa não devolveu JSON.`), { status: 502 });
+      const vistos = dominiosDoGroq(r.executados);
+      if (!vistos.size) throw Object.assign(new Error(`${m}: a busca na web não rodou.`), { status: 502 });
+      return { bruto, vistos, buscasUsadas: r.executados.length || null, modelo: m };
+    } catch (e) { ultimo = e; }
+  }
+  throw ultimo;
+}
+async function pesquisarGemini(pedido, maxBuscas, fetchFn) {
+  const r = await geminiChamar({ system: INSTRUCAO_PESQUISA(maxBuscas), texto: `Pesquise este produto no Google e responda o JSON:\n${JSON.stringify(pedido)}`, buscar: true, maxTokens: 6000, ms: TEMPO_PESQUISA }, fetchFn);
+  const bruto = lerJson(r.texto);
+  if (!bruto) throw Object.assign(new Error('A pesquisa não devolveu JSON.'), { status: 502 });
+  const g = r.grounding;
+  return { bruto: completarFontes(bruto, g), vistos: dominiosDoGoogle(g), buscasUsadas: ((g && g.webSearchQueries) || []).length || null, modelo: r.modelo };
+}
+
+async function pesquisar(entrada, { cliente, maxBuscas = 5, modelo = MODELO(), fetchFn } = {}) {
+  const pedido = {
+    nome: entrada.nome, marca: entrada.marca || null, codigo: entrada.codigo || null, ean: entrada.ean || null, categoria: entrada.categoria || null,
+  };
+  if (cliente) return pesquisarAnthropic(cliente, pedido, maxBuscas, modelo);
+  return emOrdem('pesquisa', ordem().map((p) => [p, p === 'anthropic' ? () => pesquisarAnthropic(clientePadrao(), pedido, maxBuscas, modelo)
+    : p === 'groq' ? () => pesquisarGroq(pedido, maxBuscas, fetchFn) : () => pesquisarGemini(pedido, maxBuscas, fetchFn)]));
+}
 
 let instrucaoCache = null;
 function instrucao() {
@@ -225,33 +249,29 @@ function instrucao() {
 }
 
 // Item 4.1. Só a ficha vai (sem nome, marca, preço e lojas). erros: lista da tentativa anterior.
-async function escrever(ficha, { cliente, modelo = MODELO(), erros = null, fetchFn } = {}) {
-  let texto = `Ficha:\n${JSON.stringify(ficha)}`;
-  if (erros && erros.length) texto += `\n\nA versão anterior foi reprovada por: ${erros.map((e) => `${e.campo}: ${e.erro}`).join('; ')}. Escreva de novo sem esses erros.`;
-  if (!cliente && temGroq()) {
-    try {
-      const m = process.env.IA_GRATIS_MODEL || 'openai/gpt-oss-120b';
-      const r = await groqChamar({ system: instrucao(), texto, modelo: m, json: true, maxTokens: 3000, ms: TEMPO_ESCRITA }, fetchFn);
-      const json = lerJson(r.texto);
-      if (json) return { json, modelo: m, pedido: texto };
-      if (!temGemini()) throw Object.assign(new Error('A IA não devolveu o roteiro em JSON.'), { status: 502 });
-    } catch (e) { if (!temGemini()) throw e; console.error('[roteiro] escrita groq:', e.message); }
-  }
-  if (!cliente && temGemini()) {
-    const r = await geminiChamar({ system: instrucao(), texto, json: true, maxTokens: 3000, ms: TEMPO_ESCRITA }, fetchFn);
-    const json = lerJson(r.texto);
-    if (!json) throw Object.assign(new Error('A IA não devolveu o roteiro em JSON.'), { status: 502 });
-    return { json, modelo: r.modelo, pedido: texto };
-  }
-  const c = cliente || clientePadrao();
+async function escreverAnthropic(c, texto, modelo) {
   const msg = await comPrazo(chamar(c, { model: modelo, max_tokens: 2000, system: instrucao(), messages: [{ role: 'user', content: texto }] }),
     TEMPO_ESCRITA, 'A escrita do roteiro passou de 60 segundos.');
   const json = lerJson(textoDe(msg));
   if (!json) throw Object.assign(new Error('A IA não devolveu o roteiro em JSON.'), { status: 502 });
   return { json, modelo, pedido: texto };
 }
+async function escreverGratis(prov, texto, fetchFn) {
+  const r = prov === 'groq'
+    ? await groqChamar({ system: instrucao(), texto, modelo: process.env.IA_GRATIS_MODEL || 'openai/gpt-oss-120b', json: true, maxTokens: 3000, ms: TEMPO_ESCRITA }, fetchFn)
+    : await geminiChamar({ system: instrucao(), texto, json: true, maxTokens: 3000, ms: TEMPO_ESCRITA }, fetchFn);
+  const json = lerJson(r.texto);
+  if (!json) throw Object.assign(new Error('A IA não devolveu o roteiro em JSON.'), { status: 502 });
+  return { json, modelo: r.modelo, pedido: texto };
+}
+async function escrever(ficha, { cliente, modelo = MODELO(), erros = null, fetchFn } = {}) {
+  let texto = `Ficha:\n${JSON.stringify(ficha)}`;
+  if (erros && erros.length) texto += `\n\nA versão anterior foi reprovada por: ${erros.map((e) => `${e.campo}: ${e.erro}`).join('; ')}. Escreva de novo sem esses erros.`;
+  if (cliente) return escreverAnthropic(cliente, texto, modelo);
+  return emOrdem('escrita', ordem().map((p) => [p, p === 'anthropic' ? () => escreverAnthropic(clientePadrao(), texto, modelo) : () => escreverGratis(p, texto, fetchFn)]));
+}
 
-const iaConfigurada = () => temGroq() || temGemini() || !!process.env.ANTHROPIC_API_KEY;
-const modeloAtual = () => (temGroq() ? 'Groq (grátis)' : temGemini() ? GEMINI() : MODELO());
+const iaConfigurada = () => ordem().length > 0;
+const modeloAtual = () => ordem().map((p) => (p === 'anthropic' ? MODELO() : p === 'groq' ? 'Groq' : GEMINI())).join(' → ');
 
-module.exports = { estadoIA, temGroq, dominiosDoGroq, iaConfigurada, modeloAtual, temGemini, dominiosDoGoogle, fontesDoTrecho, completarFontes, pesquisar, escrever, instrucao, lerJson, dominiosVistos, SemChave, SemCredito, erroDaConta, MODELO, clientePadrao };
+module.exports = { emOrdem, estadoIA, temGroq, dominiosDoGroq, iaConfigurada, modeloAtual, temGemini, dominiosDoGoogle, fontesDoTrecho, completarFontes, pesquisar, escrever, instrucao, lerJson, dominiosVistos, SemChave, SemCredito, erroDaConta, MODELO, clientePadrao };

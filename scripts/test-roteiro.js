@@ -5,7 +5,8 @@ const R = require('../src/services/roteiro/regras');
 const IA = require('../src/services/roteiro/ia');
 
 let n = 0;
-const t = (nome, fn) => { fn(); n++; console.log('ok  ', nome); };
+const pend = [];
+const t = (nome, fn) => { const r = fn(); if (r && r.then) { pend.push(r.then(() => { n++; console.log('ok  ', nome); })); return; } n++; console.log('ok  ', nome); };
 
 const BOM = {
   cena: 'Imagina amanhã, seis da manhã, na orla. O vento ainda fresco. Você calça o tênis, e o pé assenta firme.',
@@ -175,9 +176,14 @@ t('busca do Groq: domínios das páginas abertas', () => {
   const ex = [{ type: 'search', output: 'Title: X URL: https://www.skechers.com.br/arch-fit', search_results: { results: [{ url: 'https://www.netshoes.com.br/p/1' }] } }];
   assert.deepStrictEqual([...IA.dominiosDoGroq(ex)].sort(), ['netshoes.com.br', 'skechers.com.br']);
 });
+t('IA em ordem: se a primeira falha, usa a próxima', async () => {
+  const r = await IA.emOrdem('teste', [['anthropic', async () => { throw new IA.SemCredito(); }], ['groq', async () => 'ok']]);
+  assert.strictEqual(r, 'ok');
+  await assert.rejects(IA.emOrdem('teste', [['a', async () => { throw new Error('x'); }], ['b', async () => { throw new Error('y'); }]]), /x \| y/);
+});
 t('tipo do produto sem marca', () => {
   assert.strictEqual(R.tipoProduto('Tênis', 'TENIS SKECHERS X'), 'tênis');
   assert.strictEqual(R.tipoProduto('Chuteiras', 'CHUTEIRA X'), 'chuteira');
 });
 
-console.log(`\n${n} testes ok`);
+Promise.all(pend).then(() => console.log(`\n${n} testes ok`), (e) => { console.error('FALHOU', e); process.exit(1); });
