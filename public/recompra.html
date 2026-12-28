@@ -41,6 +41,14 @@
   .tag.venc { background:#eeeef0; color:var(--mut); }
   .tag.ok { background:#e8f6ec; color:#146c36; }
   .wa { display:flex; align-items:center; justify-content:center; min-height:44px; margin-top:10px; border-radius:12px; background:#25D366; color:#fff; font-weight:800; text-decoration:none; font-size:15px; }
+  .of { display:flex; align-items:center; justify-content:center; width:100%; min-height:44px; margin-top:8px; border-radius:12px; background:#fff; color:var(--o2); border:2px solid var(--o); font-weight:800; font-size:15px; }
+  .sheet-bg { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:flex-end; justify-content:center; z-index:50; }
+  .sheet { background:#fff; width:100%; max-width:480px; border-radius:18px 18px 0 0; padding:14px 16px calc(18px + env(safe-area-inset-bottom)); max-height:85vh; overflow:auto; }
+  .sheet h3 { margin:4px 0 10px; font-size:17px; }
+  .sheet input { width:100%; min-height:46px; padding:0 14px; border:1px solid var(--line); border-radius:12px; font-size:16px; }
+  .prod { display:flex; gap:10px; align-items:center; width:100%; text-align:left; background:#fff; border:1px solid var(--line); border-radius:12px; padding:8px 10px; margin-top:8px; min-height:60px; font-size:14px; color:var(--ink); }
+  .prod img { width:48px; height:48px; object-fit:cover; border-radius:8px; background:var(--bg); flex:0 0 auto; }
+  .prod small { display:block; color:var(--mut); }
   .empty, .msg { padding:28px 20px; text-align:center; color:var(--mut); font-size:15px; line-height:1.5; }
   .team { padding:8px 16px; display:flex; flex-direction:column; gap:10px; }
   .team button { text-align:left; background:#fff; border:1px solid var(--line); border-radius:14px; padding:12px 14px; min-height:60px; font-size:15px; color:var(--ink); }
@@ -144,7 +152,8 @@ function render() {
     }
     const wa = waLink(c);
     return `<div class="cli"><div class="row1"><div><div class="name">${esc(c.name)}</div><div class="meta">${meta}</div></div>${tag}</div>
-      ${wa ? `<a class="wa" href="${wa}" target="_blank" rel="noopener">Chamar no WhatsApp</a>` : '<div class="meta" style="margin-top:8px;">Sem WhatsApp no cadastro.</div>'}</div>`;
+      ${wa ? `<a class="wa" href="${wa}" target="_blank" rel="noopener">Chamar no WhatsApp</a>` : '<div class="meta" style="margin-top:8px;">Sem WhatsApp no cadastro.</div>'}
+      ${wa && !TEAM ? `<button type="button" class="of" data-cid="${esc(c.customerUserId)}" data-nome="${esc(c.name)}" onclick="abrirOferta(this.dataset.cid, this.dataset.nome)">Oferecer produto</button>` : ''}</div>`;
   }).join('');
 }
 async function pickSeller(id) {
@@ -182,6 +191,39 @@ async function start() {
   } catch (e) {
     say(e.status === 401 ? 'Sua entrada venceu. Entre de novo no sistema das lojas.' : e.message);
   }
+}
+// Seção 22: "Oferecer produto" — escolhe o produto, abre o WhatsApp com a mensagem pronta e conta a oferta.
+let OF = null, ofTimer = null;
+function abrirOferta(clienteId, nome) {
+  OF = { clienteId, nome };
+  const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.id = 'ofSheet';
+  bg.onclick = (e) => { if (e.target === bg) bg.remove(); };
+  bg.innerHTML = `<div class="sheet" role="dialog" aria-label="Oferecer produto"><h3>Oferecer produto para ${esc(nome)}</h3>
+    <input id="ofQ" type="search" placeholder="Buscar produto (nome, marca ou referência)" autocomplete="off">
+    <div id="ofList"><div class="meta" style="margin-top:10px;">Digite pelo menos 2 letras. Os produtos com estoque na sua loja vêm primeiro.</div></div></div>`;
+  document.body.appendChild(bg);
+  const q = document.getElementById('ofQ'); q.focus();
+  q.oninput = () => { clearTimeout(ofTimer); ofTimer = setTimeout(() => buscarOferta(q.value.trim()), 300); };
+}
+async function buscarOferta(q) {
+  const box = document.getElementById('ofList'); if (!box) return;
+  if (q.length < 2) { box.innerHTML = ''; return; }
+  try {
+    const j = await api('/api/avaliacao/produtos-oferta?q=' + encodeURIComponent(q));
+    box.innerHTML = j.produtos.length ? j.produtos.map((p) => `<button type="button" class="prod" onclick="enviarOferta('${esc(p.id)}')">
+      ${p.foto ? `<img src="${esc(p.foto)}" alt="">` : '<img alt="">'}<span><b>${esc(p.nome)}</b><small>10x de ${money(p.preco / 10)} sem juros${p.estoqueLoja ? ' · ' + p.estoqueLoja + ' na loja' : ' · sem estoque na loja'}</small></span></button>`).join('')
+      : '<div class="meta" style="margin-top:10px;">Nenhum produto encontrado.</div>';
+  } catch (e) { box.innerHTML = `<div class="meta" style="margin-top:10px;">${esc(e.message)}</div>`; }
+}
+async function enviarOferta(produtoId) {
+  const w = window.open('', '_blank'); // abre já no clique (o navegador não bloqueia)
+  try {
+    const r = await fetch('/api/avaliacao/oferta', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ clienteId: OF.clienteId, produtoId }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Erro ' + r.status);
+    if (w) w.location.href = j.url; else location.href = j.url;
+    const s = document.getElementById('ofSheet'); if (s) s.remove();
+  } catch (e) { if (w) w.close(); alert(e.message); }
 }
 start();
 </script>

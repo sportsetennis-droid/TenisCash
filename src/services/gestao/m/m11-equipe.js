@@ -92,6 +92,23 @@ const rotatividade = (desligamentos, mediaFuncionarios) => pct(desligamentos, me
 const pctAcoes = (acoes, atendimentos) => pct(acoes, atendimentos);
 const pesoFolha = (custo, venda) => pct(custo, venda);
 
+// horas no salão por vendedor (escala) e horas do ponto (entrada → saída no mesmo dia, até 16 h).
+// Usadas também na Avaliação do vendedor (seção 22): a conta é uma só.
+function horasEscala(escala) {
+  const m = new Map();
+  for (const e of escala || []) { const a = minutos(e.horaInicio); const b = minutos(e.horaFim); if (a == null || b == null || b <= a) continue; const k = e.vendedor || '?'; m.set(k, (m.get(k) || 0) + (b - a) / 60); }
+  return m;
+}
+function horasPonto(ponto) {
+  const m = new Map(); const aberto = new Map();
+  for (const p of ponto || []) {
+    const k = p.userId + '|' + p.dia;
+    if (p.type === 'entry') aberto.set(k, p.ts);
+    else if (p.type === 'exit' && aberto.has(k)) { const h = (p.ts - aberto.get(k)) / 3600000; aberto.delete(k); if (h > 0 && h < 16) m.set(p.userId, (m.get(p.userId) || 0) + h); }
+  }
+  return m;
+}
+
 // média de funcionários ativos no fim de cada um dos 12 meses até hoje
 function mediaAtivos(funcs, hoje) {
   const fins = [];
@@ -162,20 +179,9 @@ function calcular(raw, ctx) {
   } else if (nec.length || porDia.size) out.pico = [{ t: 'falta', motivo: nec.length ? 'sem escala no período' : 'defina os vendedores necessários por faixa' }];
 
   // 3 Venda por hora
-  const horasV = new Map(); let fonteHoras = null;
-  if (escala.length) {
-    fonteHoras = 'escala';
-    for (const e of escala) { const a = minutos(e.horaInicio); const b = minutos(e.horaFim); if (a == null || b == null || b <= a) continue; const k = e.vendedor || '?'; horasV.set(k, (horasV.get(k) || 0) + (b - a) / 60); }
-  } else if (ponto.length) {
-    fonteHoras = 'ponto (sem escala lançada)';
-    const aberto = new Map();
-    for (const p of ponto) {
-      const k = p.userId + '|' + p.dia;
-      if (p.type === 'entry') aberto.set(k, p.ts);
-      else if (p.type === 'exit' && aberto.has(k)) { const h = (p.ts - aberto.get(k)) / 3600000; aberto.delete(k); if (h > 0 && h < 16) horasV.set(p.userId, (horasV.get(p.userId) || 0) + h); }
-    }
-    if (!horasV.size) fonteHoras = null;
-  }
+  // com escala lançada a fonte é a escala (mesmo sem hora válida); sem escala, o ponto
+  const hP = escala.length ? null : horasPonto(ponto);
+  const horasV = escala.length ? horasEscala(escala) : hP; const fonteHoras = escala.length ? 'escala' : (hP.size ? 'ponto (sem escala lançada)' : null);
   const horasTot = horasV.size ? [...horasV.values()].reduce((s, x) => s + x, 0) : null;
   const vendaTot = vendasDetalhe.length ? vendasDetalhe.reduce((s, v) => s + v.valor, 0) : null;
   const vph = vendaPorHora(vendaTot, horasTot);
@@ -270,5 +276,5 @@ module.exports = {
   slug: 'equipe', titulo: 'Equipe',
   definicao: 'Gente certa, na hora certa, treinada, ficando na empresa.',
   itens, tabelas: tabelasM11, carregar, calcular,
-  contas: { vendaPorHora, coberturaPico, rotatividade, pctAcoes, pesoFolha, mediaAtivos, minutos },
+  contas: { vendaPorHora, coberturaPico, rotatividade, pctAcoes, pesoFolha, mediaAtivos, minutos, horasEscala, horasPonto },
 };

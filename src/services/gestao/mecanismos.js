@@ -27,4 +27,12 @@ module.exports = [
     itens: ['Entradas', 'Atendidas e não atendidas', 'Conversão', 'Por vendedor', 'Mapa de horas', 'Zonas de produto', 'Câmeras', 'Conferência'],
     href: '/gestao/fluxo',
   },
+  // seção 22: página própria; o vendedor abre a mesma tela na área dele (/minha-avaliacao)
+  {
+    id: 'avaliacao-do-vendedor',
+    titulo: 'Avaliação do vendedor',
+    linha: 'Os números de cada vendedor, puxados do sistema, para a reunião individual. Ele se compara com ele mesmo.',
+    itens: ['Volume', 'Qualidade da venda', 'Relacionamento', 'Ofertas no digital', 'Reunião', 'Histórico'],
+    href: '/gestao/avaliacao-vendedor',
+  },
 ]);

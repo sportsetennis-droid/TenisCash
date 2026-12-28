@@ -48,6 +48,7 @@ function classify(sales, cfg = config()) {
   }
   const bySale = new Map();
   const cycles = new Map();
+  const windows = []; // cada prazo aberto (seção 22: taxa de recompra da carteira)
   for (const [key, list] of groups) {
     list.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt) || String(a.id).localeCompare(String(b.id)));
     let anchor = null;
@@ -60,23 +61,26 @@ function classify(sales, cfg = config()) {
         // Antes do início da regra não existe recompra: a última compra só abre o prazo.
         bySale.set(sale.id, 'COMPRA');
         anchor = cfg.countBefore ? anchored : null;
+        if (anchor) windows.push(Object.assign(anchored, { sellerId: sale.sellerId, customerUserId: sale.customerUserId, recompraDay: null }));
         continue;
       }
       if (anchor && day === anchor.day) { bySale.set(sale.id, 'COMPRA'); continue; } // mesmo dia: o prazo começa amanhã
       if (anchor && day > anchor.day && day <= anchor.deadline) {
         bySale.set(sale.id, 'RECOMPRA');
         recompras += 1; lastRecompraDay = day;
+        anchor.recompraDay = day;
         anchor = null; // ciclo fechado; a próxima venda é compra de novo
         continue;
       }
       bySale.set(sale.id, 'COMPRA');
       anchor = anchored;
+      windows.push(Object.assign(anchored, { sellerId: sale.sellerId, customerUserId: sale.customerUserId, recompraDay: null }));
     }
     const last = list[list.length - 1];
     cycles.set(key, { sellerId: last.sellerId, customerUserId: last.customerUserId, open: anchor,
       recompras, lastRecompraDay, purchases: list.length, lastPurchaseDay: dayKey(last.createdAt) });
   }
-  return { bySale, cycles };
+  return { bySale, cycles, windows };
 }
 
 // Busca só o que o cálculo precisa. Antes do início basta olhar o prazo para trás.

@@ -673,6 +673,8 @@ model SaleItem {
   unitPrice     Float
   totalPrice    Float
   unitCost      Float? // snapshot do custo unitario no momento da venda; null em vendas antigas
+  // precoTabela (Seção 22): coluna criada no boot (services/avaliacao/banco.js) e gravada por SQL logo depois da venda.
+  // Fica fora do modelo de propósito: o create da venda nunca depende dela (venda nunca trava por causa da avaliação).
 
   stockMovements StoreStockMovement[]
 
@@ -8887,4 +8889,43 @@ model ConferenciaContagem {
   criadoEm     DateTime  @default(now()) @db.Timestamp(3)
 
   @@index([lojaId, inicio], map: "ConferenciaContagem_loja_idx")
+}
+
+// ================================================================ Seção 22 — Avaliação do vendedor
+// Tabelas criadas no boot (src/services/avaliacao/banco.js, aditivo). Os indicadores são calculados na consulta.
+model OfertaDigital {
+  id         String   @id @default(uuid())
+  vendedorId String
+  clienteId  String
+  produtoId  String
+  lojaId     String?
+  ts         DateTime @default(now())
+  vendaId    String? // preenchido se o cliente comprou o produto oferecido em até 7 dias
+
+  @@index([vendedorId, ts], map: "OfertaDigital_vendedor_ts_idx")
+}
+
+model ReuniaoVendedor {
+  id                 String   @id @default(uuid())
+  vendedorId         String
+  data               DateTime @db.Date
+  mes                String // AAAA-MM: uma reunião por vendedor por mês ("um ponto por vez")
+  indicadorEscolhido String
+  metaValor          Float
+  comoVaiFazer       String
+  notaAdmin          String?
+  resultadoValor     Float?
+  periodoInicio      DateTime @db.Date
+  periodoFim         DateTime @db.Date
+  criadoPor          String?
+  criadoEm           DateTime @default(now())
+
+  @@unique([vendedorId, mes], map: "ReuniaoVendedor_vendedor_mes_key")
+}
+
+model AvaliacaoConfig {
+  id            String   @id // 'geral': janelaOfertaVendaDias (7), mesesMedia (3), mapa de categorias, campos do cadastro
+  dados         Json     @default("{}")
+  atualizadoPor String?
+  atualizadoEm  DateTime @default(now())
 }

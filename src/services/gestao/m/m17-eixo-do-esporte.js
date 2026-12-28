@@ -352,4 +352,5 @@ module.exports = {
   definicao: 'Quanto cada loja vende, gira e tem de cada eixo: Viver, Começar, Praticar e Performar no Esporte.',
   itens, tabelas: [], carregar, calcular, filtros: ['esporte'],
   contas: { giroPorLoja, nivelResumo, maisVendido, fraseRaio, PRINC },
+  sql: { PEE_VENDA, EIXO_VENDA, ESP_VENDA }, // seção 22 (Avaliação do vendedor) usa a mesma régua do eixo da venda
 };

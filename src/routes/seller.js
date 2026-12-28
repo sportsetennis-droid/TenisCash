@@ -1443,6 +1443,8 @@ router.post('/sale', authMiddleware, sellerOnly, async (req, res) => {
       saleId: result.sale.id, sellerId: result.sale.sellerId, storeId: activeStoreId,
       clienteId: result.sale.customerUserId || (result.sale.clientId ? 'c:' + result.sale.clientId : null), campos: camposEixo,
     }).catch((err) => console.error('[eixo] venda', result.sale.id, err.message));
+    // Avaliação do vendedor (seção 22): preço de tabela de cada item, para o desconto médio. Fora da transação: nunca trava a venda.
+    await require('../services/avaliacao/banco').gravarPrecoTabela(prisma, result.sale.id).catch((err) => console.error('[avaliacao] preço de tabela', result.sale.id, err.message));
     if (persistedSale?.status === 'pending_payment') {
       await relationshipCommission.markJourneyPaymentPending(prisma, result.sale.id).catch(() => {});
     }
