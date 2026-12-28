@@ -69,6 +69,10 @@ Roteiro de vídeo: ver docs/roteiro-de-video.md. Só o produto é escolhido; o s
 
 Fluxo e atendimento: ver docs/fluxo-e-atendimento.md. Sem reconhecimento de rosto; vendedor pelo fardamento; vídeo não sai da loja; só números e fotos de zona vão para o TenisCash.
 
+## Avaliação do vendedor (Seção 22, dono 28/12/2026)
+
+Avaliação do vendedor: ver docs/avaliacao-do-vendedor.md. Tudo vem do sistema; sem dado, 'falta dado'; o vendedor se compara com ele mesmo.
+
 ## Hierarquia de agentes
 
 ```

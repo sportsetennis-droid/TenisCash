@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#06070a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="/manifest.json">
+<title>Avaliação do vendedor · Sports & Tennis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/gestao-ui.css?v=1">
+<style>
+  [hidden] { display: none !important; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 16px 16px calc(90px + env(safe-area-inset-bottom)); }
+  h1 { font-family: var(--disp); font-size: 32px; text-transform: uppercase; margin: 6px 0 2px; line-height: 1; }
+  h2.bl { font-family: var(--disp); font-size: 22px; text-transform: uppercase; margin: 22px 0 10px; letter-spacing: .02em; }
+  .muted { color: var(--tx3); font-size: 13px; line-height: 1.45; }
+  select, input, textarea { width: 100%; background: var(--panel2); color: var(--tx); border: 1px solid var(--line2); border-radius: 12px; padding: 10px 12px; font-size: 16px; min-height: 46px; font-family: inherit; }
+  textarea { min-height: 90px; resize: vertical; }
+  .barra { display: flex; gap: 8px; margin: 14px 0 6px; flex-wrap: wrap; }
+  .barra > * { flex: 1 1 220px; }
+  .abas { display: flex; gap: 6px; overflow-x: auto; margin: 12px 0 4px; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+  .abas button, .btn2 { flex: none; min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--line2); background: var(--panel2); color: var(--tx); font-weight: 700; font-size: 14px; cursor: pointer; }
+  .abas button.on, .btn2.pri { background: linear-gradient(135deg, var(--o), var(--o2)); border-color: transparent; color: #fff; }
+  .ind { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 10px; }
+  .ind .nm { font-size: 12px; color: var(--tx2); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .ind .row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
+  .ind .v { font-family: var(--disp); font-size: 30px; font-weight: 800; }
+  .ind .v .fd, .fd { font-family: Inter, sans-serif; font-size: 13px; color: var(--tx3); font-weight: 600; }
+  .ind .var { font-size: 15px; font-weight: 800; color: var(--tx); white-space: nowrap; }
+  .ind .cmp { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px 12px; margin-top: 8px; font-size: 13px; color: var(--tx2); }
+  .ind .cmp b { display: block; color: var(--tx); font-size: 14px; }
+  .ind .nota { font-size: 12px; color: var(--tx3); margin-top: 6px; }
+  .panel.p { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+  label.f { display: block; font-size: 12px; color: var(--tx3); margin: 12px 0 4px; font-weight: 700; }
+  .msg { padding: 24px 8px; text-align: center; color: var(--tx3); }
+  .erro { background: rgba(255,90,78,.12); color: var(--vermelho); padding: 10px 12px; border-radius: 12px; margin: 10px 0; font-size: 14px; }
+  .ok { background: rgba(43,214,123,.12); color: var(--verde); padding: 10px 12px; border-radius: 12px; margin: 10px 0; font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--tx3); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  .tw { overflow-x: auto; }
+  @media (min-width: 900px) { .wrap { padding-top: 28px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="muted" id="voltar" href="/gestao">← Centro de comando</a>
+  <h1>Avaliação do vendedor</h1>
+  <div class="muted" id="sub">Tudo vem do sistema. Ninguém digita nada para montar a avaliação.</div>
+  <div class="barra" id="barraAdmin" hidden><select id="vend" aria-label="Vendedor"></select></div>
+  <div class="abas" id="abas"></div>
+  <div id="corpo"><div class="msg">Carregando…</div></div>
+</div>
+<script src="/gestao-ui.js?v=2"></script>
+<script>
+(function () {
+  'use strict';
+  var esc = G.esc;
+  var naGestao = /^\/gestao\//.test(location.pathname);
+  var token = naGestao ? (localStorage.getItem('tc_admin_token') || localStorage.getItem('loja_token') || localStorage.getItem('tc_token'))
+    : (localStorage.getItem('loja_token') || localStorage.getItem('tc_admin_token') || localStorage.getItem('tc_token'));
+  var S = { eu: null, vend: null, aba: 'num', dados: null, equipe: null };
+  var BLOCOS = { 1: 'Volume', 2: 'Qualidade da venda', 3: 'Relacionamento' };
+  var corpo = document.getElementById('corpo');
+  if (!naGestao) { var v = document.getElementById('voltar'); v.href = '/loja'; v.textContent = '← Voltar para a loja'; }
+
+  function api(p, o) {
+    o = o || {}; var h = { Authorization: 'Bearer ' + token };
+    if (o.body) { h['Content-Type'] = 'application/json'; o.body = JSON.stringify(o.body); }
+    return fetch('/api/avaliacao' + p, Object.assign({ cache: 'no-store' }, o, { headers: h })).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) { var e = new Error(j.error || 'Erro ' + r.status); e.status = r.status; throw e; }
+        return j;
+      });
+    });
+  }
+  function fv(x) { if (!x) return G.FD; if (x.falta) return '<span class="fd">falta dado: ' + esc(x.falta) + '</span>'; return G.fv(x); }
+  function seta(s) { return s === 'sobe' ? '↑' : s === 'desce' ? '↓' : s === 'igual' ? '=' : ''; }
+  function per(p) { return G.dataBR(p.de).slice(0, 5) + ' a ' + G.dataBR(p.ate).slice(0, 5); }
+
+  function abas() {
+    var lista = S.eu.admin ? [['num', 'Números'], ['reu', 'Reunião'], ['hist', 'Histórico'], ['regras', 'Regras']] : [['num', 'Meus números'], ['metas', 'Minhas metas']];
+    document.getElementById('abas').innerHTML = lista.map(function (a) {
+      return '<button type="button" class="' + (S.aba === a[0] ? 'on' : '') + '" data-aba="' + a[0] + '">' + a[1] + '</button>';
+    }).join('');
+    document.querySelectorAll('#abas button').forEach(function (b) { b.onclick = function () { S.aba = b.getAttribute('data-aba'); abas(); mostrar(); }; });
+  }
+
+  function cardInd(i, eq) {
+    var cmp = '<div><span>Mês anterior</span><b>' + fv(i.anterior) + '</b></div>' +
+      '<div><span>Média ' + (S.dados.periodos.fechados.length) + ' meses fechados</span><b>' + (i.media ? G.fv(i.media) : G.FD) + '</b></div>';
+    if (eq) cmp += '<div><span>Média da equipe</span><b>' + (eq.media ? G.fv(eq.media) : G.FD) + '</b></div>';
+    var extra = i.extra ? '<div class="nota">' + esc(i.extra.rot) + ': ' + G.fv(i.extra.v) + '</div>' : '';
+    return '<div class="ind"><div class="nm">' + esc(i.nome) + '</div><div class="row"><div class="v">' + fv(i) + '</div>' +
+      (i.variacao ? '<div class="var">' + seta(i.seta) + ' ' + G.fv(i.variacao) + '</div>' : '') + '</div>' +
+      '<div class="cmp">' + cmp + '</div>' + (i.nota ? '<div class="nota">' + esc(i.nota) + '</div>' : '') + extra + '</div>';
+  }
+
+  function telaNumeros() {
+    var d = S.dados; if (!d) { corpo.innerHTML = '<div class="msg">' + (S.eu.admin ? 'Escolha o vendedor.' : 'Carregando…') + '</div>'; return; }
+    var P = d.periodos;
+    var h = '<div class="muted" style="margin:8px 0">Mês atual (' + per(P.atual) + ') contra o mês anterior pelos mesmos dias (' + per(P.anterior) + '). ' +
+      'A seta mostra só se subiu ou desceu.</div>';
+    if (S.eu.admin) h += '<div class="barra"><button type="button" class="btn2" id="btEq">' + (S.equipe ? 'Esconder a equipe' : 'Comparar com a equipe') + '</button></div>';
+    var eq = {}; if (S.equipe) S.equipe.media.forEach(function (m) { eq[m.id] = m; });
+    [1, 2, 3].forEach(function (b) {
+      h += '<h2 class="bl">' + BLOCOS[b] + '</h2>';
+      d.indicadores.filter(function (i) { return i.bloco === b; }).forEach(function (i) { h += cardInd(i, S.equipe ? eq[i.id] : null); });
+    });
+    if (S.equipe) h += '<div class="muted">Equipe: média de ' + S.equipe.vendedores + ' vendedor(es) das mesmas lojas, mês atual.</div>';
+    h += '<div class="muted" style="margin-top:14px">Cadastro completo = ' + esc((d.camposCadastro || []).join(', ')) + '.</div>';
+    corpo.innerHTML = h;
+    var bt = document.getElementById('btEq');
+    if (bt) bt.onclick = function () {
+      if (S.equipe) { S.equipe = null; telaNumeros(); return; }
+      bt.textContent = 'Calculando a equipe…'; bt.disabled = true;
+      api('/equipe?vendedorId=' + encodeURIComponent(S.vend)).then(function (j) { S.equipe = j; telaNumeros(); }).catch(function (e) { bt.textContent = e.message; });
+    };
+  }
+
+  function nomeInd(id) { var i = (S.dados && S.dados.indicadores || []).find(function (x) { return x.id === id; }); return i ? i.nome : id; }
+  function fmtNum(v) { return v == null ? G.FD : G.nb(v, Math.abs(v) % 1 ? 2 : 0); }
+  function blocoMeta(m, titulo) {
+    if (!m) return '';
+    return '<div class="panel p"><div class="nm muted">' + titulo + '</div><h2 class="bl" style="margin:6px 0">' + esc(nomeInd(m.indicadorEscolhido)) + '</h2>' +
+      '<div class="ind" style="background:none;border:0;padding:0"><div class="cmp">' +
+      '<div><span>Meta</span><b>' + fmtNum(m.metaValor) + '</b></div>' +
+      (m.resultado !== undefined || m.resultadoValor != null ? '<div><span>Resultado' + (m.parcial ? ' (até hoje)' : '') + '</span><b>' + fmtNum(m.resultado != null ? m.resultado : m.resultadoValor) + '</b></div>' : '') +
+      (m.diferenca !== undefined ? '<div><span>Diferença</span><b>' + (m.diferenca == null ? G.FD : (m.diferenca > 0 ? '+' : '') + fmtNum(m.diferenca)) + '</b></div>' : '') +
+      '</div></div><div class="muted" style="margin-top:8px">Como vai fazer: ' + esc(m.comoVaiFazer) + '</div>' +
+      '<div class="muted">Meta para ' + G.dataBR(m.periodoInicio).slice(3) + '. Reunião em ' + G.dataBR(m.data) + '.</div></div>';
+  }
+
+  function telaReuniao() {
+    corpo.innerHTML = '<div class="msg">Carregando…</div>';
+    if (!S.vend) { corpo.innerHTML = '<div class="msg">Escolha o vendedor.</div>'; return; }
+    api('/reuniao?vendedorId=' + encodeURIComponent(S.vend)).then(function (r) {
+      var h = '<div class="muted" style="margin:8px 0">1) Os números (aba Números). 2) O vendedor escolhe um indicador, a meta em número e como vai fazer. 3) A sua nota. Um ponto por vez: um indicador por mês.</div>';
+      h += r.metaAnterior ? blocoMeta(r.metaAnterior, 'Meta escolhida na reunião anterior') : '<div class="panel p muted">Primeira reunião deste vendedor.</div>';
+      if (r.doMes) {
+        h += blocoMeta(r.doMes, 'Escolhido neste mês');
+        h += '<div class="panel p"><label class="f" for="nota">Nota do Douglas</label><textarea id="nota">' + esc(r.doMes.notaAdmin || '') + '</textarea>' +
+          '<div class="barra"><button type="button" class="btn2 pri" id="btNota">Salvar nota</button></div><div id="msgR"></div></div>';
+        corpo.innerHTML = h;
+        document.getElementById('btNota').onclick = function () {
+          api('/reuniao/' + encodeURIComponent(r.doMes.id) + '/nota', { method: 'PUT', body: { notaAdmin: document.getElementById('nota').value } })
+            .then(function () { document.getElementById('msgR').innerHTML = '<div class="ok">Nota salva.</div>'; })
+            .catch(function (e) { document.getElementById('msgR').innerHTML = '<div class="erro">' + esc(e.message) + '</div>'; });
+        };
+        return;
+      }
+      var ops = r.indicadoresMeta.map(function (id) { return '<option value="' + esc(id) + '">' + esc(nomeInd(id)) + '</option>'; }).join('');
+      h += '<div class="panel p"><h2 class="bl" style="margin-top:0">O vendedor escolhe</h2>' +
+        '<label class="f" for="ind">Indicador para melhorar no próximo mês</label><select id="ind"><option value="">Escolha…</option>' + ops + '</select>' +
+        '<label class="f" for="meta">Meta dele (número)</label><input id="meta" inputmode="decimal" placeholder="Ex.: 1,8">' +
+        '<label class="f" for="como">Como vai fazer (uma frase)</label><input id="como" maxlength="300">' +
+        '<label class="f" for="notaN">Nota do Douglas</label><textarea id="notaN"></textarea>' +
+        '<div class="barra"><button type="button" class="btn2 pri" id="btSalvar">Salvar reunião</button></div><div id="msgR"></div></div>';
+      corpo.innerHTML = h;
+      document.getElementById('btSalvar').onclick = function () {
+        var b = { indicadorEscolhido: document.getElementById('ind').value, metaValor: document.getElementById('meta').value, comoVaiFazer: document.getElementById('como').value, notaAdmin: document.getElementById('notaN').value };
+        api('/reuniao?vendedorId=' + encodeURIComponent(S.vend), { method: 'POST', body: b }).then(function () { telaReuniao(); })
+          .catch(function (e) { document.getElementById('msgR').innerHTML = '<div class="erro">' + esc(e.message) + '</div>'; });
+      };
+    }).catch(erro);
+  }
+
+  function linhasHist(lista, comNota) {
+    if (!lista.length) return '<div class="panel p muted">Nenhuma reunião registrada.</div>';
+    return '<div class="tw"><table><thead><tr><th>Reunião</th><th>Indicador</th><th>Meta</th><th>Resultado</th><th>Como vai fazer</th>' + (comNota ? '<th>Nota</th>' : '') + '</tr></thead><tbody>' +
+      lista.map(function (h) {
+        return '<tr><td>' + G.dataBR(h.data) + '</td><td>' + esc(nomeInd(h.indicadorEscolhido)) + '</td><td>' + fmtNum(h.metaValor) + '</td><td>' + (h.resultadoValor == null ? '—' : fmtNum(h.resultadoValor)) +
+          '</td><td>' + esc(h.comoVaiFazer) + '</td>' + (comNota ? '<td>' + esc(h.notaAdmin || '') + '</td>' : '') + '</tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  function telaHistorico() {
+    api('/reuniao?vendedorId=' + encodeURIComponent(S.vend)).then(function (r) { corpo.innerHTML = '<h2 class="bl">Histórico de reuniões</h2>' + linhasHist(r.historico, true); }).catch(erro);
+  }
+  function telaMetas() {
+    api('/minhas-metas').then(function (r) {
+      var h = '';
+      if (r.metaAnterior) h += blocoMeta(r.metaAnterior, 'A sua meta');
+      if (r.doMes) h += blocoMeta(r.doMes, 'Escolhido neste mês');
+      if (!r.metaAnterior && !r.doMes) h += '<div class="panel p muted">Ainda não há meta. Ela é escolhida por você na reunião com o Douglas.</div>';
+      corpo.innerHTML = h + '<h2 class="bl">Histórico</h2>' + linhasHist(r.historico, false);
+    }).catch(erro);
+  }
+
+  function telaRegras() {
+    Promise.all([api('/mapa-categorias'), api('/config')]).then(function (x) {
+      var m = x[0], c = x[1];
+      var h = '<h2 class="bl">Mapa de categorias (confira)</h2><div class="muted">Categorias vendidas nos últimos 90 dias e em que conta cada uma entra (venda casada e roupa da marca própria).</div>' +
+        '<div class="tw"><table><thead><tr><th>Categoria</th><th>Peças</th><th>Entra como</th></tr></thead><tbody>' +
+        m.categorias.map(function (k) { return '<tr><td>' + esc(k.categoria) + '</td><td>' + G.nb(k.pecas, 0) + '</td><td>' + esc(k.grupoNome) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      h += '<div class="panel p" style="margin-top:14px"><h2 class="bl" style="margin-top:0">Regras</h2>' +
+        '<label class="f" for="cCal">Calçado (texto na categoria, separado por vírgula)</label><input id="cCal" value="' + esc(c.calcado.join(', ')) + '">' +
+        '<label class="f" for="cAce">Meia / acessório</label><input id="cAce" value="' + esc(c.meiaAcessorio.join(', ')) + '">' +
+        '<label class="f" for="cRou">Roupa</label><input id="cRou" value="' + esc(c.roupa.join(', ')) + '">' +
+        '<label class="f" for="cMar">Marca própria (texto na marca)</label><input id="cMar" value="' + esc(c.marcaPropria.join(', ')) + '">' +
+        '<label class="f" for="cCad">Campos do cadastro completo (nome, telefone, cpf, nascimento, email, cidade)</label><input id="cCad" value="' + esc(c.camposCadastro.join(', ')) + '">' +
+        '<label class="f" for="cOf">Oferta vira venda em até (dias)</label><input id="cOf" inputmode="numeric" value="' + esc(c.janelaOfertaVendaDias) + '">' +
+        '<label class="f" for="cMe">Meses fechados na média</label><input id="cMe" inputmode="numeric" value="' + esc(c.mesesMedia) + '">' +
+        '<div class="muted" style="margin-top:8px">Recompra: ' + esc(c.janelaRecompraDias) + ' dias (a mesma regra da comissão de recompra).</div>' +
+        '<div class="barra"><button type="button" class="btn2 pri" id="btCfg">Salvar regras</button></div><div id="msgC"></div></div>';
+      corpo.innerHTML = h;
+      document.getElementById('btCfg').onclick = function () {
+        var g = function (id) { return document.getElementById(id).value; };
+        api('/config', { method: 'PUT', body: { calcado: g('cCal'), meiaAcessorio: g('cAce'), roupa: g('cRou'), marcaPropria: g('cMar'), camposCadastro: g('cCad'), janelaOfertaVendaDias: g('cOf'), mesesMedia: g('cMe') } })
+          .then(function () { telaRegras(); }).catch(function (e) { document.getElementById('msgC').innerHTML = '<div class="erro">' + esc(e.message) + '</div>'; });
+      };
+    }).catch(erro);
+  }
+
+  function erro(e) {
+    if (e.status === 401) { corpo.innerHTML = '<div class="msg">Sua entrada venceu. Entre de novo.</div>'; return; }
+    corpo.innerHTML = '<div class="erro">' + esc(e.message) + '</div>';
+  }
+  function mostrar() {
+    if (S.aba === 'num') return telaNumeros();
+    if (S.aba === 'reu') return telaReuniao();
+    if (S.aba === 'hist') return telaHistorico();
+    if (S.aba === 'metas') return telaMetas();
+    if (S.aba === 'regras') return telaRegras();
+  }
+  function carregar() {
+    S.dados = null; S.equipe = null; corpo.innerHTML = '<div class="msg">Puxando os números…</div>';
+    var q = S.eu.admin ? '?vendedorId=' + encodeURIComponent(S.vend) : '';
+    api('/numeros' + q).then(function (d) {
+      S.dados = d;
+      document.getElementById('sub').textContent = d.vendedor.nome + ' · tudo vem do sistema. Ele se compara com ele mesmo.';
+      mostrar();
+    }).catch(erro);
+  }
+
+  if (!token) { corpo.innerHTML = '<div class="msg">Entre no sistema para ver a avaliação.</div>'; return; }
+  api('/eu').then(function (eu) {
+    S.eu = eu; abas();
+    if (!eu.admin) { S.vend = eu.id; carregar(); return; }
+    document.getElementById('barraAdmin').hidden = false;
+    return api('/vendedores').then(function (j) {
+      var sel = document.getElementById('vend');
+      var pedido = new URLSearchParams(location.search).get('vendedor');
+      sel.innerHTML = '<option value="">Escolha o vendedor…</option>' + j.vendedores.map(function (v) {
+        return '<option value="' + esc(v.id) + '">' + esc(v.nome) + (v.loja ? ' · ' + esc(v.loja) : '') + '</option>';
+      }).join('');
+      sel.onchange = function () { S.vend = sel.value; if (S.vend) carregar(); else { S.dados = null; mostrar(); } };
+      if (pedido) { sel.value = pedido; S.vend = pedido; carregar(); } else mostrar();
+    });
+  }).catch(function (e) { if (e.status === 403 || e.status === 401) corpo.innerHTML = '<div class="msg">Acesso negado. Entre como administrador ou vendedor.</div>'; else erro(e); });
+})();
+</script>
+</body>
+</html>

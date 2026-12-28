@@ -517,6 +517,7 @@ app.use('/api/gestao', require('./routes/gestao')); // Gestão (seção 15): Ava
 app.use('/api/eixo', require('./routes/eixo')); // Eixo do Esporte (seção 18): classificação (admin), nível de movimento e sinal de desistência (loja)
 app.use('/api/roteiro', require('./routes/roteiro')); // Roteiro de vídeo do produto (seção 19): admin escolhe o produto, o sistema pesquisa e escreve
 app.use('/api/fluxo', require('./routes/fluxo').criarAdmin()); // Fluxo e atendimento pelas câmeras (seção 21): só administrador
+app.use('/api/avaliacao', require('./routes/avaliacao')); // Avaliação do vendedor (seção 22): admin vê todos; vendedor só os dele
 app.use('/api/escola', require('./routes/escola')); // Escola: questionário invertido do vendedor
 app.use('/api/crediario', require('./routes/crediario')); // Cartão Digital Sports & Tennis (crediário interno)
 app.use('/api/stores', storesRoutes);
@@ -962,6 +963,7 @@ app.get(['/admin/eixo/etiquetas','/admin/eixo/etiquetas/'], (_req,res)=>{res.set
 app.get(['/meus-clientes','/meus-clientes/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/meus-clientes.html'),{cacheControl:false});});
 app.get(['/gestao','/gestao/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/gestao.html'),{cacheControl:false});});
 app.get(['/gestao/fluxo','/gestao/fluxo/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/gestao-fluxo.html'),{cacheControl:false});}); // seção 21
+app.get(['/gestao/avaliacao-vendedor','/gestao/avaliacao-vendedor/','/avaliacao-vendedor','/minha-avaliacao'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/avaliacao-vendedor.html'),{cacheControl:false});}); // seção 22
 app.get(['/gestao/avaliacao-de-ponto','/gestao/avaliacao-de-ponto/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/gestao-avaliacao-ponto.html'),{cacheControl:false});});
 // Gestão (seção 16): mecanismos 2 a 16 usam a mesma página; só abre slug que existe
 app.get(['/gestao/:slug','/gestao/:slug/'], (req,res,next)=>{if(!require('./services/gestao/m').POR_SLUG.has(req.params.slug))return next();res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/gestao-mecanismo.html'),{cacheControl:false});});
@@ -2739,6 +2741,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     require('./services/eixo/banco').ensureSchema(prePonto).catch((e) => console.error('[eixo] schema:', e.message)); // seção 18
     require('./services/roteiro/banco').ensureSchema(prePonto).catch((e) => console.error('[roteiro] schema:', e.message)); // seção 19
     require('./services/fluxo/banco').ensureSchema(prePonto).catch((e) => console.error('[fluxo] schema:', e.message)); // seção 21
+    require('./services/avaliacao/banco').ensureSchema(prePonto).catch((e) => console.error('[avaliacao] schema:', e.message)); // seção 22
     try { if (require('./services/si/cron').start(prePonto)) console.log('[si] Super Inteligência ligada'); } catch (e) { console.error('[si] falha ao iniciar:', e.message); }
   } catch (e) {
     console.error('[gestao] falha ao iniciar:', e.message);
