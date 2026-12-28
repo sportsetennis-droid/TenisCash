@@ -546,6 +546,7 @@ app.use('/api/admin/catalog', adminCatalogRoutes);
 app.use('/api/admin/whatsapp', adminWhatsappRoutes);
 app.use('/api/admin/comms', require('./routes/adminComms')); // central de comunicação (3 empresas)
 app.use('/api/admin/criacao', require('./routes/criacao'));
+app.use('/api/si', require('./routes/si')); // Super Inteligência S&T: treino diário, prova, reserva, resultado digital e físico, evolução (dono 28/12/2026)
 app.use('/api/narrativa', require('./routes/narrativa')); // frases da marca (leitura pública, edição só do dono) — docs/narrativa-da-marca.md // registro das peças: contexto do dono → ideia → texto → decisão → post
 app.use('/api/admin/schedule', adminScheduleRoutes);
 app.use('/api/admin/pvm', pvmRoutes);
@@ -2733,6 +2734,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     require('./services/gestao/esquema16').ensureSchema(prePonto).catch((e) => console.error('[gestao] schema 16:', e.message)); // seção 16
     require('./services/eixo/banco').ensureSchema(prePonto).catch((e) => console.error('[eixo] schema:', e.message)); // seção 18
     require('./services/roteiro/banco').ensureSchema(prePonto).catch((e) => console.error('[roteiro] schema:', e.message)); // seção 19
+    try { if (require('./services/si/cron').start(prePonto)) console.log('[si] Super Inteligência ligada'); } catch (e) { console.error('[si] falha ao iniciar:', e.message); }
   } catch (e) {
     console.error('[gestao] falha ao iniciar:', e.message);
   }
