@@ -330,3 +330,5 @@ router.delete('/media/:id', async (req, res) => {
 
 module.exports = router;
 module.exports.resolveAccount = resolveAccount; // story automático da meta do dia (metaDiaGrupo)
+module.exports.graphGet = graphGet; // Super Inteligência: coleta de resultado (só leitura)
+module.exports.mediaInsights = mediaInsights;

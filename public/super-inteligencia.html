@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="/manifest.json">
+<title>Super Inteligência S&amp;T</title>
+<style>
+:root{--bg:#f5f4f2;--card:#fff;--ink:#1d1a17;--mut:#655f58;--line:#e4e0da;--acc:#C8400F;--ok:#176437;--okbg:#e4f6ea;--bad:#a62525;--badbg:#fdeaea;--warn:#7a4f00;--warnbg:#fff1d2}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;padding:env(safe-area-inset-top) 0 calc(84px + env(safe-area-inset-bottom))}
+.app{max-width:480px;margin:0 auto;padding:0 14px}
+header{position:sticky;top:0;z-index:5;background:var(--acc);color:#fff;margin:0 -14px 14px;padding:12px 16px;min-height:60px}
+header h1{margin:0;font-size:19px}header p{margin:0;font-size:13px;opacity:.9}
+button{font:inherit;font-weight:700;min-height:46px;padding:10px 16px;border:0;border-radius:11px;background:var(--acc);color:#fff;cursor:pointer}
+button.sec{background:#ece8e2;color:var(--ink)}button.ok{background:var(--ok)}button.bad{background:var(--bad)}button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #1d1a17;outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+h2{font-size:17px;margin:18px 0 8px}h3{font-size:15px;margin:0 0 4px}
+.meta{color:var(--mut);font-size:14px}.txt{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
+.chip{display:inline-block;font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;background:#ece8e2;margin:4px 4px 0 0}
+.chip.ok{background:var(--okbg);color:var(--ok)}.chip.bad{background:var(--badbg);color:var(--bad)}.chip.warn{background:var(--warnbg);color:var(--warn)}
+.imgs{display:flex;gap:10px;overflow-x:auto;margin:10px -14px;padding:0 14px}.imgs img{height:320px;width:auto;max-width:none;border-radius:12px;background:#ece8e2}
+.mini{display:flex;gap:6px;overflow-x:auto;margin-top:8px}.mini img{height:110px;border-radius:8px;background:#ece8e2}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.row button{flex:1}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}.nums div{background:#f3f0ec;border-radius:10px;padding:6px 8px}.nums b{display:block;font-size:17px}.nums span{font-size:12px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:600}
+.scroll{overflow-x:auto;margin:0 -14px;padding:0 14px}
+details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+label{display:block;font-weight:650;font-size:15px;margin:12px 0 5px}
+input,select,textarea{width:100%;font:inherit;min-height:46px;padding:10px 12px;border:1px solid #bdb6ac;border-radius:10px;background:#fff;color:var(--ink)}textarea{min-height:100px;resize:vertical}
+.up{color:var(--ok);font-weight:700}.down{color:var(--bad);font-weight:700}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}nav div{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+nav button{background:none;color:var(--mut);border-radius:0;min-height:62px;font-size:14px;border-top:3px solid transparent;padding:6px 2px}nav button[aria-current=page]{color:var(--acc);border-top-color:var(--acc)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}.sheet>div{background:#fff;width:100%;max-width:480px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+.vazio{color:var(--mut);text-align:center;padding:24px 8px}
+svg.bar{width:100%;height:70px;display:block}
+@media (min-width:900px){body{padding-top:24px}.app{box-shadow:0 10px 40px rgba(0,0,0,.12);border-radius:22px;background:var(--bg);min-height:90vh}}
+</style>
+</head>
+<body>
+<div class="app">
+<header><h1>Super Inteligência S&amp;T</h1><p id="sub">Treino diário · prova · reserva · resultado · evolução</p></header>
+<main id="main" aria-live="polite"><p class="vazio">Carregando…</p></main>
+</div>
+<nav aria-label="Seções"><div>
+<button data-aba="hoje" aria-current="page">Hoje</button>
+<button data-aba="reserva">Reserva</button>
+<button data-aba="resultados">Resultados</button>
+<button data-aba="evolucao">Evolução</button>
+</div></nav>
+<script>
+const token = localStorage.getItem('tc_admin_token') || localStorage.getItem('token') || '';
+const $ = (id) => document.getElementById(id);
+const main = $('main');
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const n = (v) => (v == null ? '—' : Number(v).toLocaleString('pt-BR'));
+const brl = (v) => (v == null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+const dt = (d) => (d ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
+const diaBR = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '—');
+const STATUS = { contexto: 'em produção', ideia: 'em produção', texto: 'em produção', entregue: 'esperando você', aprovada: 'aprovada (reserva)', reprovada: 'reprovada', publicada: 'publicada' };
+const COR = { entregue: 'warn', aprovada: 'ok', publicada: 'ok', reprovada: 'bad' };
+let CONTAS = [];
+
+async function api(path, body) {
+  const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Erro ' + r.status);
+  return j;
+}
+const blobs = new Map();
+async function carregarImagens(root) {
+  for (const img of root.querySelectorAll('img[data-img]')) {
+    const id = img.dataset.img;
+    try {
+      if (!blobs.has(id)) {
+        const r = await fetch('/api/admin/criacao/imagens/' + id, { headers: { Authorization: 'Bearer ' + token } });
+        if (!r.ok) continue;
+        blobs.set(id, URL.createObjectURL(await r.blob()));
+      }
+      img.src = blobs.get(id);
+    } catch (e) { /* sem imagem */ }
+  }
+}
+const nomeConta = (c) => (CONTAS.find((x) => x.conta === c) || {}).nome || (c ? '@' + c : 'sem loja');
+
+function sheet(titulo, html, onOk, rotulo) {
+  const s = document.createElement('div'); s.className = 'sheet';
+  s.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${esc(titulo)}"><h3>${esc(titulo)}</h3>${html}<div class="row"><button class="sec" data-x>Cancelar</button><button data-ok>${esc(rotulo || 'Salvar')}</button></div><p class="meta" data-erro></p></div>`;
+  document.body.appendChild(s);
+  const fechar = () => s.remove();
+  s.querySelector('[data-x]').onclick = fechar;
+  s.addEventListener('click', (e) => { if (e.target === s) fechar(); });
+  s.querySelector('[data-ok]').onclick = async (e) => {
+    e.target.disabled = true;
+    try { await onOk(s); fechar(); } catch (err) { s.querySelector('[data-erro]').textContent = err.message; e.target.disabled = false; }
+  };
+  const f = s.querySelector('textarea,input'); if (f) f.focus();
+}
+function decidir(id, decisao, depois) {
+  const ap = decisao === 'aprovada';
+  sheet(ap ? 'Aprovar a peça' : 'Reprovar a peça',
+    `<label for="f">${ap ? 'O que você achou? Pode ser só “aprovado”.' : 'O que está errado?'}</label><textarea id="f">${ap ? 'Aprovado' : ''}</textarea>
+     <label for="r">${ap ? 'O que é para repetir (opcional)' : 'O que fazer no lugar (vira regra do treino)'}</label><textarea id="r"></textarea>`,
+    async (s) => { await api('/api/admin/criacao/' + id + '/decisao', { decisao, fala: s.querySelector('#f').value, regra: s.querySelector('#r').value || undefined }); depois(); },
+    ap ? 'Aprovar' : 'Reprovar');
+}
+
+function cartaoPeca(p, comBotoes) {
+  const imgs = (p.imagens || []).map((i) => `<img data-img="${esc(i.id)}" alt="${esc(i.formato)} da peça ${esc(p.nome)}">`).join('');
+  return `<div class="card"><h3>${esc(p.nome)}</h3>
+    <span class="chip ${COR[p.status] || ''}">${esc(STATUS[p.status] || p.status)}</span>${p.conta ? `<span class="chip">${esc(nomeConta(p.conta))}</span>` : ''}<span class="chip">${esc(p.marca || '')}</span>
+    ${imgs ? `<div class="imgs">${imgs}</div>` : '<p class="meta">Sem imagem guardada.</p>'}
+    ${p.legenda ? `<details><summary>Legenda</summary><p class="txt">${esc(p.legenda)}</p></details>` : ''}
+    ${p.fala ? `<p class="txt meta">Você: “${esc(p.fala)}”${p.regra ? ` → regra: ${esc(p.regra)}` : ''}</p>` : ''}
+    ${comBotoes && p.status === 'entregue' ? `<div class="row"><button class="bad" data-dec="reprovada" data-id="${esc(p.id)}">Reprovar</button><button class="ok" data-dec="aprovada" data-id="${esc(p.id)}">Aprovar</button></div>` : ''}
+  </div>`;
+}
+
+async function hoje() {
+  const d = await api('/api/si/hoje');
+  const s = d.prova.situacao || {}; const nt = d.nota;
+  const stProva = { aberta: 'treinando', apresentada: 'apresentada para você', corrigida: 'corrigida' }[d.prova.status] || d.prova.status;
+  let h = `<div class="card"><h3>Prova de ${diaBR(d.prova.dia)} (${esc(s.diaSemana || '')})</h3>
+    <span class="chip ${d.prova.status === 'corrigida' ? 'ok' : 'warn'}">${esc(stProva)}</span>
+    <div class="nums"><div><b>${nt.feitas}/${d.prova.meta}</b><span>peças feitas</span></div><div><b>${nt.aprovadas}</b><span>aprovadas</span></div><div><b>${nt.nota == null ? '—' : nt.nota + '%'}</b><span>nota do dia</span></div></div>
+    <p class="meta txt">${esc(s.tarefa || '')}</p>
+    ${(d.reservaBaixa || []).length ? `<p class="meta">Reserva abaixo de ${d.reservaMinima}: ${d.reservaBaixa.map((p) => esc(p.nome) + ' (' + p.reserva + ')').join(', ')}</p>` : '<p class="meta">Reserva cheia em todas as lojas.</p>'}
+  </div>`;
+  const esperando = [...d.pecas.filter((p) => p.status === 'entregue'), ...d.soltas];
+  h += `<h2>Esperando sua decisão (${esperando.length})</h2>` + (esperando.length ? esperando.map((p) => cartaoPeca(p, true)).join('') : '<p class="vazio">Nada esperando agora.</p>');
+  const resto = d.pecas.filter((p) => p.status !== 'entregue');
+  if (resto.length) h += `<h2>Do treino de hoje</h2>` + resto.map((p) => cartaoPeca(p, false)).join('');
+  h += `<details class="card"><summary>O que o treino de hoje estudou</summary>
+    <h3>Lições recentes (suas palavras)</h3>${(s.licoes || []).slice(0, 10).map((l) => `<p class="txt meta"><span class="chip ${l.decisao === 'aprovada' ? 'ok' : l.decisao === 'reprovada' ? 'bad' : ''}">${esc(l.decisao || 'comentário')}</span> “${esc(l.fala)}”${l.regra ? ` → ${esc(l.regra)}` : ''}</p>`).join('') || '<p class="meta">Sem lições ainda.</p>'}
+    <h3>O que deu mais resultado (14 dias)</h3>${(s.melhores || []).map((m) => `<p class="meta">${esc(nomeConta(m.conta))} · ${esc(m.tipo)} · ${esc(m.diaSemana)} ${m.hora}h · alcance ${n(m.alcance)} · interações ${n(m.interacoes)}</p>`).join('') || '<p class="meta">Ainda sem números guardados.</p>'}
+  </details>`;
+  main.innerHTML = h;
+  main.querySelectorAll('[data-dec]').forEach((b) => { b.onclick = () => decidir(b.dataset.id, b.dataset.dec, render); });
+  carregarImagens(main);
+}
+
+async function reserva() {
+  const d = await api('/api/si/reserva');
+  let h = `<p class="meta">Peças que você aprovou e ainda não saíram. Mínimo por loja: ${d.minima}. É daqui que sai a comunicação quando faltar peça nova.</p>`;
+  for (const c of d.contas) {
+    h += `<div class="card"><h3>${esc(c.nome)} <span class="chip ${c.baixa ? 'bad' : 'ok'}">${c.total} na reserva</span></h3>
+      ${c.pecas.length ? `<div class="mini">${c.pecas.map((p) => (p.capa ? `<img data-img="${esc(p.capa)}" alt="${esc(p.nome)}">` : `<span class="chip">${esc(p.nome)}</span>`)).join('')}</div>` : '<p class="meta">Vazia.</p>'}</div>`;
+  }
+  if (d.semConta.length) h += `<div class="card"><h3>Aprovadas sem loja definida (${d.semConta.length})</h3><div class="mini">${d.semConta.map((p) => (p.capa ? `<img data-img="${esc(p.capa)}" alt="${esc(p.nome)}">` : `<span class="chip">${esc(p.nome)}</span>`)).join('')}</div></div>`;
+  main.innerHTML = h; carregarImagens(main);
+}
+
+const varia = (a, b) => (a == null || b == null || !b ? '' : (a >= b ? `<span class="up">+${Math.round(((a - b) / b) * 100)}%</span>` : `<span class="down">${Math.round(((a - b) / b) * 100)}%</span>`));
+async function resultados() {
+  const [d, ev, cm] = await Promise.all([api('/api/si/resultados?dias=30'), api('/api/si/evolucao?limite=1'), api('/api/si/comentarios')]);
+  const mo = ev.momentos || {};
+  let h = `<div class="card"><h3>Comentário de cliente na loja</h3><p class="meta">O que o cliente falou na loja sobre a nossa comunicação. Também é resultado.</p>
+    <button id="novoCom">Anotar comentário</button></div>`;
+  h += `<details class="card"><summary>Em que momento dá mais resultado</summary><p class="meta">${esc(mo.aviso || '')} Base: ${n(mo.base)} posts.</p>
+    ${['porHorario', 'porDiaSemana', 'porTipo', 'porConta'].map((k) => `<h3>${{ porHorario: 'Horário', porDiaSemana: 'Dia da semana', porTipo: 'Formato', porConta: 'Conta' }[k]}</h3><table><tr><th></th><th>posts</th><th>alcance médio</th><th>interações</th></tr>${(mo[k] || []).map((r) => `<tr><td>${esc(k === 'porConta' ? nomeConta(r.chave) : r.chave)}</td><td>${r.posts}</td><td>${n(r.alcanceMedio)}</td><td>${n(r.interacoesMedia)}</td></tr>`).join('')}</table>`).join('')}
+  </details>`;
+  h += `<h2>Posts (30 dias)</h2><p class="meta">${esc(d.aviso)}</p>`;
+  h += d.posts.length ? d.posts.map((p) => {
+    const a = p.agora; const m = p.marcos || {}; const l = p.loja;
+    return `<div class="card"><h3>${esc(nomeConta(p.conta))} · ${esc(p.tipo)}</h3><p class="meta">${dt(p.postadoEm)} (${esc(p.diaSemana)})${p.peca ? ' · peça: ' + esc(p.peca.nome || p.peca.id) : ''}${p.link ? ` · <a href="${esc(p.link)}" target="_blank" rel="noopener">abrir</a>` : ''}</p>
+      ${p.legenda ? `<p class="txt meta">${esc(p.legenda.slice(0, 140))}</p>` : ''}
+      <div class="nums"><div><b>${n(a.alcance)}</b><span>alcance</span></div><div><b>${n(a.views)}</b><span>visualizações</span></div><div><b>${n(a.interacoes)}</b><span>interações</span></div>
+      <div><b>${n(a.curtidas)}</b><span>curtidas</span></div><div><b>${n(a.comentarios)}</b><span>comentários</span></div><div><b>${n(a.compartilhamentos)}</b><span>compartilh.</span></div></div>
+      <p class="meta">Alcance em 24 h: ${n(m.h24 && m.h24.alcance)} · 48 h: ${n(m.h48 && m.h48.alcance)} · 7 dias: ${n(m.h168 && m.h168.alcance)} · salvos ${n(a.salvos)}</p>
+      ${l ? `<p class="meta">Loja no dia: ${n(l.vendas)} vendas ${brl(l.valor)} ${varia(l.valor, l.semanaPassada && l.semanaPassada.valor)} · entradas ${n(l.entradasCamera)} (semana passada: ${n(l.semanaPassada && l.semanaPassada.vendas)} vendas ${brl(l.semanaPassada && l.semanaPassada.valor)})</p>` : ''}
+    </div>`;
+  }).join('') : '<p class="vazio">Os números começam a ser guardados a cada 3 horas. Volte mais tarde.</p>';
+  h += `<h2>Comentários anotados na loja</h2>` + (cm.length ? cm.map((c) => `<div class="card"><p class="meta">${diaBR(c.dia)} · ${esc(nomeConta(c.conta))}${c.reacao ? ' · ' + esc(c.reacao) : ''}${c.autorNome ? ' · ' + esc(c.autorNome) : ''}</p><p class="txt">${esc(c.texto)}</p></div>`).join('') : '<p class="vazio">Nenhum ainda.</p>');
+  main.innerHTML = h;
+  $('novoCom').onclick = () => sheet('Comentário de cliente na loja',
+    `<label for="cc">Loja</label><select id="cc">${CONTAS.filter((c) => c.conta !== 'sportsetennis').map((c) => `<option value="${esc(c.conta)}">${esc(c.nome)}</option>`).join('')}</select>
+     <label for="cr">O que foi</label><select id="cr"><option value="veio pelo post">Veio por causa do post</option><option value="perguntou do produto">Perguntou do produto do post</option><option value="gostou">Elogiou a comunicação</option><option value="reclamou">Reclamou</option><option value="outro">Outro</option></select>
+     <label for="ct">O que o cliente disse</label><textarea id="ct"></textarea>`,
+    async (s) => { await api('/api/si/comentario-loja', { conta: s.querySelector('#cc').value, reacao: s.querySelector('#cr').value, texto: s.querySelector('#ct').value }); resultados(); }, 'Guardar');
+}
+
+function barras(vals, cor) {
+  const v = vals.map((x) => (x == null ? 0 : Number(x))); const max = Math.max(1, ...v); const w = 100 / Math.max(1, v.length);
+  return `<svg class="bar" viewBox="0 0 100 70" preserveAspectRatio="none" aria-hidden="true">${v.map((x, i) => `<rect x="${i * w + w * 0.1}" y="${70 - (x / max) * 66}" width="${w * 0.8}" height="${(x / max) * 66}" fill="${cor}"/>`).join('')}</svg>`;
+}
+async function evolucao() {
+  const d = await api('/api/si/evolucao?limite=60');
+  const dias = [...d.dias].reverse();
+  let h = `<p class="meta">Uma linha por dia, gravada no fechamento (00:25). Não se apaga nem se reescreve.</p>`;
+  if (!dias.length) { main.innerHTML = h + '<p class="vazio">O primeiro dia fecha hoje à meia-noite. A partir daí a evolução aparece aqui.</p>'; return; }
+  h += `<div class="card"><h3>Nota do treino (aprovadas ÷ decididas)</h3>${barras(dias.map((x) => x.dados.treino && x.dados.treino.nota), '#176437')}
+    <h3>Alcance do dia</h3>${barras(dias.map((x) => x.dados.digital && x.dados.digital.alcance), '#C8400F')}
+    <h3>Vendas das lojas (R$)</h3>${barras(dias.map((x) => x.dados.fisico && x.dados.fisico.valor), '#1d1a17')}</div>`;
+  h += `<div class="scroll"><table><tr><th>Dia</th><th>Treino</th><th>Acumulado</th><th>Posts / alcance</th><th>Vendas</th></tr>${d.dias.map((x) => {
+    const q = x.dados; const t = q.treino || {}; const f = q.fisico || {}; const sp = q.semanaPassada || {};
+    return `<tr><td>${diaBR(x.dia)}<br><span class="meta">${esc(q.diaSemana || '')}</span></td><td>${t.feitas != null ? `${t.aprovadas}/${t.feitas}<br><span class="meta">${t.nota == null ? '—' : t.nota + '%'}</span>` : '—'}</td>
+      <td>${q.acumulado ? `${q.acumulado.taxa == null ? '—' : q.acumulado.taxa + '%'}<br><span class="meta">${q.acumulado.aprovadas}✓ ${q.acumulado.reprovadas}✗</span>` : '—'}</td>
+      <td>${n(q.digital && q.digital.posts)} / ${n(q.digital && q.digital.alcance)}</td><td>${brl(f.valor)} ${varia(f.valor, sp.valor)}<br><span class="meta">${n(f.vendas)} vendas</span></td></tr>`;
+  }).join('')}</table></div>`;
+  const lic = d.dias.flatMap((x) => (x.dados.licoes || []).map((l) => ({ ...l, dia: x.dia }))).filter((l) => l.regra || l.fala).slice(0, 30);
+  h += `<h2>O que aprendi</h2>` + (lic.length ? lic.map((l) => `<div class="card"><p class="meta">${diaBR(l.dia)} <span class="chip ${l.decisao === 'aprovada' ? 'ok' : l.decisao === 'reprovada' ? 'bad' : ''}">${esc(l.decisao || 'comentário')}</span></p><p class="txt">“${esc(l.fala)}”${l.regra ? `\n→ ${esc(l.regra)}` : ''}</p></div>`).join('') : '<p class="vazio">Nada ainda.</p>');
+  main.innerHTML = h;
+}
+
+const ABAS = { hoje, reserva, resultados, evolucao };
+let aba = (location.hash || '#hoje').slice(1); if (!ABAS[aba]) aba = 'hoje';
+async function render() {
+  document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-current', b.dataset.aba === aba ? 'page' : 'false'));
+  main.innerHTML = '<p class="vazio">Carregando…</p>';
+  try { await ABAS[aba](); } catch (e) { main.innerHTML = `<div class="card"><p>${esc(e.message)}</p>${/negado|401|403|token/i.test(e.message) ? '<p class="meta">Entre no admin com sua conta e abra esta tela de novo.</p>' : ''}</div>`; }
+}
+document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => { aba = b.dataset.aba; history.replaceState(null, '', '#' + aba); render(); window.scrollTo(0, 0); }; });
+function soLoja() {
+  document.querySelector('nav').hidden = true;
+  main.innerHTML = `<div class="card"><h3>Comentário de cliente na loja</h3><p class="meta">O cliente falou do nosso post, da propaganda ou do Instagram? Anote aqui. Isso mede se a comunicação está trazendo gente para a loja.</p>
+    <label for="cc">Loja</label><select id="cc">${CONTAS.filter((c) => c.conta !== 'sportsetennis').map((c) => `<option value="${esc(c.conta)}">${esc(c.nome)}</option>`).join('')}</select>
+    <label for="cr">O que foi</label><select id="cr"><option value="veio pelo post">Veio por causa do post</option><option value="perguntou do produto">Perguntou do produto do post</option><option value="gostou">Elogiou a comunicação</option><option value="reclamou">Reclamou</option><option value="outro">Outro</option></select>
+    <label for="ct">O que o cliente disse</label><textarea id="ct"></textarea><div class="row"><button id="g">Guardar</button></div><p class="meta" id="m"></p></div>`;
+  $('g').onclick = async () => { try { await api('/api/si/comentario-loja', { conta: $('cc').value, reacao: $('cr').value, texto: $('ct').value }); $('ct').value = ''; $('m').textContent = 'Guardado. Obrigado!'; } catch (e) { $('m').textContent = e.message; } };
+}
+api('/api/si/eu').then((e) => { CONTAS = e.contas || []; if (e.admin) render(); else soLoja(); }).catch((e) => { main.innerHTML = `<div class="card"><p>${esc(e.message)}</p><p class="meta">Entre no sistema com sua conta e abra esta tela de novo.</p></div>`; });
+</script>
+</body>
+</html>
