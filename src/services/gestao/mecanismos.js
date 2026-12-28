@@ -18,4 +18,13 @@ module.exports = [
   linha: m.definicao,
   itens: m.itens.map((i) => i.nome),
   href: '/gestao/' + m.slug,
-})));
+}))).concat([
+  // seção 21: página própria (/gestao/fluxo), no fim para não mudar a numeração dos mecanismos
+  {
+    id: 'fluxo-e-atendimento',
+    titulo: 'Fluxo e atendimento',
+    linha: 'Quantos entraram, quantos foram atendidos e quantos compraram, pelas câmeras (sem rosto).',
+    itens: ['Entradas', 'Atendidas e não atendidas', 'Conversão', 'Por vendedor', 'Mapa de horas', 'Zonas de produto', 'Câmeras', 'Conferência'],
+    href: '/gestao/fluxo',
+  },
+]);

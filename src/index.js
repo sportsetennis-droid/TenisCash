@@ -144,6 +144,7 @@ if (CANONICAL_HOST) {
   });
 }
 // fotos da loja (até 5 fotos em base64): parser próprio com limite maior, antes do global (que pula corpo já lido)
+app.use('/api/contador', require('./routes/fluxo').criarContador()); // seção 21: contador da loja (token do dispositivo); antes do JSON global por causa da foto de zona
 app.use('/api/fotos-loja', express.json({ limit: '8mb' }));
 app.use('/api/pedido-compra/catalogos', express.json({ limit: '16mb' })); // catálogo do fornecedor com fotos
 app.use('/api/meustenis', express.json({ limit: '12mb' })); // Meus Tênis: foto do celular já vem reduzida no navegador
@@ -515,6 +516,7 @@ app.use('/api/premissa', require('./routes/premissa')); // Premissa da empresa b
 app.use('/api/gestao', require('./routes/gestao')); // Gestão (seção 15): Avaliação de ponto; só administrador
 app.use('/api/eixo', require('./routes/eixo')); // Eixo do Esporte (seção 18): classificação (admin), nível de movimento e sinal de desistência (loja)
 app.use('/api/roteiro', require('./routes/roteiro')); // Roteiro de vídeo do produto (seção 19): admin escolhe o produto, o sistema pesquisa e escreve
+app.use('/api/fluxo', require('./routes/fluxo').criarAdmin()); // Fluxo e atendimento pelas câmeras (seção 21): só administrador
 app.use('/api/escola', require('./routes/escola')); // Escola: questionário invertido do vendedor
 app.use('/api/crediario', require('./routes/crediario')); // Cartão Digital Sports & Tennis (crediário interno)
 app.use('/api/stores', storesRoutes);
@@ -959,6 +961,7 @@ app.get(['/admin/eixo','/admin/eixo/'], (_req,res)=>{res.set('Cache-Control','no
 app.get(['/admin/eixo/etiquetas','/admin/eixo/etiquetas/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/eixo-etiquetas.html'),{cacheControl:false});});
 app.get(['/meus-clientes','/meus-clientes/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/meus-clientes.html'),{cacheControl:false});});
 app.get(['/gestao','/gestao/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/gestao.html'),{cacheControl:false});});
+app.get(['/gestao/fluxo','/gestao/fluxo/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/gestao-fluxo.html'),{cacheControl:false});}); // seção 21
 app.get(['/gestao/avaliacao-de-ponto','/gestao/avaliacao-de-ponto/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/gestao-avaliacao-ponto.html'),{cacheControl:false});});
 // Gestão (seção 16): mecanismos 2 a 16 usam a mesma página; só abre slug que existe
 app.get(['/gestao/:slug','/gestao/:slug/'], (req,res,next)=>{if(!require('./services/gestao/m').POR_SLUG.has(req.params.slug))return next();res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/gestao-mecanismo.html'),{cacheControl:false});});
@@ -2735,6 +2738,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
     require('./services/gestao/esquema16').ensureSchema(prePonto).catch((e) => console.error('[gestao] schema 16:', e.message)); // seção 16
     require('./services/eixo/banco').ensureSchema(prePonto).catch((e) => console.error('[eixo] schema:', e.message)); // seção 18
     require('./services/roteiro/banco').ensureSchema(prePonto).catch((e) => console.error('[roteiro] schema:', e.message)); // seção 19
+    require('./services/fluxo/banco').ensureSchema(prePonto).catch((e) => console.error('[fluxo] schema:', e.message)); // seção 21
     try { if (require('./services/si/cron').start(prePonto)) console.log('[si] Super Inteligência ligada'); } catch (e) { console.error('[si] falha ao iniciar:', e.message); }
   } catch (e) {
     console.error('[gestao] falha ao iniciar:', e.message);

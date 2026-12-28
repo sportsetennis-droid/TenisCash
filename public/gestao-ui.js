@@ -175,7 +175,7 @@
             return { grupo: 'Mecanismos', titulo: m.titulo, sub: (i + 1) + ' · ' + m.itens.length + ' itens', ico: String(i + 1),
               acao: function () { location.href = m.href + (m.id === 'avaliacao-de-ponto' ? '' : loja); } };
           }))
-          .concat(G.MECS.filter(function (m) { return m.id !== 'avaliacao-de-ponto'; }).reduce(function (acc, m) {
+          .concat(G.MECS.filter(function (m) { return m.id !== 'avaliacao-de-ponto' && m.id !== 'fluxo-e-atendimento'; }).reduce(function (acc, m) {
             return acc.concat(m.itens.map(function (nome, j) {
               return { grupo: 'Itens', titulo: nome, sub: m.titulo, ico: '·', acao: function () { location.href = m.href + '#' + (G.lojaAtual ? 'loja=' + G.lojaAtual + '&' : '') + 'pos=' + j; } };
             }));
