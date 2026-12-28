@@ -82,6 +82,6 @@ Se a conferência reprova, o sistema gera de novo **uma vez**, mandando a lista 
 
 **Aviso:** a ordem dos blocos é montagem do Claude, e nenhum estudo testou essa sequência. Por isso existe a aba **Resultados**. Nela, o admin registra cada post: link, data, loja e visualizações. Ele também pode registrar um post normal do mesmo produto, para comparar. A aba mostra as vendas do produto na loja do post nos 7 dias antes e nos 7 dias depois (`janelaVendasDias`). Isso é um indicador, não uma prova.
 
-## Chave da IA
+## IA usada (sem crédito pago)
 
-O serviço TenisCash no Railway usa `ANTHROPIC_API_KEY` (já configurada) e `ROTEIRO_MODELO`, com padrão `claude-sonnet-5-5`. Sem a chave, a tela mostra "Falta configurar a chave da IA".
+Dono 28/12/2026: "Faça isso sem precisar de crédito em api". A pesquisa e a escrita usam o Google Gemini (`GOOGLE_API_KEY`, já no Railway, uso gratuito), com a busca do Google. O modelo é `ROTEIRO_GEMINI_MODELO` (padrão `GEMINI_VISION_MODEL`; reserva `gemini-2.5-flash`). A Anthropic (`ANTHROPIC_API_KEY`, `ROTEIRO_MODELO`) só entra se não houver chave do Google. Os links das fontes vêm do que a busca do Google devolveu de verdade.

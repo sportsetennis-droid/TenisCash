@@ -162,6 +162,15 @@ t('conta sem crédito ou chave errada param com mensagem clara', () => {
   assert.strictEqual(IA.erroDaConta(Object.assign(new Error('invalid x-api-key'), { status: 401 })).code, 'SEM_CHAVE');
   assert.strictEqual(IA.erroDaConta(new Error('timeout')), null);
 });
+t('busca do Google (Gemini): domínios vistos e fontes de cada fato', () => {
+  const g = {
+    groundingChunks: [{ web: { uri: 'https://vertexaisearch.cloud.google.com/x1', title: 'skechers.com.br' } }, { web: { uri: 'https://vertexaisearch.cloud.google.com/x2', title: 'netshoes.com.br' } }],
+    groundingSupports: [{ segment: { text: 'palmilha com suporte de arco removível' }, groundingChunkIndices: [0, 1] }],
+  };
+  assert.deepStrictEqual([...IA.dominiosDoGoogle(g)].sort(), ['netshoes.com.br', 'skechers.com.br']);
+  const b = IA.completarFontes({ fatos: [{ fato: 'palmilha com suporte de arco', fontes: [] }] }, g);
+  assert.deepStrictEqual(b.fatos[0].fontes.sort(), ['https://netshoes.com.br', 'https://skechers.com.br']);
+});
 t('tipo do produto sem marca', () => {
   assert.strictEqual(R.tipoProduto('Tênis', 'TENIS SKECHERS X'), 'tênis');
   assert.strictEqual(R.tipoProduto('Chuteiras', 'CHUTEIRA X'), 'chuteira');
