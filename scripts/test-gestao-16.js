@@ -74,7 +74,8 @@ function req(server, metodo, p, headers = {}, body) {
     assert.strictEqual(tabelas.lerCampo({ k: 'v', t: 'brl' }, '1.234,567'), 1234.57);
   });
   await t('venda com desconto sem motivo não salva', () => {
-    assert.throws(() => vendaCampos.lerCamposVenda({}, 10), /motivo do desconto/);
+    assert.throws(() => vendaCampos.lerCamposVenda({ motivoDesconto: null }, 10), /motivo do desconto/);
+    assert.strictEqual(vendaCampos.lerCamposVenda({}, 10).motivoDesconto, null, 'página antiga sem o campo não trava a venda');
     assert.deepStrictEqual(vendaCampos.lerCamposVenda({ motivoDesconto: 'campanha', origem: 'indicacao' }, 10), { origem: 'indicacao', canal: null, motivoDesconto: 'campanha' });
     assert.deepStrictEqual(vendaCampos.lerCamposVenda({}, 0), { origem: null, canal: null, motivoDesconto: null });
     assert.throws(() => vendaCampos.lerCamposVenda({ origem: 'xx' }, 0), /inválido/);

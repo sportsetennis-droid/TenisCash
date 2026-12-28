@@ -44,7 +44,10 @@ function lerCamposVenda(body, descontoAplicado) {
   const canal = pega(b.canal, CANAIS, 'Canal da venda');
   let motivoDesconto = pega(b.motivoDesconto, MOTIVOS_DESCONTO, 'Motivo do desconto');
   const desc = Number(descontoAplicado) || 0;
-  if (desc > 0 && !motivoDesconto) throw new CampoVendaInvalido('Venda com desconto: escolha o motivo do desconto.');
+  // Caixa com a página antiga aberta (sem o campo de motivo) não fica travado: a venda passa sem motivo.
+  // A página atual sempre manda o campo, e para ela o motivo continua obrigatório.
+  const paginaSemCampo = !Object.prototype.hasOwnProperty.call(b, 'motivoDesconto');
+  if (desc > 0 && !motivoDesconto && !paginaSemCampo) throw new CampoVendaInvalido('Venda com desconto: escolha o motivo do desconto.');
   if (desc <= 0) motivoDesconto = null;
   return { origem, canal, motivoDesconto };
 }
