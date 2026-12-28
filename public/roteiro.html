@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.json">
+<title>Roteiro de vídeo</title>
+<style>
+  :root { --o: #E5571E; --tx: #1d1d1f; --tx2: #555; --tx3: #8e8e93; --line: #e5e5ea; --bg: #f5f5f7; --ok: #1f8a4c; --err: #c62828; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, 'Segoe UI', Inter, Roboto, sans-serif; background: var(--bg); color: var(--tx);
+    padding: env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom)); }
+  .app { max-width: 480px; margin: 0 auto; min-height: 100vh; background: var(--bg); }
+  header { background: #111; color: #fff; padding: 14px 16px; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 18px; margin: 0; } header small { opacity: .7; font-size: 12px; }
+  main { padding: 12px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  h2 { font-size: 16px; margin: 0 0 8px; } h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--tx3); margin: 14px 0 6px; }
+  input, textarea, select { width: 100%; font: inherit; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; min-height: 44px; }
+  textarea { min-height: 84px; resize: vertical; }
+  button { font: inherit; font-weight: 700; border: 0; border-radius: 10px; min-height: 44px; padding: 10px 14px; cursor: pointer; background: #eee; color: var(--tx); }
+  button.p { background: var(--o); color: #fff; } button:disabled { opacity: .45; cursor: not-allowed; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; } .row > * { flex: 1 1 auto; }
+  .prod { display: flex; gap: 10px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 12px; margin-top: 8px; background: #fff; cursor: pointer; }
+  .prod.sel { border-color: var(--o); box-shadow: 0 0 0 2px rgba(229,87,30,.25); }
+  .prod img, .prod .ph { width: 52px; height: 52px; object-fit: cover; border-radius: 8px; background: #eee; flex: none; }
+  .prod b { display: block; font-size: 14px; } .prod span { font-size: 12px; color: var(--tx2); }
+  .tag { display: inline-block; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: #eee; color: var(--tx2); }
+  .tag.o { background: var(--o); color: #fff; } .tag.ok { background: #e3f4ea; color: var(--ok); } .tag.err { background: #fde8e8; color: var(--err); }
+  .status { padding: 14px; text-align: center; font-weight: 700; color: var(--o); }
+  .bloco { border-left: 4px solid var(--o); padding: 8px 10px; margin: 10px 0; background: #fff; border-radius: 0 10px 10px 0; }
+  .bloco.fixo { border-left-color: #bbb; } .bloco.ruim { border-left-color: var(--err); background: #fff6f6; }
+  .bloco .t { font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--tx3); }
+  .bloco .f { font-size: 16px; line-height: 1.45; margin: 4px 0; }
+  .bloco .tom { font-size: 13px; color: var(--tx2); } .bloco .tom::before { content: '🎬 '; }
+  .bloco .e { color: var(--err); font-size: 12px; font-weight: 700; }
+  .fato { font-size: 13px; margin: 6px 0; } .fato a { color: var(--o); word-break: break-all; font-size: 12px; }
+  .fato.nc { color: var(--tx3); } .fato.nc a { color: var(--tx3); }
+  .alerta { background: #fff4e5; border: 1px solid #ffd59e; color: #7a4b00; border-radius: 10px; padding: 10px; font-size: 13px; margin: 6px 0; word-break: break-word; }
+  .erro { background: #fde8e8; border: 1px solid #f5b5b5; color: var(--err); border-radius: 10px; padding: 10px; font-size: 13px; margin: 6px 0; }
+  pre.leg { white-space: pre-wrap; font: inherit; font-size: 14px; background: #fafafa; border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 0; }
+  .li { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .li:last-child { border-bottom: 0; } .li img, .li .ph { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: #eee; flex: none; }
+  .li .tx { flex: 1; min-width: 0; } .li b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .li span { font-size: 12px; color: var(--tx2); }
+  nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--line); display: flex; justify-content: center;
+    padding-bottom: env(safe-area-inset-bottom); z-index: 10; }
+  nav .in { display: flex; max-width: 480px; width: 100%; } nav button { flex: 1; background: none; border-radius: 0; font-size: 12px; color: var(--tx3); min-height: 58px; }
+  nav button.on { color: var(--o); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; } td, th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  .muted { color: var(--tx3); font-size: 12px; }
+  .toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: #111; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 13px; display: none; z-index: 20; }
+  @media (min-width: 900px) { body { background: #e9e9ee; } .app { margin: 20px auto; border-radius: 28px; box-shadow: 0 10px 40px rgba(0,0,0,.18); overflow: hidden; min-height: calc(100vh - 40px); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header><h1>🎬 Roteiro de vídeo</h1><small id="quem"></small></header>
+  <main id="main"><div class="status">Carregando…</div></main>
+</div>
+<nav><div class="in" id="nav"></div></nav>
+<div class="toast" id="toast"></div>
+<script>
+var TOKEN = localStorage.getItem('tc_admin_token') || localStorage.getItem('loja_token') || localStorage.getItem('tc_token');
+var EU = null, ABA = 'roteiros', SEL = null, ATUAL = null, PESQ = null, LOJAS = [];
+var NOME_EIXO = { COMECAR: 'Começar', PRATICAR: 'Praticar', PERFORMAR: 'Performar' };
+var STATUS = { RASCUNHO: 'Rascunho', APROVADO: 'Aprovado', GRAVADO: 'Gravado', POSTADO: 'Postado' };
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function $(id) { return document.getElementById(id); }
+function toast(t) { var e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { e.style.display = 'none'; }, 2600); }
+function api(metodo, url, corpo) {
+  var h = { Authorization: 'Bearer ' + TOKEN };
+  if (corpo) h['Content-Type'] = 'application/json';
+  return fetch('/api/roteiro' + url, { method: metodo, headers: h, body: corpo ? JSON.stringify(corpo) : undefined, cache: 'no-store' })
+    .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || ('Erro ' + r.status)); e.code = j.code; throw e; } return j; }); });
+}
+function copiar(t) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('Copiado'); }, function () { prompt('Copie:', t); }); }
+function data(d) { return d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Fortaleza' }) : ''; }
+
+function navegar() {
+  var abas = EU.admin ? [['gerar', '✨', 'Gerar'], ['roteiros', '📋', 'Roteiros'], ['resultados', '📈', 'Resultados'], ['config', '⚙️', 'Ajustes']] : [['roteiros', '📋', 'Roteiros']];
+  $('nav').innerHTML = abas.map(function (a) { return '<button class="' + (ABA === a[0] ? 'on' : '') + '" onclick="ir(\'' + a[0] + '\')">' + a[1] + '<br>' + a[2] + '</button>'; }).join('');
+  if (abas.length === 1) document.querySelector('nav').style.display = 'none';
+}
+function ir(a) { ABA = a; ATUAL = null; navegar(); render(); window.scrollTo(0, 0); }
+function render() {
+  if (ABA === 'gerar') return telaGerar();
+  if (ABA === 'resultados') return telaResultados();
+  if (ABA === 'config') return telaConfig();
+  return telaLista();
+}
+
+// ---------------------------------------------------------------- gerar
+function telaGerar() {
+  $('main').innerHTML = '<div class="card"><h2>Escolha o produto</h2><input id="busca" placeholder="Nome ou código" autocomplete="off">' +
+    '<div id="res"></div><div style="margin-top:12px"><button class="p" id="btnGerar" style="width:100%" disabled onclick="gerar(false)">Gerar roteiro</button></div></div><div id="saida"></div>';
+  var t; $('busca').addEventListener('input', function () { clearTimeout(t); var q = this.value; t = setTimeout(function () { buscar(q); }, 300); });
+  if (SEL) { $('res').innerHTML = prodHtml(SEL, true); $('btnGerar').disabled = !!SEL.viver; }
+}
+function prodHtml(p, sel) {
+  var info = esc(p.marca || '') + (p.ref ? ' · ' + esc(p.ref) : '') + ' · ' + (p.viver ? 'Viver' : (p.esporte ? esc(p.esporte) : 'sem esporte principal'));
+  return '<div class="prod' + (sel ? ' sel' : '') + '" onclick="escolher(\'' + p.id + '\')">' + (p.foto ? '<img src="' + esc(p.foto) + '" alt="">' : '<div class="ph"></div>') +
+    '<div><b>' + esc(p.nome) + '</b><span>' + info + '</span></div></div>';
+}
+var ACHADOS = {};
+function buscar(q) {
+  if (String(q).trim().length < 2) { $('res').innerHTML = ''; return; }
+  api('GET', '/admin/produtos?q=' + encodeURIComponent(q)).then(function (j) {
+    ACHADOS = {}; j.produtos.forEach(function (p) { ACHADOS[p.id] = p; });
+    $('res').innerHTML = j.produtos.length ? j.produtos.map(function (p) { return prodHtml(p, SEL && SEL.id === p.id); }).join('') : '<p class="muted">Nada encontrado.</p>';
+  }).catch(function (e) { $('res').innerHTML = '<div class="erro">' + esc(e.message) + '</div>'; });
+}
+function escolher(id) {
+  SEL = ACHADOS[id] || SEL; $('res').innerHTML = prodHtml(SEL, true); $('busca').value = '';
+  $('btnGerar').disabled = false;
+  if (SEL.viver) $('saida').innerHTML = '<div class="alerta">Roteiro para produto de Viver ainda não definido.</div>';
+  else if (!SEL.esporte) $('saida').innerHTML = '<div class="alerta">Este produto não tem esporte principal. Classifique em <a href="/admin/eixo">/admin/eixo</a> antes.</div>';
+  else $('saida').innerHTML = '';
+  if (SEL.viver) $('btnGerar').disabled = true;
+}
+function gerar(pesquisarDeNovo, roteiroId, produtoId) {
+  var pid = produtoId || (SEL && SEL.id); if (!pid) return;
+  var saida = $('saida'); var b = $('btnGerar'); if (b) b.disabled = true;
+  saida.innerHTML = '<div class="card status">Pesquisando o produto…</div>';
+  api('POST', '/admin/pesquisar', { produtoId: pid, pesquisarDeNovo: !!pesquisarDeNovo }).then(function (r) {
+    saida.innerHTML = '<div class="card status">Escrevendo o roteiro…</div>';
+    return api('POST', '/admin/gerar', { produtoId: pid, semPesquisa: !!r.falhou, roteiroId: roteiroId || null });
+  }).then(function (rot) { ATUAL = rot; saida.innerHTML = roteiroHtml(rot); window.scrollTo(0, saida.offsetTop - 60); })
+    .catch(function (e) { saida.innerHTML = '<div class="erro">' + esc(e.code === 'SEM_CHAVE' ? 'Falta configurar a chave da IA' : e.message) + '</div>'; })
+    .then(function () { if (b) b.disabled = false; });
+}
+
+// ---------------------------------------------------------------- roteiro
+function errosPorCampo(conf) {
+  var m = {}; ((conf && conf.erros) || []).forEach(function (e) { var c = String(e.campo).replace(/^tomadas\./, ''); (m[c] = m[c] || []).push(e.erro); }); return m;
+}
+function pesquisaHtml(p) {
+  if (!p) return '';
+  var fatos = (p.fatos || []);
+  var conf = fatos.filter(function (f) { return f.confirmado; }), nc = fatos.filter(function (f) { return !f.confirmado; });
+  var links = function (f) { return (f.fontes || []).map(function (u) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(u) + '</a>'; }).join('<br>'); };
+  var usos = (p.usos || []);
+  return '<div class="card"><h2>Pesquisa do produto</h2>' +
+    '<div class="muted">' + (p.produtoEncontrado ? 'Achou: ' + esc(p.modeloEncontrado || '') : 'Modelo não encontrado') + ' · ' + data(p.criadoEm) + (p.buscasUsadas != null ? ' · ' + p.buscasUsadas + ' buscas' : '') + '</div>' +
+    '<h3>Para que serve</h3>' + (usos.length ? usos.map(function (u) { return '<div class="fato' + (u.confirmado ? '' : ' nc') + '">' + (u.confirmado ? '✓ ' : '· ') + esc(u.uso) + '<br>' + links(u) + '</div>'; }).join('') : '<div class="muted">—</div>') +
+    '<h3>Fatos confirmados</h3>' + (conf.length ? conf.map(function (f) { return '<div class="fato">✓ ' + esc(f.fato) + '<br>' + links(f) + '</div>'; }).join('') : '<div class="muted">Nenhum: o roteiro fala do produto de forma simples.</div>') +
+    (nc.length ? '<h3>Não confirmados (não entram)</h3>' + nc.map(function (f) { return '<div class="fato nc">' + esc(f.fato) + '<br>' + links(f) + '</div>'; }).join('') : '') + '</div>';
+}
+function roteiroHtml(r) {
+  var adm = EU.admin, conf = r.conferencia || {}, ep = errosPorCampo(conf);
+  var h = '';
+  h += '<div class="card"><div class="row" style="align-items:center"><div><b>' + esc(r.produto.nome) + '</b><div class="muted">' + esc(r.esporte || '') + ' · ' + esc(NOME_EIXO[r.eixo] || '') + '</div></div>' +
+    '<span class="tag ' + (r.status === 'RASCUNHO' ? '' : 'o') + '" style="flex:none">' + esc(STATUS[r.status] || r.status) + '</span></div>';
+  (r.alertas || []).forEach(function (a) { h += '<div class="alerta">' + esc(a) + '</div>'; });
+  if (adm && conf.ok === false) h += '<div class="erro">A conferência reprovou ' + (conf.tentativas > 1 ? 'duas vezes' : '') + '. Corrija os trechos em vermelho para liberar o Aprovar.</div>';
+  ((conf.avisos) || []).forEach(function (a) { h += '<div class="alerta">' + esc(a.aviso) + '</div>'; });
+  if (conf.duracao) h += '<div class="muted">Duração estimada: ' + conf.duracao.segundos + ' s (' + conf.duracao.palavras + ' palavras, alvo ' + conf.duracao.alvo + ' s)</div>';
+  h += '</div>';
+  if (adm) h += pesquisaHtml(r.pesquisa);
+  h += '<div class="card"><h2>Roteiro</h2>';
+  ['conexao', 'empatia', 'cena', 'dificuldade', 'prazer', 'ganho_social', 'oferta', 'chamada'].forEach(function (k, i) {
+    var b = (r.blocos || {})[k] || {}; var er = ep[k] || [];
+    h += '<div class="bloco' + (b.ia ? '' : ' fixo') + (er.length ? ' ruim' : '') + '"><div class="t">' + (i + 1) + ' · ' + esc(b.titulo || k) + '</div>' +
+      (ATUAL && ATUAL.editando && b.ia ? '<textarea id="ed_' + k + '">' + esc(b.texto) + '</textarea>' : '<div class="f">' + esc(b.texto) + '</div>') +
+      '<div class="tom">' + esc(b.tomada) + '</div>' + er.map(function (e) { return '<div class="e">⚠ ' + esc(e) + '</div>'; }).join('') + '</div>';
+  });
+  h += '</div><div class="card"><h2>Legenda</h2>' + (ATUAL && ATUAL.editando ? '<textarea id="ed_legenda" style="min-height:220px">' + esc(r.legenda) + '</textarea>' : '<pre class="leg">' + esc(r.legenda) + '</pre>') +
+    ((ep.legenda || []).concat(ep.linha_legenda || [])).map(function (e) { return '<div class="e" style="color:var(--err);font-size:12px;font-weight:700">⚠ ' + esc(e) + '</div>'; }).join('') + '</div>';
+  h += '<div class="card"><div class="row">';
+  if (adm && r.status === 'RASCUNHO') {
+    if (ATUAL && ATUAL.editando) h += '<button class="p" onclick="salvarEdicao()">Salvar</button><button onclick="ATUAL.editando=false;reabrir()">Cancelar</button>';
+    else {
+      h += '<button onclick="gerar(false,\'' + r.id + '\',\'' + r.produto.id + '\')">Gerar de novo</button><button onclick="gerar(true,\'' + r.id + '\',\'' + r.produto.id + '\')">Pesquisar de novo</button>' +
+        '<button onclick="ATUAL.editando=true;reabrir()">Editar</button><button class="p" ' + (conf.ok ? '' : 'disabled') + ' onclick="aprovar(\'' + r.id + '\')">Aprovar</button>';
+    }
+  }
+  h += '<button onclick="copiar(textoRoteiro())">Copiar roteiro</button><button onclick="copiar(ATUAL.legenda)">Copiar legenda</button>';
+  if (r.status === 'APROVADO') h += '<button class="p" onclick="marcarGravado(\'' + r.id + '\')">Gravado</button>';
+  if (adm && r.status === 'RASCUNHO' && !(ATUAL && ATUAL.editando)) h += '<button onclick="descartar(\'' + r.id + '\')">Descartar</button>';
+  h += '</div>';
+  if (r.gravadoEm) h += '<p class="muted">Gravado por ' + esc(r.gravadoPor) + ' em ' + data(r.gravadoEm) + '</p>';
+  if (adm && r.status !== 'RASCUNHO') h += postHtml(r);
+  h += '</div>';
+  return h;
+}
+function textoRoteiro() {
+  var r = ATUAL; return ['conexao', 'empatia', 'cena', 'dificuldade', 'prazer', 'ganho_social', 'oferta', 'chamada'].map(function (k, i) {
+    var b = r.blocos[k]; return (i + 1) + '. ' + b.titulo.toUpperCase() + '\n' + b.texto + '\n🎬 ' + b.tomada; }).join('\n\n');
+}
+function reabrir() { var alvo = $('saida') || $('det'); if (alvo) alvo.innerHTML = roteiroHtml(ATUAL); }
+function salvarEdicao() {
+  var corpo = { legenda: $('ed_legenda').value };
+  ['cena', 'dificuldade', 'prazer', 'ganho_social'].forEach(function (k) { corpo[k] = $('ed_' + k).value; });
+  api('PUT', '/admin/item/' + ATUAL.id, corpo).then(function (r) { ATUAL = r; reabrir(); toast(r.conferencia.ok ? 'Salvo e conferido' : 'Salvo, mas ainda tem erro'); }).catch(function (e) { toast(e.message); });
+}
+function aprovar(id) { api('POST', '/admin/item/' + id + '/aprovar').then(function (r) { ATUAL = r; reabrir(); toast('Aprovado: os vendedores já veem'); }).catch(function (e) { toast(e.message); }); }
+function marcarGravado(id) { api('POST', '/item/' + id + '/gravado').then(function (r) { ATUAL = r; reabrir(); toast('Marcado como gravado'); }).catch(function (e) { toast(e.message); }); }
+function descartar(id) { if (!confirm('Descartar este rascunho?')) return; api('DELETE', '/admin/item/' + id).then(function () { toast('Descartado'); ir(ABA); }).catch(function (e) { toast(e.message); }); }
+function lojasOpt(sel) { return '<option value="">Loja que postou</option>' + LOJAS.map(function (l) { return '<option value="' + l.id + '"' + (l.id === sel ? ' selected' : '') + '>' + esc(l.nome) + '</option>'; }).join(''); }
+function postHtml(r) {
+  return '<h3>Registrar o post</h3><input id="pLink" placeholder="Link do post" value="' + esc(r.linkPost || '') + '"><div class="row" style="margin-top:8px">' +
+    '<input id="pData" type="date" value="' + (r.postadoEm ? String(r.postadoEm).slice(0, 10) : '') + '"><input id="pViews" type="number" min="0" placeholder="Visualizações" value="' + (r.visualizacoes == null ? '' : r.visualizacoes) + '"></div>' +
+    '<select id="pLoja" style="margin-top:8px">' + lojasOpt(r.lojaPostId) + '</select><button class="p" style="width:100%;margin-top:8px" onclick="salvarPost(\'' + r.id + '\')">Salvar post</button>';
+}
+function salvarPost(id) {
+  api('POST', '/admin/item/' + id + '/post', { linkPost: $('pLink').value, postadoEm: $('pData').value ? $('pData').value + 'T12:00:00-03:00' : '', lojaPostId: $('pLoja').value, visualizacoes: $('pViews').value })
+    .then(function (r) { ATUAL = r; reabrir(); toast('Post registrado'); }).catch(function (e) { toast(e.message); });
+}
+
+// ---------------------------------------------------------------- lista
+function telaLista() {
+  $('main').innerHTML = '<div class="card" id="lista"><div class="status">Carregando…</div></div><div id="det"></div>';
+  api('GET', '/lista').then(function (j) {
+    var l = j.roteiros.filter(function (r) { return r.tipo === 'NARRADO'; });
+    $('lista').innerHTML = '<h2>' + (EU.admin ? 'Roteiros' : 'Roteiros aprovados') + '</h2>' + (l.length ? l.map(function (r) {
+      return '<div class="li" onclick="abrir(\'' + r.id + '\')">' + (r.foto ? '<img src="' + esc(r.foto) + '" alt="">' : '<div class="ph"></div>') +
+        '<div class="tx"><b>' + esc(r.produto) + '</b><span>' + esc(r.esporte || '') + ' · ' + esc(NOME_EIXO[r.eixo] || '') + ' · ' + data(r.criadoEm) + '</span></div>' +
+        '<span class="tag ' + (r.status === 'RASCUNHO' ? (r.conferido ? '' : 'err') : 'o') + '">' + esc(STATUS[r.status]) + '</span></div>';
+    }).join('') : '<p class="muted">' + (EU.admin ? 'Nenhum roteiro ainda. Gere um na aba Gerar.' : 'Nenhum roteiro aprovado ainda.') + '</p>');
+  }).catch(function (e) { $('lista').innerHTML = '<div class="erro">' + esc(e.message) + '</div>'; });
+}
+function abrir(id) {
+  $('det').innerHTML = '<div class="card status">Abrindo…</div>';
+  api('GET', '/item/' + id).then(function (r) { ATUAL = r; $('det').innerHTML = roteiroHtml(r); window.scrollTo(0, $('det').offsetTop - 60); })
+    .catch(function (e) { $('det').innerHTML = '<div class="erro">' + esc(e.message) + '</div>'; });
+}
+
+// ---------------------------------------------------------------- resultados
+function telaResultados() {
+  $('main').innerHTML = '<div class="card" id="rs"><div class="status">Carregando…</div></div><div class="card"><h2>Registrar post normal</h2>' +
+    '<p class="muted">Post do mesmo produto sem narração, para comparar.</p><input id="nBusca" placeholder="Produto (nome ou código)"><div id="nRes"></div>' +
+    '<input id="nLink" placeholder="Link do post" style="margin-top:8px"><div class="row" style="margin-top:8px"><input id="nData" type="date"><input id="nViews" type="number" min="0" placeholder="Visualizações"></div>' +
+    '<select id="nLoja" style="margin-top:8px">' + lojasOpt('') + '</select><button class="p" style="width:100%;margin-top:8px" onclick="salvarNormal()">Registrar</button></div>';
+  var t; $('nBusca').addEventListener('input', function () { clearTimeout(t); var q = this.value; t = setTimeout(function () {
+    if (q.trim().length < 2) return; api('GET', '/admin/produtos?q=' + encodeURIComponent(q)).then(function (j) {
+      $('nRes').innerHTML = j.produtos.slice(0, 6).map(function (p) { return '<div class="prod" onclick="NPROD=\'' + p.id + '\';$(\'nBusca\').value=this.querySelector(\'b\').textContent;$(\'nRes\').innerHTML=\'\'"><div><b>' + esc(p.nome) + '</b><span>' + esc(p.marca || '') + '</span></div></div>'; }).join('');
+    }); }, 300); });
+  api('GET', '/admin/resultados').then(function (j) {
+    var linha = function (r) {
+      return '<tr><td><b>' + esc(r.produto) + '</b><br><span class="muted">' + esc(r.loja || '') + ' · ' + data(r.postadoEm) + '</span><br><a href="' + esc(r.linkPost) + '" target="_blank" rel="noopener" class="muted">post</a></td>' +
+        '<td>' + (r.visualizacoes == null ? '—' : r.visualizacoes.toLocaleString('pt-BR')) + '</td><td>' + r.vendas.antes + ' → ' + r.vendas.depois + '<br><b>' + esc(r.vendas.texto) + '</b>' + (r.janelaFechada ? '' : '<br><span class="muted">janela aberta</span>') + '</td></tr>';
+    };
+    var tab = function (tipo, titulo) {
+      var l = j.resultados.filter(function (r) { return r.tipo === tipo; });
+      return '<h3>' + titulo + '</h3>' + (l.length ? '<table><tr><th>Post</th><th>Views</th><th>Vendas ' + j.janelaDias + ' dias antes → depois</th></tr>' + l.map(linha).join('') + '</table>' : '<p class="muted">Nenhum post registrado.</p>');
+    };
+    $('rs').innerHTML = '<h2>Resultados</h2><div class="alerta">' + esc(j.aviso) + '</div>' + tab('NARRADO', 'Narrado') + tab('NORMAL', 'Normal');
+  }).catch(function (e) { $('rs').innerHTML = '<div class="erro">' + esc(e.message) + '</div>'; });
+}
+var NPROD = null;
+function salvarNormal() {
+  api('POST', '/admin/normal', { produtoId: NPROD, linkPost: $('nLink').value, postadoEm: $('nData').value ? $('nData').value + 'T12:00:00-03:00' : '', lojaPostId: $('nLoja').value, visualizacoes: $('nViews').value })
+    .then(function () { toast('Post normal registrado'); NPROD = null; telaResultados(); }).catch(function (e) { toast(e.message); });
+}
+
+// ---------------------------------------------------------------- ajustes
+var CFG = null;
+function telaConfig() {
+  $('main').innerHTML = '<div class="card status">Carregando…</div>';
+  api('GET', '/admin/config').then(function (j) {
+    CFG = j; var c = j.config;
+    var campo = function (k, rot) { return '<label class="muted">' + rot + '</label><input id="c_' + k + '" type="number" value="' + c[k] + '" style="margin-bottom:8px">'; };
+    var h = '<div class="card"><h2>Ajustes</h2><div class="muted" style="margin-bottom:8px">Chave da IA: ' + (c.chaveIA ? '✓ configurada' : '✗ falta') + ' · modelo ' + esc(c.modelo) + '</div>' +
+      campo('palavrasPorMinuto', 'Palavras por minuto') + campo('duracaoAlvoSegundos', 'Duração alvo (segundos)') + campo('janelaVendasDias', 'Janela de vendas (dias)') +
+      campo('pesquisaMaxBuscas', 'Buscas por pesquisa') + campo('pesquisaValidadeDias', 'Reaproveitar a pesquisa por (dias)') + campo('parcelas', 'Parcelas na oferta (0 = só o total)') +
+      '<label class="muted"><input id="c_sj" type="checkbox" style="width:auto;min-height:0" ' + (c.parcelasSemJuros ? 'checked' : '') + '> Parcelas sem juros</label>' +
+      '<button class="p" style="width:100%;margin-top:10px" onclick="salvarCfg()">Salvar</button></div>';
+    h += '<div class="card"><h2>Marcos</h2><p class="muted">O que a pessoa conquista, por esporte e fase.</p><table>' + j.marcos.map(function (m) {
+      return '<tr><td>' + esc(m.esporte || m.esporteId) + '<br><span class="muted">' + esc(NOME_EIXO[m.eixo]) + (m.origem === 'PROPOSTA' ? ' · proposta' : '') + '</span></td><td><input value="' + esc(m.texto) + '" onchange="salvarMarco(\'' + m.esporteId + '\',\'' + m.eixo + '\',this.value)"></td></tr>';
+    }).join('') + '</table></div>';
+    h += '<div class="card"><h2>Sites oficiais das marcas</h2><p class="muted">Fato que aparece no site oficial já vale como confirmado.</p><table>' + j.dominios.map(function (d) {
+      return '<tr><td>' + esc(d.marca) + '</td><td>' + esc(d.dominio) + '</td><td><button onclick="dominio(\'' + esc(d.marca).replace(/'/g, '') + '\',\'' + esc(d.dominio) + '\',true)">✕</button></td></tr>';
+    }).join('') + '</table><div class="row" style="margin-top:8px"><input id="dMarca" placeholder="Marca"><input id="dDom" placeholder="marca.com.br"><button onclick="dominio($(\'dMarca\').value,$(\'dDom\').value,false)">Adicionar</button></div></div>';
+    $('main').innerHTML = h;
+  }).catch(function (e) { $('main').innerHTML = '<div class="erro">' + esc(e.message) + '</div>'; });
+}
+function salvarCfg() {
+  var b = {}; ['palavrasPorMinuto', 'duracaoAlvoSegundos', 'janelaVendasDias', 'pesquisaMaxBuscas', 'pesquisaValidadeDias', 'parcelas'].forEach(function (k) { b[k] = $('c_' + k).value; });
+  b.parcelasSemJuros = $('c_sj').checked;
+  api('PUT', '/admin/config', b).then(function () { toast('Salvo'); }).catch(function (e) { toast(e.message); });
+}
+function salvarMarco(esporteId, eixo, texto) { api('PUT', '/admin/marco', { esporteId: esporteId, eixo: eixo, texto: texto }).then(function () { toast('Marco salvo'); }).catch(function (e) { toast(e.message); }); }
+function dominio(marca, dom, remover) { api('PUT', '/admin/dominio', { marca: marca, dominio: dom, remover: remover }).then(function () { telaConfig(); }).catch(function (e) { toast(e.message); }); }
+
+// ---------------------------------------------------------------- início
+if (!TOKEN) { $('main').innerHTML = '<div class="card">Faça login em <a href="/loja.html">/loja.html</a> (vendedor) ou <a href="/admin.html">/admin.html</a> (administrador).</div>'; }
+else api('GET', '/eu').then(function (eu) {
+  EU = eu; $('quem').textContent = eu.nome + (eu.admin ? ' · administrador' : '');
+  ABA = eu.admin ? 'gerar' : 'roteiros';
+  if (eu.admin) api('GET', '/admin/config').then(function (j) { LOJAS = j.lojas || []; }).catch(function () {});
+  navegar(); render();
+}).catch(function (e) { $('main').innerHTML = '<div class="erro">' + esc(e.message) + '</div>'; });
+</script>
+</body>
+</html>

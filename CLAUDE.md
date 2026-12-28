@@ -61,6 +61,10 @@ Ao subir produto pro Nuvemshop (`pushProductToNuvemshop`), o Nuvemshop responde 
 - **Raiz CORRIGIDA 2026-06-08 (deployed):** no TOPO de `upsertLocalProduct`, GUARDA ANTI-ECO — se alguma variante casa por `barcode`/`sku` contra `ProductSize.barcode` existente, o produto nasceu no TenisCash (o webhook é só o eco do push) → NÃO espelha (não cria card-fantasma nem sobrescreve curado), só faz `upsert` do mapping no card existente e retorna. E o `create` do mapping no push virou `upsert` (idempotente p/ a corrida). Próximos pushes não criam mais ghost.
 - **⚠️ "Converse: 30 mappings, 2 ativos" NÃO é ghost (hipótese errada minha):** os 30 cards Converse são todos `nfe-import` (1 card por NS#, zero fantasma). O real: 28 foram DESATIVADOS local (consolidação) mas seguem **PUBLICADOS na loja Nuvemshop** (28/28 LIVE). Decisão do dono pendente: são duplicatas (despublicar na loja) ou colorways legítimos desativados por engano (reativar local)? — `scripts/fix-hoka-ghost-dups.js --brand=Converse` acha 0 ghost (correto, não serve aqui).
 
+## Roteiro de vídeo (Seção 19, dono 28/12/2026)
+
+Roteiro de vídeo: ver docs/roteiro-de-video.md. Só o produto é escolhido; o sistema pesquisa o produto antes; o roteiro só usa fato confirmado; a IA escreve só os blocos 3 a 6; preço e lojas nunca passam pela IA.
+
 ## Hierarquia de agentes
 
 ```

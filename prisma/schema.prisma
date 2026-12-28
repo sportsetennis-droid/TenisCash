@@ -8584,3 +8584,90 @@ model PontoEixoRaio {
 
   @@index([lojaId])
 }
+
+// Seção 19 — Roteiro de vídeo do produto. Tabelas criadas no boot (src/services/roteiro/banco.js).
+model RoteiroConfig {
+  id                   String   @id @default("main")
+  palavrasPorMinuto    Int      @default(150)
+  duracaoAlvoSegundos  Int      @default(35)
+  janelaVendasDias     Int      @default(7)
+  pesquisaMaxBuscas    Int      @default(5)
+  pesquisaValidadeDias Int      @default(90)
+  parcelas             Int      @default(10) // regra do dono 15/12/2026: preço em 10x sem juros; 0 = só o total
+  parcelasSemJuros     Boolean  @default(true)
+  updatedBy            String?
+  updatedAt            DateTime @default(now()) @db.Timestamp(3)
+}
+
+// marco por esporte e fase ("o primeiro km"); origem DOUGLAS | PROPOSTA
+model EsporteMarco {
+  esporteId String
+  eixo      String
+  texto     String
+  origem    String   @default("PROPOSTA")
+  updatedBy String?
+  updatedAt DateTime @default(now()) @db.Timestamp(3)
+
+  @@id([esporteId, eixo])
+}
+
+// site oficial da marca: fato que aparece nele já vale como confirmado
+model MarcaDominio {
+  marca     String
+  dominio   String
+  createdAt DateTime @default(now()) @db.Timestamp(3)
+
+  @@id([marca, dominio])
+}
+
+// Produto.sensacoes (até 3 frases), numa tabela própria para não mexer no model Product
+model ProdutoSensacao {
+  productId String   @id
+  sensacoes String[] @default([])
+  updatedBy String?
+  updatedAt DateTime @default(now()) @db.Timestamp(3)
+}
+
+model PesquisaProduto {
+  id                String   @id
+  produtoId         String
+  produtoEncontrado Boolean  @default(false)
+  modeloEncontrado  String?
+  paraQueServe      String[] @default([])
+  fatos             Json     @default("[]") // { fatos: [{ fato, tipo, fontes, confirmado }], usos: [...] }
+  alertas           String[] @default([])
+  buscasUsadas      Int?
+  modelo            String?
+  criadoEm          DateTime @default(now()) @db.Timestamp(3)
+
+  @@index([produtoId, criadoEm])
+}
+
+model RoteiroVideo {
+  id            String    @id
+  tipo          String    @default("NARRADO") // NARRADO | NORMAL
+  produtoId     String
+  esporteId     String?
+  eixo          String?
+  pesquisaId    String?
+  blocos        Json?
+  legenda       String?
+  fichaJson     Json?
+  modelo        String?
+  conferencia   Json?
+  alertas       String[]  @default([])
+  status        String    @default("RASCUNHO") // RASCUNHO | APROVADO | GRAVADO | POSTADO
+  criadoPor     String?
+  criadoEm      DateTime  @default(now()) @db.Timestamp(3)
+  aprovadoPor   String?
+  aprovadoEm    DateTime? @db.Timestamp(3)
+  gravadoPor    String?
+  gravadoEm     DateTime? @db.Timestamp(3)
+  lojaPostId    String?
+  linkPost      String?
+  postadoEm     DateTime? @db.Timestamp(3)
+  visualizacoes Int?
+
+  @@index([produtoId])
+  @@index([status])
+}
