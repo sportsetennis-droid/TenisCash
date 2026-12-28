@@ -16,7 +16,7 @@ A Sports & Tennis conta uma história só, no método StoryBrand (Donald Miller)
 | Peça | O que é | Frase |
 |---|---|---|
 | **Herói** | A pessoa que entra na loja. Ela quer começar um esporte, mas vive deixando pra depois. | — |
-| **Vilão** | Deixar o esporte pra depois: o "depois". É ele que impede a pessoa de começar. O vilão nunca é a pessoa. | "Você tá deixando o esporte pra depois?" |
+| **Vilão** | Deixar o esporte pra depois: o "depois". É ele que impede a pessoa de começar. O vilão nunca é a pessoa. | "Não deixe o esporte pra depois." (aviso) |
 | **Guia** | O vendedor Sports & Tennis (o embaixador). É um papel, não uma pessoa: quem entra assume o papel. Recebe a pessoa com empatia: antes de mostrar produto, responde o que ela sente. | "Normal, a vida empurra." |
 | **Plano** | Três passos: ouvir o que a pessoa quer começar; achar o produto certo pra isso; acompanhar depois da compra, pelo WhatsApp da loja. | "Você conta o que quer começar, sai com o que precisa pra começar, e a gente te acompanha." |
 | **Convite** | O vendedor pede a decisão. Sem convite, a pessoa sai pra "pensar", e o "vou pensar" é o vilão de novo. | Na loja: "Bora começar hoje?" · Na comunicação: "Começa hoje. Não deixa pra depois." |
@@ -34,10 +34,10 @@ A Sports & Tennis conta uma história só, no método StoryBrand (Donald Miller)
 ### 2.4 Textos prontos
 
 - **Texto completo** (legenda, post, mensagem):
-  > Você tá deixando o esporte pra depois? Normal, a vida empurra. Vem na Sports & Tennis: você conta o que quer começar, sai com o que precisa pra começar, e a gente te acompanha. Começa hoje. Não deixa pra depois.
+  > Não deixe o esporte pra depois. Normal, a vida empurra. Vem na Sports & Tennis: você conta o que quer começar, sai com o que precisa pra começar, e a gente te acompanha. Começa hoje. Não deixa pra depois.
 
 - **Chamada comercial com as sete peças** (anúncio, vídeo de marca):
-  > Você tá deixando o esporte pra depois? Normal, a vida empurra. Mas depois vira o mês inteiro. Vem na Sports & Tennis: você conta o que quer começar, sai com o que precisa pra começar, e a gente te acompanha. Você se torna a sua própria prioridade. Começa hoje. Não deixa pra depois.
+  > Não deixe o esporte pra depois. Normal, a vida empurra. Mas depois vira o mês inteiro. Vem na Sports & Tennis: você conta o que quer começar, sai com o que precisa pra começar, e a gente te acompanha. Você se torna a sua própria prioridade. Começa hoje. Não deixa pra depois.
 
 - **Frase `plano`** (tabela `MarcaFrase`):
   > Vem na Sports & Tennis: você conta o que quer começar, sai com o que precisa pra começar, e a gente te acompanha.
@@ -56,7 +56,7 @@ A Sports & Tennis conta uma história só, no método StoryBrand (Donald Miller)
 
 ## 3. Regras de escrita
 
-1. **Abrir com a pergunta**, não com afirmação: "Você tá deixando o esporte pra depois?"
+1. **Abrir com o aviso, nunca com pergunta** (Douglas, 28/12/2026): "Não deixe o esporte pra depois." A frase crava; quem ouve se pergunta sozinho se está deixando. Vale para roteiro, legenda, arte e fala do vendedor.
 2. **Nunca bronca nem cobrança.** O herói "quer" começar, nunca "precisa". Nada que culpe a pessoa.
 3. **O centro é o herói.** Pouco "eu"; o vendedor fala "a gente". O herói é a pessoa, não a loja nem o vendedor.
 4. **Consumidor e cliente.** Nos textos internos, "consumidor" é quem ainda não comprou na loja e "cliente" é quem já comprou; não trocar um pelo outro. Em texto para o vendedor sobre quem entra na loja, usar "a pessoa", que cobre os dois.

@@ -12,7 +12,8 @@ const ST = 'esportes-e-tenis';
 const META = 'meta-fardamentos';
 
 const FRASES = {
-  pergunta: 'Você tá deixando o esporte pra depois?',
+  // Chave antiga 'pergunta' mantida (linha no banco); desde 28/12/2026 a abertura é aviso, não pergunta.
+  pergunta: 'Não deixe o esporte pra depois.',
   empatia: 'Normal, a vida empurra.',
   plano: 'Vem na Sports & Tennis: você conta o que quer começar, sai com o que precisa pra começar, e a gente te acompanha.',
   convite: 'Bora começar hoje?',
@@ -20,8 +21,8 @@ const FRASES = {
   fracasso: 'Depois vira o mês inteiro.',
   sucesso: 'Você se torna a sua própria prioridade.',
   chamada_sozinha: 'Não deixa o esporte pra depois.',
-  texto_completo: 'Você tá deixando o esporte pra depois? Normal, a vida empurra. Vem na Sports & Tennis: você conta o que quer começar, sai com o que precisa pra começar, e a gente te acompanha. Começa hoje. Não deixa pra depois.',
-  chamada_comercial: 'Você tá deixando o esporte pra depois? Normal, a vida empurra. Mas depois vira o mês inteiro. Vem na Sports & Tennis: você conta o que quer começar, sai com o que precisa pra começar, e a gente te acompanha. Você se torna a sua própria prioridade. Começa hoje. Não deixa pra depois.',
+  texto_completo: 'Não deixe o esporte pra depois. Normal, a vida empurra. Vem na Sports & Tennis: você conta o que quer começar, sai com o que precisa pra começar, e a gente te acompanha. Começa hoje. Não deixa pra depois.',
+  chamada_comercial: 'Não deixe o esporte pra depois. Normal, a vida empurra. Mas depois vira o mês inteiro. Vem na Sports & Tennis: você conta o que quer começar, sai com o que precisa pra começar, e a gente te acompanha. Você se torna a sua própria prioridade. Começa hoje. Não deixa pra depois.',
 };
 
 // Item 2.3 de docs/narrativa-meta-fardamentos.md
