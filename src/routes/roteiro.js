@@ -26,6 +26,7 @@ function criarRouter({ db = prisma, auth = authMiddleware, cliente = null } = {}
   const wrap = (fn) => async (req, res) => {
     try { res.json(await fn(req)); } catch (e) {
       if (e.code === 'SEM_CHAVE') return res.status(503).json({ error: 'Falta configurar a chave da IA', code: 'SEM_CHAVE' });
+      if (e.code === 'SEM_CREDITO') return res.status(503).json({ error: e.message, code: 'SEM_CREDITO' });
       if (!e.status) console.error('[roteiro]', e.message);
       res.status(e.status || 500).json({ error: e.status ? e.message : 'Erro no roteiro. Tente de novo.' });
     }

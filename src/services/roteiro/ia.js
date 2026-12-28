@@ -11,6 +11,17 @@ const TEMPO_PESQUISA = 120000;
 const TEMPO_ESCRITA = 60000;
 
 class SemChave extends Error { constructor() { super('Falta configurar a chave da IA'); this.status = 503; this.code = 'SEM_CHAVE'; } }
+class SemCredito extends Error { constructor() { super('A conta da IA (Anthropic) está sem crédito.'); this.status = 503; this.code = 'SEM_CREDITO'; } }
+// erro da API que não é do produto: chave errada ou conta sem crédito. Esses param tudo (não viram "pesquisa falhou").
+function erroDaConta(e) {
+  const m = String((e && e.message) || '');
+  if (/credit balance is too low/i.test(m)) return new SemCredito();
+  if (e && (e.status === 401 || /invalid x-api-key|authentication_error/i.test(m))) return new SemChave();
+  return null;
+}
+async function chamar(c, args) {
+  try { return await c.messages.create(args); } catch (e) { throw erroDaConta(e) || e; }
+}
 
 function clientePadrao() {
   const key = process.env.ANTHROPIC_API_KEY;
@@ -69,7 +80,7 @@ async function pesquisar(entrada, { cliente, maxBuscas = 5, modelo = MODELO() } 
   let msg = null; const conteudo = [];
   const corrida = (async () => {
     for (let i = 0; i < 4; i++) {
-      msg = await c.messages.create({ model: modelo, max_tokens: 6000, system: INSTRUCAO_PESQUISA(maxBuscas), tools, messages });
+      msg = await chamar(c, { model: modelo, max_tokens: 6000, system: INSTRUCAO_PESQUISA(maxBuscas), tools, messages });
       conteudo.push(...(msg.content || []));
       if (msg.stop_reason !== 'pause_turn') break;
       messages.push({ role: 'assistant', content: msg.content });
@@ -93,11 +104,11 @@ async function escrever(ficha, { cliente, modelo = MODELO(), erros = null } = {}
   const c = cliente || clientePadrao();
   let texto = `Ficha:\n${JSON.stringify(ficha)}`;
   if (erros && erros.length) texto += `\n\nA versão anterior foi reprovada por: ${erros.map((e) => `${e.campo}: ${e.erro}`).join('; ')}. Escreva de novo sem esses erros.`;
-  const msg = await comPrazo(c.messages.create({ model: modelo, max_tokens: 2000, system: instrucao(), messages: [{ role: 'user', content: texto }] }),
+  const msg = await comPrazo(chamar(c, { model: modelo, max_tokens: 2000, system: instrucao(), messages: [{ role: 'user', content: texto }] }),
     TEMPO_ESCRITA, 'A escrita do roteiro passou de 60 segundos.');
   const json = lerJson(textoDe(msg));
   if (!json) throw Object.assign(new Error('A IA não devolveu o roteiro em JSON.'), { status: 502 });
   return { json, modelo, pedido: texto };
 }
 
-module.exports = { pesquisar, escrever, instrucao, lerJson, dominiosVistos, SemChave, MODELO, clientePadrao };
+module.exports = { pesquisar, escrever, instrucao, lerJson, dominiosVistos, SemChave, SemCredito, erroDaConta, MODELO, clientePadrao };
