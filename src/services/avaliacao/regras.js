@@ -166,7 +166,9 @@ function indicadores(raw, cfg = CONFIG_PADRAO) {
     const x = temFase ? ex.fases.find((y) => y.eixo === f) : null;
     L.push({ id: 'eixo' + f, bloco: 2, nome: 'Eixo: ' + eixoR.CURTO[f], ...val('pct', x ? x.pct : null, ex ? 'nenhuma peça de fase classificada' : semVenda) });
   }
-  L.push({ id: 'eixoVIVER', bloco: 2, nome: 'Eixo: Viver (do total)', ...val('pct', ex ? ex.viver.pct : null, semVenda) });
+  // sem nenhuma peça classificada no eixo, Viver 0% seria zero inventado: falta dado
+  const classificadas = ex ? ex.pecasFase + ex.viver.pecas : 0;
+  L.push({ id: 'eixoVIVER', bloco: 2, nome: 'Eixo: Viver (do total)', ...val('pct', ex && classificadas ? ex.viver.pct : null, ex ? 'nenhuma peça classificada no eixo' : semVenda) });
   L.push({ id: 'roupaPropria', bloco: 2, nome: 'Roupa da marca própria', ...val('pct', roupa.pct, vendas.length ? 'nenhuma roupa vendida' : semVenda) });
   // Bloco 3 — Relacionamento
   L.push({ id: 'cadastro', bloco: 3, nome: 'Cadastros completos', ...val('pct', vendas.length ? pct(completos, vendas.length) : null, semVenda) });

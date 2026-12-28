@@ -217,8 +217,13 @@ async function mapaCategorias(db, { hoje = dados.hojeFortaleza() } = {}) {
   const rows = await db.$queryRawUnsafe(
     `SELECT COALESCE(p.category, i.category, '(sem categoria)') categoria, SUM(i.quantity)::int pecas FROM "SaleItem" i JOIN "Sale" s ON s.id = i."saleId"
      LEFT JOIN "Product" p ON p.id = i."productId" WHERE s.status = 'completed' AND ${DIA('s."createdAt"')} >= $1::date GROUP BY 1 ORDER BY 2 DESC`, dados.somaDias(hoje, -90));
+  const marcas = await db.$queryRawUnsafe(
+    `SELECT COALESCE(p.brand, i.brand, '(sem marca)') marca, COALESCE(p.category, i.category) categoria, SUM(i.quantity)::int pecas FROM "SaleItem" i JOIN "Sale" s ON s.id = i."saleId"
+     LEFT JOIN "Product" p ON p.id = i."productId" WHERE s.status = 'completed' AND ${DIA('s."createdAt"')} >= $1::date GROUP BY 1, 2 ORDER BY 3 DESC`, dados.somaDias(hoje, -90));
+  const roupas = marcas.filter((m) => R.grupoItem({ categoria: m.categoria }, cfg) === 'roupa').slice(0, 40)
+    .map((m) => ({ marca: m.marca, pecas: Number(m.pecas) || 0, propria: R.ehMarcaPropria(m.marca, cfg) }));
   const NOME = { calcado: 'Calçado (tênis/chuteira)', meiaAcessorio: 'Meia / acessório', roupa: 'Roupa' };
-  return { config: cfg, categorias: rows.map((r) => { const g = R.grupoItem({ categoria: r.categoria }, cfg); return { categoria: r.categoria, pecas: Number(r.pecas) || 0, grupo: g, grupoNome: g ? NOME[g] : 'Fora das contas' }; }) };
+  return { config: cfg, marcasRoupa: roupas, categorias: rows.map((r) => { const g = R.grupoItem({ categoria: r.categoria }, cfg); return { categoria: r.categoria, pecas: Number(r.pecas) || 0, grupo: g, grupoNome: g ? NOME[g] : 'Fora das contas' }; }) };
 }
 
 // ---------------------------------------------------------------- ofertas (item 2)
