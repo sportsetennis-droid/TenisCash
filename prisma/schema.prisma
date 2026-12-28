@@ -8671,3 +8671,107 @@ model RoteiroVideo {
   @@index([produtoId])
   @@index([status])
 }
+
+// ============================================================
+// SUPER INTELIGÊNCIA SPORTS & TENNIS (dono 28/12/2026) — treino diário → prova → decisão do dono → reserva →
+// publicação → resultado digital (SiMetrica a cada 3 h) e físico (SiDiaLoja) → evolução (SiEvolucao).
+// Tabelas criadas no boot por src/services/si/banco.js. Gatilhos no Postgres impedem DELETE/TRUNCATE (e UPDATE nas
+// tabelas de resultado): o histórico não se apaga. Os models estão aqui para um db push nunca derrubar as tabelas.
+// ============================================================
+model SiProva {
+  id            String    @id
+  dia           DateTime  @db.Date
+  numero        Int       @default(1)
+  situacao      Json      @default("{}")
+  meta          Int       @default(6)
+  status        String    @default("aberta") // aberta | apresentada | corrigida
+  criadoEm      DateTime  @default(now()) @db.Timestamptz(6)
+  apresentadaEm DateTime? @db.Timestamptz(6)
+  corrigidaEm   DateTime? @db.Timestamptz(6)
+
+  @@unique([dia, numero])
+}
+
+model SiProvaPeca {
+  provaId  String
+  pecaId   String   @unique
+  conta    String?
+  formato  String?
+  criadoEm DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([provaId, pecaId])
+}
+
+model SiMetrica {
+  id                BigInt    @id @default(autoincrement())
+  mediaId           String
+  conta             String
+  tipo              String?
+  postadoEm         DateTime? @db.Timestamptz(6)
+  coletadoEm        DateTime  @default(now()) @db.Timestamptz(6)
+  horas             Decimal?  @db.Decimal(8, 2)
+  alcance           Int?
+  views             Int?
+  curtidas          Int?
+  comentarios       Int?
+  salvos            Int?
+  compartilhamentos Int?
+  interacoes        Int?
+  respostas         Int?
+  pecaId            String?
+  link              String?
+  legenda           String?
+  bruto             Json?
+
+  @@index([mediaId, coletadoEm], map: "SiMetrica_media_idx")
+  @@index([conta, postadoEm], map: "SiMetrica_conta_idx")
+}
+
+model SiDiaLoja {
+  dia              DateTime @db.Date
+  conta            String
+  lojaId           String?
+  lojaNome         String?
+  posts            Int      @default(0)
+  alcance          Int?
+  interacoes       Int?
+  entradasCamera   Int?
+  entradasContagem Int?
+  vendas           Int?
+  valor            Decimal? @db.Decimal(14, 2)
+  comentariosLoja  Int?
+  comparacao       Json?
+  criadoEm         DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([dia, conta])
+}
+
+model SiEvolucao {
+  dia      DateTime @id @db.Date
+  dados    Json
+  criadoEm DateTime @default(now()) @db.Timestamptz(6)
+}
+
+model SiComentarioLoja {
+  id        String   @id
+  lojaId    String?
+  conta     String?
+  dia       DateTime @db.Date
+  texto     String
+  pecaId    String?
+  link      String?
+  reacao    String?
+  autorId   String?
+  autorNome String?
+  criadoEm  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([dia], map: "SiComentarioLoja_dia_idx")
+}
+
+model SiConfig {
+  id       BigInt   @id @default(autoincrement())
+  chave    String
+  valor    Json
+  autorId  String?
+  criadoEm DateTime @default(now()) @db.Timestamptz(6)
+}
