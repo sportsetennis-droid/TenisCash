@@ -70,7 +70,8 @@ A aba Regras lista as categorias vendidas nos últimos 90 dias e em que conta ca
 - Na carteira do vendedor (`/recompra.html`, a mesma do prazo de recompra), cada cliente com WhatsApp ganha o botão **"Oferecer produto"**. Ele busca o produto (os com estoque na loja dele vêm primeiro), e o sistema abre o WhatsApp (`wa.me`) com a mensagem pronta: nome do cliente, produto, **preço em 10x sem juros com o total pequeno** e o link da foto (`/p/<produto>`). O vendedor revisa e envia: o sistema não manda nada sozinho.
 - Cada clique grava uma `OfertaDigital` (vendedor, cliente, produto, loja, horário).
 - **Oferta que virou venda:** o cliente comprou o produto oferecido em até 7 dias depois do clique (com qualquer vendedor). O `vendaId` é preenchido na primeira consulta que acha a compra.
-- Só o vendedor oferece pela carteira dele (admin e conta de loja veem a carteira sem o botão).
+- Só o vendedor oferece, e só para cliente da carteira dele (que já comprou com ele): o servidor recusa outro cliente. Admin e conta de loja veem a carteira sem o botão.
+- Troca no fiscal (`src/routes/fiscal.js`) também grava o preço de tabela da venda nova.
 
 ## A reunião (item 3)
 
@@ -78,7 +79,7 @@ Aba "Reunião", aberta pelo admin para um vendedor:
 1. Os números (aba Números): mês atual, anterior, variação e média.
 2. O vendedor escolhe **um** indicador para melhorar no próximo mês, a meta em número e como vai fazer em uma frase. **Um por mês**: a segunda escolha no mesmo mês é bloqueada ("um ponto por vez").
 3. Nota do Douglas: campo livre (pode ser completada depois).
-4. Na reunião seguinte a tela abre com a meta anterior, o resultado (valor do indicador no mês da meta, até hoje se ainda não acabou) e a diferença (resultado − meta). O resultado fica gravado quando a reunião nova é salva.
+4. Na reunião seguinte a tela abre com a meta anterior, o resultado (valor do indicador no mês da meta, até hoje se ainda não acabou) e a diferença (resultado − meta). O resultado fica gravado na primeira reunião salva depois que o mês da meta acabou (mês em andamento não congela num valor parcial).
 5. Histórico de todas as reuniões. O vendedor vê as metas e o histórico dele em "Minhas metas", sem a nota do Douglas.
 
 ## Dados

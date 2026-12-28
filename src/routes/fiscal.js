@@ -620,6 +620,8 @@ router.post('/troca', async (req, res) => {
       });
     }
     retryState.saleId = newSale.id;
+    // Avaliação do vendedor (seção 22): preço de tabela dos itens da venda da troca. Nunca trava a troca.
+    await require('../services/avaliacao/banco').gravarPrecoTabela(prisma, newSale.id).catch((err) => console.error('[avaliacao] preço de tabela', newSale.id, err.message));
 
     const cupomReservation = await prisma.$transaction(async (tx) => {
       // A venda é o lock durável da emissão. A chamada ao agente só ocorre

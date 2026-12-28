@@ -153,7 +153,7 @@ function render() {
     const wa = waLink(c);
     return `<div class="cli"><div class="row1"><div><div class="name">${esc(c.name)}</div><div class="meta">${meta}</div></div>${tag}</div>
       ${wa ? `<a class="wa" href="${wa}" target="_blank" rel="noopener">Chamar no WhatsApp</a>` : '<div class="meta" style="margin-top:8px;">Sem WhatsApp no cadastro.</div>'}
-      ${wa && !TEAM ? `<button type="button" class="of" onclick="abrirOferta('${esc(c.customerUserId)}', '${esc(String(c.name).replace(/'/g, ''))}')">Oferecer produto</button>` : ''}</div>`;
+      ${wa && !TEAM ? `<button type="button" class="of" data-cid="${esc(c.customerUserId)}" data-nome="${esc(c.name)}" onclick="abrirOferta(this.dataset.cid, this.dataset.nome)">Oferecer produto</button>` : ''}</div>`;
   }).join('');
 }
 async function pickSeller(id) {

@@ -238,6 +238,9 @@ async function registrarOferta(db, vend, { clienteId, produtoId, base }) {
   await ensureSchema(db);
   const [cli] = await db.$queryRawUnsafe(`SELECT id, name, phone FROM "User" WHERE id = $1`, String(clienteId || ''));
   if (!cli) { const e = new Error('Cliente não encontrado.'); e.status = 404; throw e; }
+  // só cliente da carteira dele (comprou com ele): o vendedor não abre o WhatsApp de qualquer pessoa
+  const [daCarteira] = await db.$queryRawUnsafe(`SELECT 1 ok FROM "Sale" WHERE "sellerId" = $1 AND "customerUserId" = $2 AND status = 'completed' LIMIT 1`, vend.id, cli.id);
+  if (!daCarteira) { const e = new Error('Cliente fora da sua carteira.'); e.status = 403; throw e; }
   const tel = String(cli.phone || '').replace(/\D/g, '');
   if (tel.length < 10) { const e = new Error('Cliente sem WhatsApp no cadastro.'); e.status = 400; throw e; }
   const [p] = await db.$queryRawUnsafe(`SELECT id, name, price, "promoPrice", "imageUrl" FROM "Product" WHERE id = $1 AND active = true`, String(produtoId || ''));
@@ -291,8 +294,8 @@ async function salvarReuniao(db, vendedorId, b, quem, { hoje = dados.hojeFortale
   const x = R.validarReuniao(b || {}, ja.length > 0);
   // fecha o resultado da meta anterior na hora da reunião nova
   const hist = await historico(db, vendedorId);
-  const ant = hist.find((h) => h.mes < mes && h.resultadoValor == null);
-  if (ant) {
+  // só grava o resultado de meta cujo mês já acabou (mês em andamento não fica congelado num valor parcial)
+  for (const ant of hist.filter((h) => h.mes < mes && h.resultadoValor == null && h.periodoFim < hoje)) {
     const res = await resultadoMeta(db, Object.assign({ vendedorId }, ant), { hoje });
     if (res != null) await db.$executeRawUnsafe(`UPDATE "ReuniaoVendedor" SET "resultadoValor" = $2 WHERE id = $1`, ant.id, res);
   }

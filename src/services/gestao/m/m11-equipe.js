@@ -179,8 +179,9 @@ function calcular(raw, ctx) {
   } else if (nec.length || porDia.size) out.pico = [{ t: 'falta', motivo: nec.length ? 'sem escala no período' : 'defina os vendedores necessários por faixa' }];
 
   // 3 Venda por hora
-  const hE = horasEscala(escala); const hP = hE.size ? null : horasPonto(ponto);
-  const horasV = hE.size ? hE : hP; const fonteHoras = hE.size ? 'escala' : (hP.size ? 'ponto (sem escala lançada)' : null);
+  // com escala lançada a fonte é a escala (mesmo sem hora válida); sem escala, o ponto
+  const hP = escala.length ? null : horasPonto(ponto);
+  const horasV = escala.length ? horasEscala(escala) : hP; const fonteHoras = escala.length ? 'escala' : (hP.size ? 'ponto (sem escala lançada)' : null);
   const horasTot = horasV.size ? [...horasV.values()].reduce((s, x) => s + x, 0) : null;
   const vendaTot = vendasDetalhe.length ? vendasDetalhe.reduce((s, v) => s + v.valor, 0) : null;
   const vph = vendaPorHora(vendaTot, horasTot);
