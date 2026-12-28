@@ -28,7 +28,9 @@ function criarRouter({ db = prisma, auth = authMiddleware, cliente = null } = {}
       if (e.code === 'SEM_CHAVE') return res.status(503).json({ error: 'Falta configurar a chave da IA', code: 'SEM_CHAVE' });
       if (e.code === 'SEM_CREDITO') return res.status(503).json({ error: e.message, code: 'SEM_CREDITO' });
       if (!e.status) console.error('[roteiro]', e.message);
-      res.status(e.status || 500).json({ error: e.status ? e.message : 'Erro no roteiro. Tente de novo.' });
+      // 502/504 viram a página de erro do Cloudflare no navegador: falha da IA sai como 422 com a mensagem
+      const st = [502, 504].includes(e.status) ? 422 : (e.status || 500);
+      res.status(st).json({ error: e.status ? e.message : 'Erro no roteiro. Tente de novo.' });
     }
   };
 
