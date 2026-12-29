@@ -50,6 +50,7 @@
 <nav class="tabs">
   <button data-tab="natures" class="on">Plano de contas</button>
   <button data-tab="accounts">Contas financeiras</button>
+  <button data-tab="extrato">Extrato × vendas</button>
   <button data-tab="audit">Auditoria</button>
 </nav>
 <main>
@@ -89,6 +90,23 @@
     <table><thead><tr><th>Conta</th><th>Tipo</th><th>Loja</th><th>Banco / ag / conta</th><th class="num">Saldo inicial</th><th></th></tr></thead><tbody id="a-body"></tbody></table>
   </section>
 
+  <section class="panel" id="tab-extrato" style="display:none">
+    <p class="hint">Suba o extrato da conta Stone (CSV). O sistema descobre a loja pelo CNPJ da conta e compara com as vendas lançadas no TenisCash. Pix: a Stone mostra a tarifa em cada linha (valor exato). Cartão: a Stone deposita o valor já sem a taxa, um ou mais dias depois, então o desconto da maquineta é uma estimativa do período.</p>
+    <div class="row">
+      <label>Extratos (CSV)<input type="file" id="x-files" accept=".csv,text/csv" multiple></label>
+      <button class="act" id="x-import">Importar</button>
+    </div>
+    <div id="x-contas"></div>
+    <div class="row" style="margin-top:14px">
+      <label>Loja<select id="x-store"></select></label>
+      <label>De<input type="date" id="x-de"></label>
+      <label>Até<input type="date" id="x-ate"></label>
+      <button class="act" id="x-ver">Comparar</button>
+    </div>
+    <div id="x-resumo"></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Dia</th><th class="num">Vendas no sistema</th><th class="num">Pix vendido</th><th class="num">Pix na conta</th><th class="num">Tarifa Pix</th><th class="num">Cartão vendido</th><th class="num">Cartão recebido (líquido)</th><th class="num">Dinheiro</th></tr></thead><tbody id="x-body"></tbody></table></div>
+  </section>
+
   <section class="panel" id="tab-audit" style="display:none">
     <p class="hint">Registro imutável de tudo que foi criado, alterado ou desativado no financeiro: quem, quando, antes e depois.</p>
     <table><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Motivo</th><th>Depois</th></tr></thead><tbody id="l-body"></tbody></table>
@@ -120,8 +138,58 @@
   // ----- abas -----
   document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('nav.tabs button').forEach((x) => x.classList.toggle('on', x === b));
-    ['natures', 'accounts', 'audit'].forEach((t) => { $('tab-' + t).style.display = t === b.dataset.tab ? '' : 'none'; });
+    ['natures', 'accounts', 'extrato', 'audit'].forEach((t) => { $('tab-' + t).style.display = t === b.dataset.tab ? '' : 'none'; });
     if (b.dataset.tab === 'audit') run(loadAudit);
+    if (b.dataset.tab === 'extrato') run(loadExtrato);
+  }));
+
+  // ----- extrato × vendas -----
+  const dia = (d) => d ? new Date(new Date(d).getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10) : '';
+  const br = (iso) => iso ? iso.split('-').reverse().join('/') : '';
+  async function loadExtrato() {
+    const [c, a] = await Promise.all([api('/extrato/contas'), stores.length ? null : api('/accounts')]);
+    if (a) stores = a.stores;
+    const contas = c.contas || [];
+    $('x-contas').innerHTML = contas.length ? '<table><thead><tr><th>Loja</th><th>CNPJ</th><th>Conta Stone</th><th>Período importado</th><th class="num">Linhas</th></tr></thead><tbody>' +
+      contas.map((x) => '<tr><td>' + esc((x.code || '') + ' ' + (x.name || '')) + '</td><td>' + esc(x.cnpj) + '</td><td>' + esc(x.conta || '') + '</td><td>' + br(dia(x.de)) + ' a ' + br(dia(x.ate)) + '</td><td class="num">' + x.linhas + '</td></tr>').join('') + '</tbody></table>' : '<p class="hint">Nenhum extrato importado ainda.</p>';
+    const comExtrato = new Set(contas.map((x) => x.storeId));
+    const sel = $('x-store').value;
+    $('x-store').innerHTML = stores.filter((s) => comExtrato.has(s.id)).map((s) => '<option value="' + s.id + '">' + esc(s.code + ' ' + s.name) + '</option>').join('');
+    if (sel) $('x-store').value = sel;
+    const conta = contas.find((x) => x.storeId === $('x-store').value);
+    if (conta && !$('x-de').value) { $('x-de').value = dia(conta.de); $('x-ate').value = dia(conta.ate); }
+  }
+  $('x-store').addEventListener('change', () => { $('x-de').value = ''; run(loadExtrato); });
+  $('x-import').addEventListener('click', () => run(async () => {
+    const files = [...$('x-files').files];
+    if (!files.length) throw new Error('Escolha o arquivo do extrato');
+    const out = [];
+    for (const f of files) {
+      const r = await api('/extrato/importar', 'POST', { csv: await f.text() });
+      out.push(r.loja.name + ': ' + r.novas + ' linhas novas' + (r.repetidas ? ', ' + r.repetidas + ' já estavam' : ''));
+    }
+    msg(out.join(' · '), true); $('x-files').value = ''; await loadExtrato();
+  }));
+  $('x-ver').addEventListener('click', () => run(async () => {
+    const q = '?storeId=' + encodeURIComponent($('x-store').value) + '&de=' + $('x-de').value + '&ate=' + $('x-ate').value;
+    const d = await api('/extrato/conciliacao' + q); const r = d.resumo;
+    const pct = (v) => v == null ? '—' : String(v).replace('.', ',') + '%';
+    $('x-resumo').innerHTML = '<table style="margin-bottom:14px"><tbody>' +
+      '<tr class="group"><td colspan="2">Pix</td></tr>' +
+      '<tr><td>Vendido no sistema</td><td class="num">' + brl(r.pix.vendidoNoSistema) + '</td></tr>' +
+      '<tr><td>Recebido na conta (valor cheio)</td><td class="num">' + brl(r.pix.recebidoNaConta) + '</td></tr>' +
+      '<tr><td>Tarifa cobrada pela Stone</td><td class="num">' + brl(r.pix.tarifa) + ' (' + pct(r.pix.taxaPct) + ')</td></tr>' +
+      '<tr class="group"><td colspan="2">Cartão (maquineta)</td></tr>' +
+      '<tr><td>Vendido no sistema (crédito ' + brl(r.cartao.credito) + ' + débito ' + brl(r.cartao.debito) + ')</td><td class="num">' + brl(r.cartao.vendidoNoSistema) + '</td></tr>' +
+      '<tr><td>Recebido na conta (já sem a taxa)</td><td class="num">' + brl(r.cartao.recebidoLiquido) + '</td></tr>' +
+      '<tr><td><b>Descontado (estimativa)</b></td><td class="num"><b>' + (r.cartao.descontadoEstimado == null ? 'sem venda no cartão lançada' : brl(r.cartao.descontadoEstimado) + ' (' + pct(r.cartao.taxaEstimadaPct) + ')') + '</b></td></tr>' +
+      '<tr class="group"><td colspan="2">Outros</td></tr>' +
+      '<tr><td>Dinheiro vendido</td><td class="num">' + brl(r.dinheiro) + '</td></tr>' +
+      '<tr><td>Vendas sem forma de pagamento definida</td><td class="num">' + brl(r.outros) + '</td></tr>' +
+      '<tr><td>Total vendido no sistema (' + r.vendasQtd + ' vendas)</td><td class="num">' + brl(r.vendasTotal) + '</td></tr>' +
+      '<tr><td>Saídas da conta (Pix e pagamentos enviados)</td><td class="num">' + brl(r.saidas) + '</td></tr>' +
+      '</tbody></table>';
+    $('x-body').innerHTML = d.dias.map((x) => '<tr><td>' + br(x.dia) + '</td><td class="num">' + brl(x.vendas.total) + '</td><td class="num">' + brl(x.vendas.pix) + '</td><td class="num">' + brl(x.conta.pixBruto) + '</td><td class="num">' + brl(x.conta.pixTarifa) + '</td><td class="num">' + brl(x.vendas.credito + x.vendas.debito) + '</td><td class="num">' + brl(x.conta.cartaoLiquido) + '</td><td class="num">' + brl(x.vendas.dinheiro) + '</td></tr>').join('');
   }));
 
   // ----- plano de contas -----

@@ -202,5 +202,24 @@ router.get('/audit', async (req, res) => {
   } catch (err) { fail(res, err, 'audit'); }
 });
 
+// ----- Extrato Stone × vendas da loja (dono 29/12/2026) -----
+const extrato = require('../services/finExtrato');
+router.post('/extrato/importar', async (req, res) => {
+  try {
+    const csv = String((req.body && req.body.csv) || '');
+    if (!csv.trim()) return res.status(400).json({ error: 'Mande o arquivo do extrato' });
+    const r = await extrato.importar(prisma, csv, req.userId);
+    await audit(prisma, { entity: 'FinExtrato', entityId: r.loja.id, action: 'IMPORT', req, after: { cnpj: r.cnpj, linhas: r.linhas, novas: r.novas, de: r.de, ate: r.ate } }).catch(() => {});
+    res.json(r);
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+router.get('/extrato/contas', async (req, res) => {
+  try { res.json({ contas: await extrato.contas(prisma) }); } catch (e) { fail(res, e, 'extrato/contas'); }
+});
+router.get('/extrato/conciliacao', async (req, res) => {
+  try { res.json(await extrato.conciliacao(prisma, { storeId: req.query.storeId, de: req.query.de, ate: req.query.ate })); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+
 module.exports = router;
 module.exports.ensureFinSchema = ensureFinSchema;
