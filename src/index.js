@@ -810,6 +810,8 @@ app.get('/api/health', (req, res) => {
   try { cupomNuvemshop = require('./services/cupomNuvemshopGuarda').getCupomNuvemshopGuardaState(); } catch (_) {}
   let agentControl = null;
   try { const _ar = require('./routes/auth'); agentControl = Object.assign({}, _ar.agentPollState || {}, { cameras: _ar.cameraPlanState ? _ar.cameraPlanState() : null }); } catch (_) {}
+  let nuvemshopCategoriasVazias = null;
+  try { nuvemshopCategoriasVazias = require('./services/nuvemshopCategoriasVazias').estado(); } catch (_) {}
   let nuvemshopCardMirror = null;
   try { nuvemshopCardMirror = require('./services/nuvemshopCardMirror').getNuvemshopCardMirrorState(); } catch (_) {}
   let cuidadorDeMarca = null;
@@ -842,6 +844,7 @@ app.get('/api/health', (req, res) => {
     baixaVendas,
     nuvemshopAutoUpload,
     nuvemshopCardMirror,
+    nuvemshopCategoriasVazias,
     cupomNuvemshop,
     agentControl,
     whatsappWebhookAuth,
@@ -2807,6 +2810,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   try { require('./services/nuvemshopAutoUpload').startNuvemshopAutoUpload(); } catch (e) { console.error('[nsAutoUpload] falha ao iniciar:', e.message); }
   // Toda mudança do card publicado vai sozinha pra Nuvemshop (dono 2026-11-18)
   try { require('./services/nuvemshopCardMirror').startNuvemshopCardMirror(); } catch (e) { console.error('[nsCardMirror] falha ao iniciar:', e.message); }
+  try { require('./services/nuvemshopCategoriasVazias').iniciar(); } catch (e) { console.error('[ns-categorias-vazias] falha ao iniciar:', e.message); }
   try { require('./services/cupomNuvemshopGuarda').startCupomNuvemshopGuarda(); } catch (e) { console.error('[cupom-ns] falha ao iniciar:', e.message); } // cupom de atleta/Creation sempre válido no site (27/11)
   // Cada gerente de marca preenche sozinho o cadastro que tem prova escrita (regra 31, dono 2026-11-18)
   try { require('./services/cuidadorDeMarca').iniciarCuidadorDeMarca(require('./middleware').prisma); } catch (e) { console.error('[cuidador de marca] falha ao iniciar:', e.message); }
