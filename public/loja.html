@@ -2554,7 +2554,7 @@ function _fiscalSheet(innerHtml) {
 // mode: 'reprint' | 'cancel' | 'troca'
 async function openCupomPicker(mode) {
   if (!activeStore?.id) { alert('Entre na loja primeiro.'); return; }
-  const TITLES = { reprint: '🖨️ 2ª via — escolha o cupom', cancel: '🚫 Cancelar — escolha o cupom', troca: '🔄 Troca — qual foi o cupom da COMPRA?' };
+  const TITLES = { reprint: '🖨️ 2ª via — escolha o cupom', cancel: '🚫 Cancelar — escolha o cupom', troca: '🔄 Troca — digite o nº do cupom da COMPRA (de qualquer loja)' };
   _fiscalSheet(`
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
       <div style="font-weight:800;font-size:16px;">${TITLES[mode]}</div>
@@ -2574,7 +2574,7 @@ function renderCupomPicker(mode) {
     const el = document.getElementById('cupomPickerList');
     if (!el) return;
     try {
-      const d = await api('/api/admin/fiscal/troca/cupons?storeId=' + activeStore.id + (q ? '&q=' + encodeURIComponent(q) : ''));
+      const d = await api('/api/admin/fiscal/troca/cupons?storeId=' + activeStore.id + (q ? '&q=' + encodeURIComponent(q) : '') + (mode === 'troca' && q ? '&todas=1' : ''));
       const cupons = d.cupons || [];
       window._cuponsById = {}; cupons.forEach(c => window._cuponsById[c.docId] = c);
       if (!cupons.length) { el.innerHTML = '<div style="text-align:center;color:#999;padding:18px;">Nenhum cupom autorizado' + (q ? ' com esse número' : '') + '.</div>'; return; }
@@ -2584,6 +2584,7 @@ function renderCupomPicker(mode) {
         return `<div onclick="pickCupom('${mode}','${c.docId}')" style="border:1px solid #e5e5ea;border-radius:12px;padding:12px;cursor:pointer;">
           <div style="display:flex;justify-content:space-between;font-weight:800;"><span>Cupom #${c.number}</span><span style="color:#E5571E;">${fmt(c.totalValue || 0)}</span></div>
           <div style="font-size:12px;color:#6e6e73;">${dt.toLocaleDateString('pt-BR')} ${dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${itens ? ' · ' + itens : ''}</div>
+          ${c.storeId && c.storeId !== activeStore.id ? `<div style="font-size:12px;font-weight:700;color:#1455b8;margin-top:2px;">Comprado em outra loja: ${escPreco(c.storeName || '')}</div>` : ''}
         </div>`;
       }).join('');
     } catch (e) { el.innerHTML = '<div style="color:#d70015;text-align:center;padding:14px;">Erro: ' + e.message + '</div>'; }
@@ -2608,15 +2609,50 @@ async function pickCupom(mode, docId) {
   }
   if (mode === 'troca') {
     if (!c.saleId || !(c.items || []).length) { alert('Esse cupom não tem venda com itens vinculada — troca manual só pelo admin.'); return; }
-    _troca = { orig: c, returned: {}, novos: [], pay: { tPag: '01', cardAuthCode: '' }, retryIds: null, busy: false };
+    _troca = { orig: c, returned: {}, novos: [], pay: { tPag: '01', cardAuthCode: '' }, retryIds: null, busy: false, dev: null };
     renderTrocaModal();
   }
 }
 
 function openTrocaFlow() { openCupomPicker('troca'); }
 
+// Devolução primeiro, sem o vendedor esperar (dono 29/12/2026): assim que ele confirma o que voltou, a
+// NF-e de devolução vai pra SEFAZ em segundo plano e a tela já libera o produto novo.
+function trocaDevBody(state) {
+  return {
+    storeId: state.orig.storeId || activeStore.id, newStoreId: activeStore.id, originalDocId: state.orig.docId,
+    returned: Object.entries(state.returned).map(([saleItemId, qty]) => ({ saleItemId, qty })),
+  };
+}
+function trocaDevStatusHtml() {
+  const d = _troca && _troca.dev;
+  if (!d) return '';
+  if (d.status === 'emitindo') return '<div role="status" style="padding:9px;background:#eef4ff;color:#1455b8;border-radius:8px;font-size:13px;">⏳ Devolução indo para a SEFAZ. Pode bipar o produto novo enquanto isso.</div>';
+  if (d.status === 'ok') return '<div role="status" style="padding:9px;background:#e8f7ee;color:#0a843d;border-radius:8px;font-size:13px;">✅ Devolução nº ' + d.number + ' autorizada.</div>';
+  if (d.status === 'pendente') return '<div role="status" style="padding:9px;background:#fff8e6;color:#895200;border-radius:8px;font-size:13px;">Devolução aguardando confirmação da SEFAZ. Consulte o documento antes de emitir de novo.</div>';
+  return '<div role="alert" style="padding:9px;background:#fde8e8;color:#c0392b;border-radius:8px;font-size:13px;">❌ Devolução não saiu: ' + escPreco(d.error || '') + ' <button onclick="trocaRetentarDevolucao()" style="margin-left:6px;border:0;border-radius:6px;background:#c0392b;color:#fff;padding:4px 10px;font-weight:700;cursor:pointer;">Tentar de novo</button></div>';
+}
+function trocaPintaDevStatus() { const el = document.getElementById('trocaDevStatus'); if (el) el.innerHTML = trocaDevStatusHtml(); }
+function trocaLancarDevolucao() {
+  if (!_troca || _troca.dev || !Object.keys(_troca.returned).length) return;
+  const state = _troca;
+  state.dev = { status: 'emitindo' };
+  const body = { ...trocaDevBody(state), onlyReturn: true };
+  state.dev.promise = api('/api/admin/fiscal/troca', { method: 'POST', body: JSON.stringify(body) })
+    .then((r) => {
+      if (r.ok) state.dev = { status: 'ok', docId: r.devolucaoDocId, number: r.devolucao && r.devolucao.number };
+      else if (r.pendingConfirmation) state.dev = { status: 'pendente', docId: r.documentId, error: r.error };
+      else state.dev = { status: 'erro', error: r.error || 'erro desconhecido' };
+    })
+    .catch((e) => { state.dev = { status: 'erro', error: e.message }; })
+    .finally(() => { if (_troca === state) trocaPintaDevStatus(); });
+  renderTrocaModal();
+  setTimeout(() => document.getElementById('trocaBipeInput')?.focus(), 50);
+}
+function trocaRetentarDevolucao() { if (_troca && _troca.dev && _troca.dev.status === 'erro') { _troca.dev = null; trocaLancarDevolucao(); } }
+
 function trocaRetQty(saleItemId, delta, max) {
-  if (!_troca || _troca.busy || _troca.retryIds || _troca.pendingConfirmation) return;
+  if (!_troca || _troca.busy || _troca.retryIds || _troca.pendingConfirmation || _troca.dev) return;
   const cur = _troca.returned[saleItemId] || 0;
   const next = Math.max(0, Math.min(max, cur + delta));
   if (next === 0) delete _troca.returned[saleItemId]; else _troca.returned[saleItemId] = next;
@@ -2697,7 +2733,7 @@ function _trocaTotais() {
 }
 
 function trocaUpdateAmounts() {
-  if (!_troca) return;
+  if (!_troca || !document.getElementById('trocaTotalNovo')) return; // passo 2 ainda escondido (devolução não lançada)
   const t = _trocaTotais();
   const locked = _troca.busy || _troca.pendingConfirmation ? 'disabled' : '';
   const ready = Object.keys(_troca.returned).length && _troca.novos.length;
@@ -2735,15 +2771,17 @@ function renderTrocaModal() {
   const c = _troca.orig;
   const t = _trocaTotais();
   const locked = _troca.busy || _troca.retryIds || _troca.pendingConfirmation ? 'disabled' : '';
+  const lockedRet = locked || (_troca.dev ? 'disabled' : '');
+  const outraLoja = c.storeId && c.storeId !== activeStore.id;
   const retHtml = (c.items || []).map(i => {
     const q = _troca.returned[i.saleItemId] || 0;
     const available = i.availableQuantity ?? i.quantity;
     return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #f2f2f7;">
       <div style="flex:1;min-width:0;"><div style="font-weight:600;font-size:13px;color:#1d1d1f;">${escPreco(i.productName)}</div><div style="font-size:11px;color:#6e6e73;">${i.size ? 'tam ' + escPreco(i.size) + ' · ' : ''}${fmt(i.unitPrice)} · vendido ${i.quantity}x${i.returnedQuantity ? ' · disponível para devolver: ' + available : ''}</div></div>
       <div style="display:flex;align-items:center;gap:6px;">
-        <button ${locked || (q === 0 ? 'disabled' : '')} onclick="trocaRetQty('${i.saleItemId}',-1,${available})" style="width:36px;height:36px;color:#1d1d1f;border-radius:8px;border:1px solid #ddd;background:#fff;font-size:17px;cursor:pointer;">−</button>
+        <button ${lockedRet || (q === 0 ? 'disabled' : '')} onclick="trocaRetQty('${i.saleItemId}',-1,${available})" style="width:36px;height:36px;color:#1d1d1f;border-radius:8px;border:1px solid #ddd;background:#fff;font-size:17px;cursor:pointer;">−</button>
         <span style="min-width:20px;text-align:center;font-weight:800;${q ? 'color:#E5571E;' : 'color:#bbb;'}">${q}</span>
-        <button ${locked || (q >= available ? 'disabled' : '')} onclick="trocaRetQty('${i.saleItemId}',1,${available})" style="width:36px;height:36px;color:#1d1d1f;border-radius:8px;border:1px solid #ddd;background:#fff;font-size:17px;cursor:pointer;">+</button>
+        <button ${lockedRet || (q >= available ? 'disabled' : '')} onclick="trocaRetQty('${i.saleItemId}',1,${available})" style="width:36px;height:36px;color:#1d1d1f;border-radius:8px;border:1px solid #ddd;background:#fff;font-size:17px;cursor:pointer;">+</button>
       </div>
     </div>`;
   }).join('');
@@ -2759,10 +2797,13 @@ function renderTrocaModal() {
       <div style="font-weight:800;font-size:16px;">🔄 Troca — cupom #${c.number}</div>
       <button onclick="closeFiscalModal()" style="background:#eee;border:none;border-radius:50%;width:32px;height:32px;font-size:18px;cursor:pointer;">×</button>
     </div>
-    <div style="font-size:12px;color:#6e6e73;margin-bottom:8px;">Compra original de ${fmt(c.totalValue || 0)} · ${new Date(c.createdAt).toLocaleDateString('pt-BR')}</div>
+    <div style="font-size:12px;color:#6e6e73;margin-bottom:8px;">Compra original de ${fmt(c.totalValue || 0)} · ${new Date(c.createdAt).toLocaleDateString('pt-BR')}${outraLoja ? ' · <b style="color:#1455b8;">comprado em ' + escPreco(c.storeName || 'outra loja') + '</b> (a devolução sai no CNPJ de lá; o cupom novo, aqui)' : ''}</div>
     <div style="font-weight:800;font-size:13px;margin:10px 0 2px;">1) O que o cliente DEVOLVEU</div>
     ${retHtml}
     ${Object.keys(_troca.returned).length ? '' : '<div role="status" style="padding:8px;background:#fff8e6;color:#895200;border-radius:8px;font-size:13px;">Selecione no botão + a quantidade que o cliente devolveu.</div>'}
+    ${!_troca.dev && !_troca.retryIds ? `<button ${Object.keys(_troca.returned).length ? '' : 'disabled'} onclick="trocaLancarDevolucao()" style="width:100%;margin-top:10px;padding:13px;border:none;border-radius:11px;background:${Object.keys(_troca.returned).length ? '#E5571E' : '#ccc'};color:#fff;font-weight:800;font-size:15px;cursor:pointer;">➡️ Lançar a devolução e escolher o produto novo</button>` : ''}
+    <div id="trocaDevStatus" style="margin-top:8px;">${trocaDevStatusHtml()}</div>
+    ${!_troca.dev && !_troca.retryIds ? '' : `
     <div style="font-weight:800;font-size:13px;margin:14px 0 6px;">2) O que o cliente LEVOU (bipe)</div>
     <div style="display:flex;gap:6px;">
       <input id="trocaBipeInput" ${locked} placeholder="Bipe / digite o código de barras" style="flex:1;min-width:0;padding:11px;color:#1d1d1f;background:#fff;border:1px solid #ddd;border-radius:9px;font-size:16px;" onkeydown="if(event.key==='Enter'){event.preventDefault();trocaBipe();}">
@@ -2780,7 +2821,7 @@ function renderTrocaModal() {
     <div id="trocaPaymentDetails"></div>
     <div id="trocaCpfWrap"></div>
     <button id="trocaEmitBtn" disabled onclick="emitTroca()" style="width:100%;margin-top:14px;padding:15px;border:none;border-radius:12px;background:#ccc;color:#fff;font-weight:800;font-size:16px;">${btnLabel}</button>
-    <div style="font-size:11px;color:#8e8e93;margin-top:8px;text-align:center;">Sai a nota de devolução do que voltou + o cupom novo do que levou (a diferença entra na forma de pagamento).</div>
+    <div style="font-size:11px;color:#8e8e93;margin-top:8px;text-align:center;">O cupom novo usa a devolução como crédito; a diferença entra na forma de pagamento.</div>`}
   `);
   trocaUpdateAmounts();
 }
@@ -2803,15 +2844,24 @@ async function emitTroca() {
     return;
   }
   _troca.cpf = _cpfTroca;
+  if (!_troca.retryIds) {
+    if (!_troca.dev) { alert('Lance a devolução primeiro.'); return; }
+    if (_troca.dev.status === 'emitindo') {
+      _troca.busy = true; renderTrocaModal();
+      const b0 = document.getElementById('trocaEmitBtn'); if (b0) { b0.disabled = true; b0.textContent = '⏳ Terminando a devolução…'; }
+      await _troca.dev.promise;
+      _troca.busy = false;
+    }
+    if (_troca.dev.status !== 'ok') { alert(_troca.dev.status === 'pendente' ? 'A devolução está aguardando confirmação da SEFAZ. Consulte o documento antes de emitir.' : 'A devolução não saiu: ' + (_troca.dev.error || '') + '\nToque em "Tentar de novo".'); renderTrocaModal(); return; }
+  }
   _troca.busy = true;
   renderTrocaModal();
   const btn = document.getElementById('trocaEmitBtn');
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ Emitindo devolução + cupom na SEFAZ…'; }
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Emitindo o cupom novo na SEFAZ…'; }
   const body = {
-    storeId: activeStore.id,
-    originalDocId: _troca.orig.docId,
-    returned: Object.entries(_troca.returned).map(([saleItemId, qty]) => ({ saleItemId, qty })),
+    ...trocaDevBody(_troca),
     newItems: _troca.novos.map(n => ({ barcode: n.barcode, qty: n.qty, size: n.size })),
+    devolucaoDocId: _troca.dev && _troca.dev.docId,
   };
   if (t.manual) body.diffAmount = t.diff;
   if (_cpfTroca.length === 11 || _cpfTroca.length === 14) body.customerCpf = _cpfTroca;

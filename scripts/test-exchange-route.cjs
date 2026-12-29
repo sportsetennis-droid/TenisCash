@@ -273,5 +273,33 @@ function verifyAmounts(f, result, expected, auth = null) {
     const f = fixture(), r = await f.run({ newStoreId: 'store7', diffAmount: 100 }, { userRole: 'seller', authUser: { storeId: 'store' } });
     assert.equal(r.status, 403); assert.equal(f.state.calls.length, 0);
   });
+  await check('return first (onlyReturn), then the new cupom reuses it without a second return', async () => {
+    const f = fixture();
+    const r1 = await f.run({ onlyReturn: true, newStoreId: 'store7', newItems: [], diffPayment: undefined });
+    assert.equal(r1.ok, true, JSON.stringify(r1)); assert.equal(r1.step, 'devolucao'); assert.ok(r1.devolucaoDocId);
+    assert.equal(money(r1.credito), money(711.11));
+    assert.equal(f.state.calls.filter(c => c.kind === 'return').length, 1); assert.equal(f.state.calls.filter(c => c.kind === 'sale').length, 0);
+    assert.equal(f.state.sales.length, 1, 'no new sale yet');
+    assert.equal(f.state.moves.filter(m => m.type === 'exchange_return').reduce((n, m) => n + m.quantity, 0), 1);
+    const again = await f.run({ onlyReturn: true, newStoreId: 'store7', newItems: [], devolucaoDocId: r1.devolucaoDocId });
+    assert.equal(again.devolucaoDocId, r1.devolucaoDocId); assert.equal(f.state.calls.filter(c => c.kind === 'return').length, 1);
+    const r2 = await f.run({ newStoreId: 'store7', diffAmount: 100, devolucaoDocId: r1.devolucaoDocId });
+    const result = verifyAmounts(f, r2, 811.11);
+    assert.equal(f.state.calls.filter(c => c.kind === 'return').length, 1, 'return emitted once');
+    assert.equal(result.cupom.issuerId, 'issuer7'); assert.equal(r2.devolucao.docId, r1.devolucaoDocId);
+    const r3 = await f.run({ newStoreId: 'store7', diffAmount: 100, devolucaoDocId: r1.devolucaoDocId, saleId: r2.saleId });
+    assert.equal(r3.alreadyEmitted, true);
+    const r4 = await f.run({ newStoreId: 'store7', diffAmount: 50, devolucaoDocId: r1.devolucaoDocId, saleId: r2.saleId });
+    assert.equal(r4.status, 409, 'after the sale exists the agreed values are locked');
+  });
+  await check('seller of the store where the exchange happens may exchange a cupom of another store', async () => {
+    const f = fixture(), r = await f.run({ onlyReturn: true, newStoreId: 'store7', newItems: [] }, { userRole: 'seller', authUser: { storeId: 'store7' } });
+    assert.equal(r.ok, true, JSON.stringify(r));
+  });
+  await check('exchange between companies (Baratão LOJA01 x Sports & Tennis) is refused', async () => {
+    const f = fixture(); f.state.stores[1].code = 'LOJA01';
+    const r = await f.run({ onlyReturn: true, newStoreId: 'store7', newItems: [] });
+    assert.equal(r.status, 400); assert.equal(f.state.calls.length, 0);
+  });
   console.log('PASS all ' + passed + ' isolated exchange route cases; no network, real database or fiscal emission');
 })().catch(error => { console.error(error.stack); process.exitCode = 1; });
