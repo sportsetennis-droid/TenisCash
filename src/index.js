@@ -584,6 +584,8 @@ app.get(['/rh', '/rh/'], (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
   res.sendFile(require('path').join(__dirname, '..', 'public', 'rh.html'), { cacheControl: false });
 });
+// Prévia da nova página inicial da loja online (só leitura, não altera a Nuvemshop) — dono 29/12/2026
+app.use('/previa-site', require('./routes/previaSite'));
 app.get(['/vagas', '/trabalhe-conosco'], (req, res) => {
   res.removeHeader('X-Frame-Options');
   res.setHeader('Content-Security-Policy', "frame-ancestors 'self' https://sportsetennis.com.br https://www.sportsetennis.com.br");
