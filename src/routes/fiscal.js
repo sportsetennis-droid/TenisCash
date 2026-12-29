@@ -321,20 +321,30 @@ router.post('/troca', async (req, res) => {
   const retryState = {};
   let pendingReturnId = null;
   try {
-    const { storeId, originalDocId, returned, newItems, diffAmount, diffPayment, devolucaoDocId, saleId, customerCpf, customerName } = req.body || {};
+    const { storeId, newStoreId, originalDocId, returned, newItems, diffAmount, diffPayment, devolucaoDocId, saleId, customerCpf, customerName } = req.body || {};
     if (!storeId || !originalDocId) return res.status(400).json({ error: 'storeId e originalDocId obrigatórios' });
     if (!Array.isArray(returned) || !returned.length) return res.status(400).json({ error: 'Marque o que o cliente devolveu' });
     if (!Array.isArray(newItems) || !newItems.length) return res.status(400).json({ error: 'Bipe o que o cliente levou' });
     const requestSnapshot = exchangeRequest({ returned, newItems, diffAmount });
     if (['seller', 'store'].includes(req.userRole)) {
       const allowedStores = [req.authUser?.storeId, ...(req.authUser?.storeIds || [])].filter(Boolean);
-      if (!allowedStores.includes(storeId)) return res.status(403).json({ error: 'Loja não autorizada para este operador' });
+      if (!allowedStores.includes(storeId) || (newStoreId && !allowedStores.includes(newStoreId))) return res.status(403).json({ error: 'Loja não autorizada para este operador' });
     }
 
     const store = await prisma.store.findUnique({ where: { id: storeId }, include: { fiscalIssuer: true } });
     const issuer = store?.fiscalIssuer;
     if (!issuer?.active) return res.status(400).json({ error: 'Loja sem emissor fiscal ativo' });
     if (!store.fiscalAgentEnabled || !store.fiscalAgentUrl || !store.fiscalAgentToken) return res.status(400).json({ error: 'Loja sem agente fiscal configurado' });
+    // Troca em OUTRA loja (dono 29/12/2026: comprou na 06, trocou na 07): a devolução sai no CNPJ que vendeu
+    // (storeId) e o devolvido volta para o estoque dela; a venda nova, a baixa e o cupom novo saem na loja
+    // onde o cliente levou o produto e pagou a diferença (newStoreId) — cada filial é um estabelecimento.
+    let saleStore = store;
+    if (newStoreId && newStoreId !== storeId) {
+      saleStore = await prisma.store.findUnique({ where: { id: newStoreId }, include: { fiscalIssuer: true } });
+      if (!saleStore?.fiscalIssuer?.active) return res.status(400).json({ error: 'Loja da venda nova sem emissor fiscal ativo' });
+      if (!saleStore.fiscalAgentEnabled || !saleStore.fiscalAgentUrl || !saleStore.fiscalAgentToken) return res.status(400).json({ error: 'Loja da venda nova sem agente fiscal configurado' });
+    }
+    const saleIssuer = saleStore.fiscalIssuer;
 
     const origDoc = await prisma.fiscalDocument.findUnique({ where: { id: originalDocId } });
     if (!origDoc || origDoc.docType !== 'NFCE' || origDoc.status !== 'authorized' || !origDoc.accessKey) {
@@ -367,7 +377,7 @@ router.post('/troca', async (req, res) => {
     let newSale = saleId
       ? await prisma.sale.findUnique({ where: { id: saleId }, include: { items: true } })
       : (exchangeSaleKey ? await prisma.sale.findUnique({ where: { idemKey: exchangeSaleKey }, include: { items: true } }) : null);
-    if (saleId && (!newSale || newSale.storeId !== store.id || (newSale.idemKey !== exchangeSaleKey && savedExchange?.saleId !== newSale.id))) {
+    if (saleId && (!newSale || newSale.storeId !== saleStore.id || (newSale.idemKey !== exchangeSaleKey && savedExchange?.saleId !== newSale.id))) {
       return res.status(409).json({ error: 'A venda informada não pertence a esta troca e loja' });
     }
     if (newSale) retryState.saleId = newSale.id;
@@ -431,7 +441,7 @@ router.post('/troca', async (req, res) => {
     const { newTotal, diff, credit, vale, ...pricingAudit } = pricing;
     delete pricingAudit.items;
     const exchangeAudit = {
-      originalDocId, originalSaleId: origSale.id, storeId: store.id,
+      originalDocId, originalSaleId: origSale.id, storeId: store.id, saleStoreId: saleStore.id,
       returned: requestSnapshot.returned, request: requestSnapshot, catalogItems,
       returnPrices: retItems.map(r => ({ saleItemId: r.saleItem.id, qty: r.qty, total: r.total, unitPrice: r.unitPrice })),
       pricing: { ...pricingAudit, newTotal, diff, credit, vale },
@@ -443,7 +453,7 @@ router.post('/troca', async (req, res) => {
     if (newSale) {
       const key = item => [item.productSizeId, item.quantity, r2(item.unitPrice), r2(item.totalPrice)].join('|');
       const expected = newResolved.map(n => key({ productSizeId: n.ps.id, quantity: n.qty, unitPrice: n.price, totalPrice: r2(n.qty * n.price) })).sort();
-      if (newSale.storeId !== store.id || newSale.status !== 'completed' || r2(newSale.totalAmount) !== newTotal
+      if (newSale.storeId !== saleStore.id || newSale.status !== 'completed' || r2(newSale.totalAmount) !== newTotal
         || JSON.stringify(newSale.items.map(key).sort()) !== JSON.stringify(expected)) {
         return res.status(409).json({ error: 'Produtos ou valores diferentes da venda de troca já registrada' });
       }
@@ -475,7 +485,7 @@ router.post('/troca', async (req, res) => {
       // Auth/NSU opcional (igual ao cupom normal): se vier entra na nota, senão emite sem cAut.
       const _dpAuth = paymentAuthCode;
       if (_dpAuth) {
-        const _nsuDup = await prisma.fiscalDocument.findFirst({ where: { issuerId: issuer.id, paymentAuthCode: _dpAuth, docType: 'NFCE', status: { in: ['authorized', 'processing'] }, ...(newSale ? { OR: [{ saleId: null }, { saleId: { not: newSale.id } }] } : {}) } });
+        const _nsuDup = await prisma.fiscalDocument.findFirst({ where: { issuerId: saleIssuer.id, paymentAuthCode: _dpAuth, docType: 'NFCE', status: { in: ['authorized', 'processing'] }, ...(newSale ? { OR: [{ saleId: null }, { saleId: { not: newSale.id } }] } : {}) } });
         if (_nsuDup) return res.status(409).json({ error: 'NSU/código ' + _dpAuth + ' já foi usado no cupom #' + _nsuDup.number });
       }
       payments.push({ tPag: dp.tPag, valor: diff, tBand: dp.cardBrand, cAut: _dpAuth || undefined, acquirerKey: isCard ? (dp.acquirerKey || 'STONE') : dp.acquirerKey, tpIntegra: 2 });
@@ -593,7 +603,7 @@ router.post('/troca', async (req, res) => {
       newSale = await prisma.$transaction(async (tx) => {
         const created = await tx.sale.create({
           data: {
-            sellerId: req.userId, storeId: store.id, totalAmount: newTotal,
+            sellerId: req.userId, storeId: saleStore.id, totalAmount: newTotal,
             idemKey: 'exchange:' + devDoc.id,
             paymentMethod: diff > 0 ? (TPAG_TO_SALEPAY[diffPayment.tPag] || 'other') : 'troca',
             status: 'completed', tcUsed: 0, tcEarned: 0,
@@ -605,7 +615,7 @@ router.post('/troca', async (req, res) => {
         });
         for (const item of created.items) {
           await applyStoreStockDelta(tx, {
-            storeId: store.id,
+            storeId: saleStore.id,
             productSizeId: item.productSizeId,
             saleId: created.id,
             saleItemId: item.id,
@@ -631,11 +641,11 @@ router.post('/troca', async (req, res) => {
       if (existing) return { existing };
       const agreedPayment = diff > 0 ? TPAG_TO_SALEPAY[dp.tPag] : 'troca';
       if (newSale.paymentMethod !== agreedPayment) await tx.sale.update({ where: { id: newSale.id }, data: { paymentMethod: agreedPayment } });
-      const maxNfce = await tx.fiscalDocument.aggregate({ where: { issuerId: issuer.id, docType: 'NFCE', serie: issuer.nfceSerie || 1 }, _max: { number: true } });
-      const nextNumber = Math.max(issuer.nfceNextNumber || 1, (maxNfce._max.number || 0) + 1);
+      const maxNfce = await tx.fiscalDocument.aggregate({ where: { issuerId: saleIssuer.id, docType: 'NFCE', serie: saleIssuer.nfceSerie || 1 }, _max: { number: true } });
+      const nextNumber = Math.max(saleIssuer.nfceNextNumber || 1, (maxNfce._max.number || 0) + 1);
       const doc = await tx.fiscalDocument.create({
       data: {
-        issuerId: issuer.id, docType: 'NFCE', serie: issuer.nfceSerie || 1, number: nextNumber,
+        issuerId: saleIssuer.id, docType: 'NFCE', serie: saleIssuer.nfceSerie || 1, number: nextNumber,
         status: 'processing', totalValue: newTotal, saleId: newSale.id,
         productIds: newResolved.map(n => n.product.sku || n.product.id),
         emittedById: req.userId,
@@ -660,8 +670,8 @@ router.post('/troca', async (req, res) => {
     const nNF = cupomDoc.number;
     retryState.documentId = cupomDoc.id;
 
-    const cupomResult = await agentClient.emitNFCe(store, {
-      issuer, nNF,
+    const cupomResult = await agentClient.emitNFCe(saleStore, {
+      issuer: saleIssuer, nNF,
       items: newResolved.map(n => ({ sku: n.product.sku || n.product.id, name: n.product.name, ncm: (n.product.ncm && /^\d{8}$/.test(n.product.ncm)) ? n.product.ncm : '64041100', cfop: '5102', unidade: 'UN', qty: n.qty, unitPrice: n.price })),
       payments,
       customer: _docCliOk ? { cpfCnpj: _docCli, name: customerName || null } : undefined,
@@ -689,7 +699,7 @@ router.post('/troca', async (req, res) => {
         response: { status: cupomResult.status, motivo: cupomResult.motivo, troca: { ...exchangeAudit, devolucaoDocId: devDoc.id, saleId: newSale.id, credit, diff } },
       },
     });
-    await prisma.fiscalIssuer.update({ where: { id: issuer.id }, data: { nfceNextNumber: nNF + 1 } });
+    await prisma.fiscalIssuer.update({ where: { id: saleIssuer.id }, data: { nfceNextNumber: nNF + 1 } });
     if (newSale) require('../ai/rede/ganchos').vendaRegistrada(newSale.id);
 
     res.json({
