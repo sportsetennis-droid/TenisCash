@@ -11,7 +11,7 @@
 //   • troca / garantia: pergunta a loja + o caso e passa pro vendedor de turno
 //   • nossas lojas: endereço, mapa, WhatsApp e Instagram de cada loja
 // "Quero comprar" (dono 29/12/2026): manda o WhatsApp de cada loja para o
-// cliente tocar e comprar com a loja (sem nome de vendedor: dono 29/12).
+// cliente tocar e comprar com a loja, com os vendedores que estão nela hoje.
 // Não atende a compra por aqui e não manda endereço.
 //
 // SEGURANÇA/LGPD (2ª via): o cliente informa data + valor total da compra; cupom
@@ -304,28 +304,38 @@ function lojasText() {
 
 // "Quero comprar" (dono 29/12/2026): "quero direcionar a pessoa para comprar na loja, não quero
 // atender a pessoa por aqui". Lista as lojas com o link do WhatsApp de cada uma. Sem endereço (ele quer
-// comprar pelo WhatsApp) e sem nome de vendedor (dono 29/12: "tira o nome").
+// comprar pelo WhatsApp). Vendedores = escala de hoje sem quem está de folga; loja sem escala lançada vai sem nome.
 function waDigits(raw) {
   let d = String(raw || '').replace(/\D/g, '');
   if (d.length === 10 || d.length === 11) d = '55' + d;
   return d.length >= 12 && d.length <= 13 ? d : null;
 }
+function nomesHumanos(list) {
+  return list.length <= 1 ? list.join('') : list.slice(0, -1).join(', ') + ' e ' + list[list.length - 1];
+}
 async function comprarLojas() {
   // WhatsApp: o da bio de cada loja; se faltar, o telefone cadastrado da loja no TenisCash.
   const cadastro = await prisma.store.findMany({ where: { code: { in: LOJAS_FISICAS.map((l) => l.code) } }, select: { code: true, phone: true } }).catch(() => []);
   const telLoja = new Map(cadastro.map((c) => [c.code, waDigits(c.phone)]));
-  return LOJAS_FISICAS.map((l) => ({ code: l.code, nome: l.nome, whatsapp: waDigits(l.whatsapp) || telLoja.get(l.code) || null, instagram: l.instagram }));
+  let hoje = null;
+  try { hoje = await require('./agendaDaily').buildDay(prisma); } catch (e) { console.warn('[wa-funcoes] escala do dia:', e.message); }
+  return LOJAS_FISICAS.map((l) => {
+    const st = hoje && !hoje.generalHoliday ? hoje.stores.find((x) => x.code === l.code) : null;
+    const vendedores = st ? [...new Set(st.people.map((p) => p.name).filter(Boolean))] : [];
+    return { code: l.code, nome: l.nome, whatsapp: waDigits(l.whatsapp) || telLoja.get(l.code) || null, instagram: l.instagram, vendedores };
+  });
 }
 async function comprarText(pushName) {
   const lojas = await comprarLojas();
   const msg = encodeURIComponent('Oi! Quero comprar.');
   const blocos = lojas.map((l, i) => {
     const linhas = [(i + 1) + '. *Sports & Tennis ' + l.nome + '*'];
+    if (l.vendedores.length) linhas.push('👤 Hoje: ' + nomesHumanos(l.vendedores));
     if (l.whatsapp) linhas.push('💬 https://wa.me/' + l.whatsapp + '?text=' + msg);
     else if (l.instagram) linhas.push('📸 instagram.com/' + l.instagram);
     return linhas.join('\n');
   });
-  return 'Que bom' + oiNome(pushName) + '! 🛍️ Escolha a loja e fale direto com ela: é só tocar no link.\n\n' +
+  return 'Que bom' + oiNome(pushName) + '! 🛍️ Escolha a loja e fale direto com quem está lá hoje: é só tocar no link.\n\n' +
     blocos.join('\n\n');
 }
 
