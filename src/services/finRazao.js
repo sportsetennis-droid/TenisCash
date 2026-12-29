@@ -71,7 +71,8 @@ async function naturezas(prisma) {
 
 async function fornecedoresNfe(prisma) {
   const rows = await prisma.$queryRawUnsafe(`SELECT DISTINCT regexp_replace(COALESCE("issuerCnpj",''), '\\D', '', 'g') AS cnpj FROM "XmlFiscalDocument" WHERE "docType" = 'entrada'`);
-  return new Set(rows.map((r) => r.cnpj).filter((c) => c && c.length === 14 && !c.startsWith(GRUPO_RAIZ_CNPJ)));
+  // Raiz do CNPJ (8 dígitos) = a mesma empresa: paga-se a matriz, a NF-e vem da filial (ex.: Alpar/Adidas).
+  return new Set(rows.map((r) => r.cnpj).filter((c) => c && c.length === 14 && !c.startsWith(GRUPO_RAIZ_CNPJ)).map((c) => c.slice(0, 8)));
 }
 
 async function funcionarios(prisma) {
@@ -90,7 +91,7 @@ function regraDaLinha(l, ctx) {
   if (l.movimento === 'credito' && (cl === 'cartao' || cl === 'pix')) return { code: '01.01', regra: cl === 'cartao' ? 'recebimento-cartao' : 'recebimento-pix' };
   const chave = chaveFavorecido(l);
   if (chave && ctx.regras[chave]) return { natureId: ctx.regras[chave], regra: 'regra-salva' };
-  if (l.movimento === 'debito' && doc.length === 14 && ctx.fornecedores.has(doc)) return { code: '03.01', regra: 'fornecedor-nfe' };
+  if (l.movimento === 'debito' && doc.length === 14 && ctx.fornecedores.has(doc.slice(0, 8))) return { code: '03.01', regra: 'fornecedor-nfe' };
   if (l.movimento === 'debito') {
     const n = norm(l.contraparte);
     for (const [re, code] of POR_NOME) if (re.test(n)) return { code, regra: 'nome' };
@@ -174,10 +175,10 @@ async function lancamentos(prisma, { storeId, de, ate, status, q, limit }) {
     FROM "FinExtratoLinha" e LEFT JOIN "Store" s ON s."id" = e."storeId" LEFT JOIN "FinNature" n ON n."id" = e."natureId"
     WHERE ${where.join(' AND ')} ORDER BY e."dataHora" DESC LIMIT ${lim}`, ...params);
   const [cont] = await prisma.$queryRawUnsafe(`SELECT COUNT(*)::int total, SUM(CASE WHEN n."code" = '99.99' OR e."natureId" IS NULL THEN 1 ELSE 0 END)::int aclassificar,
-      SUM(CASE WHEN (n."code" = '99.99' OR e."natureId" IS NULL) THEN e."valorCents" ELSE 0 END)::bigint "aclassificarCents"
+      SUM(CASE WHEN (n."code" = '99.99' OR e."natureId" IS NULL) AND e."movimento" = 'debito' THEN e."valorCents" ELSE 0 END)::bigint "aclassificarCents"
     FROM "FinExtratoLinha" e LEFT JOIN "FinNature" n ON n."id" = e."natureId"
     WHERE e."dataHora" >= $1 AND e."dataHora" < $2 AND COALESCE(e."regra",'') <> 'bloqueio'` + (storeId ? ` AND e."storeId" = $3` : ''), ...params.slice(0, storeId ? 3 : 2));
-  return { linhas: rows, total: cont.total, aClassificar: cont.aclassificar, aClassificarCents: Number(cont.aClassificarCents || 0) };
+  return { linhas: rows, total: cont.total, aClassificar: cont.aclassificar, aClassificarCents: Number(cont.aclassificarCents || 0) };
 }
 
 // Taxas por loja tiradas do próprio extrato.
