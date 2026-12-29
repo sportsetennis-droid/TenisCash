@@ -221,6 +221,37 @@ async function taxasPorLoja(prisma, { ini, fim, storeIds }) {
   return out;
 }
 
+// Comissão de cada venda pela regra da folha (src/services/payroll): a alíquota depende do total do
+// vendedor no MÊS inteiro (1% até R$ 20 mil, 2% acima; camisas S&T 4% acima de R$ 5 mil), então
+// soma o mês todo de cada vendedor e reparte a comissão do mês pelas vendas, pelo valor de cada uma.
+async function comissoesPelaRegra(prisma, { vendas, ini, fim }) {
+  const out = new Map();
+  const sellers = [...new Set(vendas.map((v) => v.sellerId).filter(Boolean))];
+  if (!sellers.length) return out;
+  const { computeOn } = require('./payroll/commission');
+  const { SEED_COMMISSION_RULE, resolveCommissionRule } = require('./payroll/params');
+  let rules = await prisma.payrollCommissionRule.findMany().catch(() => []);
+  if (!rules.length) rules = [SEED_COMMISSION_RULE];
+  const m0 = DIA(ini).slice(0, 7); const m1 = DIA(new Date(fim.getTime() - 1)).slice(0, 7);
+  const desde = new Date(m0 + '-01T00:00:00-03:00');
+  const [y, m] = m1.split('-').map(Number);
+  const ate = new Date(new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10) + 'T00:00:00-03:00');
+  const todas = await prisma.sale.findMany({
+    where: { sellerId: { in: sellers }, status: 'completed', createdAt: { gte: desde, lt: ate } },
+    select: { id: true, sellerId: true, storeId: true, status: true, totalAmount: true, createdAt: true, items: { select: { brand: true, category: true, productName: true, totalPrice: true } } },
+  });
+  const grupos = new Map();
+  for (const v of todas) { const k = v.sellerId + '|' + MES(v.createdAt); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(v); }
+  for (const [k, lista] of grupos) {
+    const [sellerId, mes] = k.split('|');
+    const rule = resolveCommissionRule(rules, { onDay: mes + '-15', userId: sellerId, storeId: lista[0].storeId, issuerId: null }) || SEED_COMMISSION_RULE;
+    const r = computeOn(lista, rule.config || {});
+    if (!r.totalCents || !r.commissionCents) continue;
+    for (const v of lista) out.set(v.id, Math.round(r.commissionCents * Math.round((v.totalAmount || 0) * 100) / r.totalCents));
+  }
+  return out;
+}
+
 // Lucro de cada venda, por vendedor, por loja e o resultado do período.
 async function lucro(prisma, { storeId, de, ate, limiteVendas }) {
   await ensureSchema(prisma);
@@ -240,6 +271,12 @@ async function lucro(prisma, { storeId, de, ate, limiteVendas }) {
   });
   const storeIds = [...new Set(vendas.map((v) => v.storeId).filter(Boolean))];
   const taxas = await taxasPorLoja(prisma, { ini, fim, storeIds });
+  // Loja sem base de cartão no extrato: média (mediana) das outras lojas Sports & Tennis (o contrato
+  // Stone é do grupo). Baratão é outra empresa e não entra na média. A tela mostra de onde veio.
+  const baseST = Object.entries(taxas).filter(([sid, t]) => t.cartaoPct != null && storeById[sid]?.code !== 'LOJA01').map(([, t]) => t.cartaoPct).sort((a, b) => a - b);
+  const medST = baseST.length ? baseST[Math.floor(baseST.length / 2)] : null;
+  for (const [sid, t] of Object.entries(taxas)) if (t.cartaoPct == null && medST != null) { t.cartaoPct = medST; t.cartaoOrigem = 'média das outras lojas'; }
+  const comissaoPorVenda = await comissoesPelaRegra(prisma, { vendas, ini, fim });
   const c = (n) => Math.round((Number(n) || 0) * 100);
   const linhaVenda = (v) => {
     let custo = 0; let semCusto = 0;
@@ -253,7 +290,8 @@ async function lucro(prisma, { storeId, de, ate, limiteVendas }) {
     const pm = String(v.paymentMethod || '').toLowerCase();
     const pct = pm === 'pix' ? t.pixPct : (pm === 'credit_card' || pm === 'debit_card') ? t.cartaoPct : 0;
     const taxa = Math.round(receita * (pct || 0));
-    const comissao = v.commissions.reduce((s, x) => s + c(x.amount), 0);
+    const gravada = v.commissions.reduce((s, x) => s + c(x.amount), 0);
+    const comissao = gravada > 0 ? gravada : (comissaoPorVenda.get(v.id) || 0);
     const lucroV = receita - custo - taxa - comissao;
     return { id: v.id, data: v.createdAt, loja: storeById[v.storeId]?.code || null, storeId: v.storeId, vendedor: v.seller?.name || '—', sellerId: v.sellerId,
       pagamento: v.paymentMethod, itens: v.items.map((i) => (i.quantity || 1) + 'x ' + i.productName).join(' · '),
@@ -294,7 +332,7 @@ async function lucro(prisma, { storeId, de, ate, limiteVendas }) {
     periodo: { de: DIA(ini), ate: DIA(new Date(fim.getTime() - 1)) },
     taxas: Object.fromEntries(Object.entries(taxas).map(([sid, t]) => [storeById[sid]?.code || sid, {
       pixPct: t.pixPct == null ? null : Math.round(t.pixPct * 10000) / 100,
-      cartaoPct: t.cartaoPct == null ? null : Math.round(t.cartaoPct * 10000) / 100, cartaoDias: t.cartaoDias,
+      cartaoPct: t.cartaoPct == null ? null : Math.round(t.cartaoPct * 10000) / 100, cartaoDias: t.cartaoDias, cartaoOrigem: t.cartaoOrigem || null,
     }])),
     total: { ...tot, margemPct: tot.receita ? Math.round((tot.lucro / tot.receita) * 1000) / 10 : null },
     porVendedor, porLoja, despesas, resultado,
