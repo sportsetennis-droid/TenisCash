@@ -553,6 +553,19 @@ router.put('/seller-phone/:userId', async (req, res) => {
 });
 
 // Envia ao vendedor o link pessoal para preencher a escala do mês (data, entrada, saída, intervalo).
+// Tira o vendedor da escala que ele mesmo informou (link "minha escala"), de hoje em diante.
+// Dono 29/12/2026: quem saiu da empresa não pode aparecer escalado. Dias passados ficam (histórico).
+router.delete('/self-shifts/:userId', async (req, res) => {
+  try {
+    const sellerId = String(req.params.userId);
+    const today = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+    await require('../services/selfSchedule').ensureSchema(prisma);
+    const removed = await prisma.$executeRaw`DELETE FROM "SellerSelfShift" WHERE "sellerId" = ${sellerId} AND "date" >= ${today}`;
+    console.log('[schedule/self-shifts] removidos', removed, 'dias de', sellerId, 'por', req.userId);
+    res.json({ ok: true, removed });
+  } catch (err) { console.error('[schedule/self-shifts:delete]', err); res.status(500).json({ error: err.message }); }
+});
+
 router.post('/escala-link/:userId', async (req, res) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: String(req.params.userId) }, select: { id: true, role: true, active: true, name: true, phone: true } });
