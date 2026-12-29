@@ -682,4 +682,10 @@ function getHotLeads(minScore = 3) {
   return leads.sort((a, b) => b.score - a.score || b.ratedAt - a.ratedAt);
 }
 
-module.exports = { pushHistory, getAttendantReply, isEnabled, isProfileEnabled, clearSession, ehBaratao, PROFILES, getHotLeads, isMainRoboOn, setRoboSwitch, refreshRoboSwitch };
+// Estoque para o agente do treino (mesma busca e mesmo resumo da IA de atendimento, perfil S&T).
+async function buscarProdutosParaAgente(q) {
+  const r = await searchProductsForAI(String(q || ''));
+  return resumoProdutos(r, { isGroup: false, profile: getProfile('st') });
+}
+
+module.exports = { buscarProdutosParaAgente, pushHistory, getAttendantReply, isEnabled, isProfileEnabled, clearSession, ehBaratao, PROFILES, getHotLeads, isMainRoboOn, setRoboSwitch, refreshRoboSwitch };

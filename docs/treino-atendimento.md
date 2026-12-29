@@ -16,6 +16,15 @@ Decisão do Douglas, 29/12/2026: a IA de atendimento só responde ao cliente com
    - **`TREINO OFF` / `TREINO ON` / `TREINO STATUS`** → desliga, liga ou mostra quantas propostas esperam e quanto ela já aprendeu.
 4. Se o cliente escreve de novo antes da aprovação, a mensagem entra no mesmo número e a proposta é refeita.
 
+## Quem escreve as propostas: o Claude do plano do dono, de 15 em 15 minutos
+
+Decisão do Douglas, 29/12/2026: sem saldo de API nem outra IA. Uma tarefa agendada no notebook dele acorda o Claude (Claude Code, plano que ele já paga) a cada 15 minutos:
+1. `node scripts/treino-agente.js fila` — se der `FILA VAZIA`, para na hora.
+2. Para cada mensagem: lê a política, as regras e as respostas aprovadas que vêm junto; se for produto, consulta `node scripts/treino-agente.js produtos "<modelo>"` (estoque real); se o item veio com `refazer`, segue o "como tem que ser" do dono.
+3. Grava com `node scripts/treino-agente.js proposta <id> <arquivo.json>` (`{"intencao","proposta"}`) — o TenisCash manda o cartão ao dono.
+
+No servidor: `TREINO_MOTOR` = `agente` (padrão) ou `ia` (usa a API). Rotas do agente: `/api/whatsapp/treino/agente/{fila,produtos,:id/proposta}`, protegidas pelo cabeçalho `x-guard` (segredo `ROUTE_GUARD_TREINO` em `C:/Users/dougl/.teniscash/route-guards.env`; no código só o sha256). O cartão chega com até 15 min de atraso; o notebook precisa estar ligado.
+
 ## Sem a IA (API sem crédito)
 
 Se o modelo não responde, o sistema não inventa proposta: reaproveita uma resposta já aprovada para mensagem parecida (60% das palavras em comum) ou avisa no cartão e pede `RESPONDE 12` + o texto exato. As regras continuam sendo gravadas e entram quando o modelo voltar.

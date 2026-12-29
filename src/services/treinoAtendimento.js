@@ -20,6 +20,11 @@ const { sendCustomMessage, sendEvolutionRaw } = require('../whatsapp');
 const { CEO } = require('../config/lojasContato');
 
 const CFG_KEY = 'wa_treino';
+// Quem escreve a proposta (dono 29/12/2026: "sem gastar nada externo, nem saldo de nada"):
+//   'agente' (padrão): o Claude do plano do dono, numa tarefa agendada no notebook dele, olha a fila
+//                       de 15 em 15 min (scripts/treino-agente.js). Fila vazia = nada a fazer.
+//   'ia': a API do modelo configurado no servidor (gasta saldo de API).
+function motor() { return String(process.env.TREINO_MOTOR || 'agente').toLowerCase() === 'ia' ? 'ia' : 'agente'; }
 const DEBOUNCE_MS = 8000;
 const MAX_REGRAS = 40;
 const MAX_EXEMPLOS = 15;
@@ -43,6 +48,9 @@ async function ensureSchema(db = prisma) {
     await db.$executeRawUnsafe(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = '${t}_sem_delete') THEN
       CREATE TRIGGER "${t}_sem_delete" BEFORE DELETE ON "${t}" FOR EACH ROW EXECUTE FUNCTION "treino_sem_delete"(); END IF; END $$`);
   }
+  // Propostas do motor próprio (lista de produtos "👟 *...") saíram antes do agente e estavam erradas:
+  // voltam pra fila para o agente reescrever (dono 29/12/2026).
+  await db.$executeRawUnsafe(`UPDATE "TreinoAtendimento" SET "status" = 'aguardando', "updatedAt" = NOW() WHERE "status" = 'pendente' AND "proposta" LIKE '👟 *%'`).catch(() => {});
   schemaOk = true;
 }
 
@@ -195,13 +203,19 @@ function receberCliente({ phone, text, pushName, replyJid }) {
 async function processarCliente({ phone, text, pushName, replyJid }) {
   await ensureSchema();
   // Cliente escreveu de novo com proposta ainda esperando o dono: junta e refaz a proposta.
-  const [aberto] = await prisma.$queryRawUnsafe(`SELECT * FROM "TreinoAtendimento" WHERE "phone" = $1 AND "status" = 'pendente' ORDER BY "id" DESC LIMIT 1`, phone);
+  const [aberto] = await prisma.$queryRawUnsafe(`SELECT * FROM "TreinoAtendimento" WHERE "phone" = $1 AND "status" IN ('pendente','aguardando') ORDER BY "id" DESC LIMIT 1`, phone);
   let item;
   if (aberto) {
     const junto = aberto.clienteTexto + '\n' + text;
     [item] = await prisma.$queryRawUnsafe(`UPDATE "TreinoAtendimento" SET "clienteTexto" = $2, "pushName" = COALESCE($3, "pushName"), "replyJid" = COALESCE($4, "replyJid"), "versao" = "versao" + 1, "updatedAt" = NOW() WHERE "id" = $1 RETURNING *`, aberto.id, junto, pushName || null, replyJid || null);
   } else {
     [item] = await prisma.$queryRawUnsafe(`INSERT INTO "TreinoAtendimento" ("phone","replyJid","pushName","clienteTexto") VALUES ($1,$2,$3,$4) RETURNING *`, phone, replyJid || null, pushName || null, text);
+  }
+  if (motor() === 'agente') {
+    // Vai pra fila: o agente escreve no próximo ciclo (até 15 min) e só então o cartão chega ao dono.
+    await prisma.$executeRawUnsafe(`UPDATE "TreinoAtendimento" SET "status" = 'aguardando', "updatedAt" = NOW() WHERE "id" = $1`, item.id);
+    console.log(`[treino] #${item.id} v${item.versao} de ${phone} na fila do agente`);
+    return;
   }
   const p = await proporResposta(item).catch((e) => { console.error('[treino] proposta:', e.message); return { intencao: '', proposta: '' }; });
   [item] = await prisma.$queryRawUnsafe(`UPDATE "TreinoAtendimento" SET "intencao" = $2, "proposta" = $3, "updatedAt" = NOW() WHERE "id" = $1 RETURNING *`, item.id, p.intencao, p.proposta);
@@ -227,7 +241,7 @@ async function aprovar(id, textoDoDono = null) {
   const item = await buscar(id);
   if (!item) return paraDono(`Não achei o treino #${id}.`);
   if (item.status === 'enviado') return paraDono(`O #${id} já foi enviado para ${item.pushName || 'o cliente'}.`);
-  if (item.status === 'refazendo') return paraDono(`O #${id} está sendo refeito. Espere a versão nova chegar para aprovar.`);
+  if (item.status === 'refazendo' || item.status === 'aguardando') return paraDono(`O #${id} ainda está sendo escrito/refeito. Espere o cartão chegar para aprovar.`);
   if (!textoDoDono && !item.proposta) return paraDono(`O #${id} está sem proposta. Responda *RESPONDE ${id}* + o texto exato.`);
   if (textoDoDono) await prisma.$executeRawUnsafe(`UPDATE "TreinoAtendimento" SET "proposta" = $2, "updatedAt" = NOW() WHERE "id" = $1 AND "status" = 'pendente'`, id, textoDoDono);
   // Trava: só um "OK" envia (dois OK seguidos não mandam em dobro).
@@ -263,6 +277,10 @@ async function reprovar(id, fala) {
   await prisma.$executeRawUnsafe(`INSERT INTO "TreinoLicao" ("treinoId","tipo","clienteTexto","resposta","regra") VALUES ($1,'regra',$2,$3,$4)`, id, item.clienteTexto, item.proposta, fala);
   const correcoes = Array.isArray(item.correcoes) ? item.correcoes : [];
   correcoes.push({ fala, proposta: item.proposta, ts: new Date().toISOString() });
+  if (motor() === 'agente') {
+    await prisma.$executeRawUnsafe(`UPDATE "TreinoAtendimento" SET "status" = 'aguardando', "versao" = "versao" + 1, "correcoes" = $2::jsonb, "updatedAt" = NOW() WHERE "id" = $1`, id, JSON.stringify(correcoes));
+    return paraDono(`Anotado e guardado como regra. Refaço o #${id} no próximo ciclo (até 15 min).`);
+  }
   const p = await proporResposta(item, fala).catch((e) => { console.error('[treino] refazer:', e.message); return { intencao: item.intencao, proposta: '' }; });
   const [novo] = await prisma.$queryRawUnsafe(`UPDATE "TreinoAtendimento" SET "status" = 'pendente', "intencao" = COALESCE(NULLIF($2,''), "intencao"), "proposta" = $3, "versao" = "versao" + 1, "correcoes" = $4::jsonb, "updatedAt" = NOW() WHERE "id" = $1 RETURNING *`,
     id, p.intencao, p.proposta, JSON.stringify(correcoes));
@@ -299,9 +317,57 @@ async function tratarDono(text) {
   return false;
 }
 
+// ---------- agente (tarefa agendada no notebook do dono) ----------
+async function instrucoesBase() {
+  const { regras, exemplos } = await licoes();
+  let lojas = '';
+  try { lojas = await require('./whatsappFunctions')._comprarText(''); } catch (e) { /* sem lista */ }
+  return {
+    politica: [
+      'Você escreve a resposta que vai para o cliente no WhatsApp da Sports & Tennis. O dono aprova antes de enviar.',
+      'Não vender por aqui: quem quer comprar recebe a lista das lojas com o WhatsApp de cada uma (campo lojas), para comprar direto com a loja.',
+      'Troca, garantia, 2ª via do cupom, endereço das lojas, site ou falar com o Founder & CEO: diga que é só escrever *menu*.',
+      'Nunca invente preço, tamanho, estoque, prazo ou condição. Produto: consulte o estoque (produtos) e só afirme o que veio de lá; tamanho só vale se estiver em tamanhos_em_loja.',
+      'Funcionário de loja é Vendedor (nunca consultor). Nunca cite o Baratão.',
+      'WhatsApp: mensagem curta (2 a 5 linhas), PT-BR informal, *negrito* do WhatsApp, no máximo 1 ou 2 emojis, sem tabela.',
+    ],
+    lojas,
+    regras,
+    exemplos,
+  };
+}
+
+async function fila() {
+  await ensureSchema();
+  const itens = await prisma.$queryRawUnsafe(`SELECT "id","pushName","clienteTexto","intencao","proposta","versao","correcoes","createdAt" FROM "TreinoAtendimento" WHERE "status" = 'aguardando' ORDER BY "id" LIMIT 20`);
+  if (!itens.length) return { itens: [] };
+  return {
+    itens: itens.map((i) => {
+      const corr = Array.isArray(i.correcoes) ? i.correcoes : [];
+      const ultima = corr.length ? corr[corr.length - 1] : null;
+      // refazer = a última ação foi uma reprovação dessa proposta
+      const refazer = ultima && ultima.proposta === i.proposta ? { propostaReprovada: ultima.proposta, comoTemQueSer: ultima.fala } : null;
+      return { id: i.id, cliente: i.pushName || 'Cliente', mensagens: i.clienteTexto, versao: i.versao, refazer };
+    }),
+    instrucoes: await instrucoesBase(),
+  };
+}
+
+async function salvarProposta(id, { intencao, proposta }) {
+  await ensureSchema();
+  const texto = String(proposta || '').trim();
+  if (!texto) return { ok: false, error: 'proposta vazia' };
+  const [item] = await prisma.$queryRawUnsafe(`UPDATE "TreinoAtendimento" SET "status" = 'pendente', "intencao" = $2, "proposta" = $3, "updatedAt" = NOW() WHERE "id" = $1 AND "status" = 'aguardando' RETURNING *`,
+    Number(id), String(intencao || '').slice(0, 300), texto.slice(0, 3500));
+  if (!item) return { ok: false, error: 'não está na fila (já escrita, enviada ou inexistente)' };
+  await paraDono(cartao(item, 'ia'));
+  console.log(`[treino] #${item.id} v${item.versao} proposta do agente enviada ao dono`);
+  return { ok: true, id: item.id };
+}
+
 async function listar(limit = 50) {
   await ensureSchema();
   return prisma.$queryRawUnsafe(`SELECT "id","pushName","clienteTexto","intencao","proposta","versao","status","correcoes","enviadoEm","createdAt" FROM "TreinoAtendimento" ORDER BY "id" DESC LIMIT ${Math.min(Number(limit) || 50, 200)}`);
 }
 
-module.exports = { ensureSchema, ligado, setLigado, parseComando, receberCliente, processarCliente, tratarDono, listar, licoes, _separar: separar, _cartao: cartao };
+module.exports = { motor, fila, salvarProposta, ensureSchema, ligado, setLigado, parseComando, receberCliente, processarCliente, tratarDono, listar, licoes, _separar: separar, _cartao: cartao };

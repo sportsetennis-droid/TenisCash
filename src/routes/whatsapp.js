@@ -558,6 +558,29 @@ router.post('/evolution', async (req, res) => {
 });
 
 
+// AGENTE DO TREINO (tarefa agendada no notebook do dono, de 15 em 15 min). Sem login: guarda no
+// cabeçalho x-guard (segredo em C:/Users/dougl/.teniscash/route-guards.env; aqui só o sha256).
+const TREINO_AGENTE_SHA256 = 'dc9615a703720dba13fda113f3176b67bdd157ce531c6e6b2365a858902f835f';
+function agenteOk(req, res) {
+  if (require('../services/secretGuard').matchesSecretHash(req.get('x-guard'), TREINO_AGENTE_SHA256, 'ROUTE_GUARD_TREINO')) return true;
+  res.status(403).json({ error: 'forbidden' }); return false;
+}
+router.get('/treino/agente/fila', async (req, res) => {
+  if (!agenteOk(req, res)) return;
+  try { res.json({ ligado: await treino.ligado(), ...(await treino.fila()) }); }
+  catch (err) { console.error('[treino/agente/fila]', err.message); res.status(500).json({ error: err.message }); }
+});
+router.get('/treino/agente/produtos', async (req, res) => {
+  if (!agenteOk(req, res)) return;
+  try { res.json(await require('../services/aiAttendant').buscarProdutosParaAgente(req.query.q)); }
+  catch (err) { console.error('[treino/agente/produtos]', err.message); res.status(500).json({ error: err.message }); }
+});
+router.post('/treino/agente/:id/proposta', async (req, res) => {
+  if (!agenteOk(req, res)) return;
+  try { const r = await treino.salvarProposta(req.params.id, req.body || {}); res.status(r.ok ? 200 : 409).json(r); }
+  catch (err) { console.error('[treino/agente/proposta]', err.message); res.status(500).json({ error: err.message }); }
+});
+
 // Treino do atendimento: histórico das propostas e o que o dono ensinou.
 router.get('/treino', authMiddleware, adminMiddleware, async (req, res) => {
   try { res.json({ ligado: await treino.ligado(), itens: await treino.listar(req.query.limit), licoes: await treino.licoes() }); }
