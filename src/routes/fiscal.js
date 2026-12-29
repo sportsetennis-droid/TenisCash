@@ -286,18 +286,27 @@ const TPAG_TO_SALEPAY = { '01': 'cash', '03': 'credit_card', '04': 'debit_card',
 // Cupons autorizados recentes da loja (pro caixa escolher o original da troca / cancelar / 2ª via)
 router.get('/troca/cupons', async (req, res) => {
   try {
-    const { storeId, q } = req.query;
+    const { storeId, q, todas } = req.query;
     if (!storeId) return res.status(400).json({ error: 'storeId obrigatório' });
     const store = await prisma.store.findUnique({ where: { id: storeId }, include: { fiscalIssuer: true } });
     if (!store?.fiscalIssuer) return res.status(400).json({ error: 'Loja sem emissor fiscal' });
-    const where = { issuerId: store.fiscalIssuer.id, docType: 'NFCE', status: 'authorized' };
-    if (q && /^\d+$/.test(String(q).trim())) where.number = parseInt(String(q).trim(), 10);
-    const docs = await prisma.fiscalDocument.findMany({ where, orderBy: { createdAt: 'desc' }, take: 30, select: { id: true, number: true, serie: true, accessKey: true, totalValue: true, createdAt: true, saleId: true, paymentMethod: true } });
+    const numero = q && /^\d+$/.test(String(q).trim()) ? parseInt(String(q).trim(), 10) : null;
+    // Troca em outra loja (dono 29/12/2026): com o número do cupom, procura em todas as lojas da MESMA
+    // empresa (Baratão/LOJA01 é outra empresa: nunca se mistura com as Sports & Tennis).
+    const lojaPorEmissor = { [store.fiscalIssuer.id]: store };
+    if (todas === '1' && numero) {
+      const lojas = await prisma.store.findMany({ where: { fiscalIssuerId: { not: null } }, select: { id: true, code: true, name: true, fiscalIssuerId: true } });
+      for (const l of lojas) if (l.fiscalIssuerId && (l.code === 'LOJA01') === (store.code === 'LOJA01')) lojaPorEmissor[l.fiscalIssuerId] = lojaPorEmissor[l.fiscalIssuerId] || l;
+    }
+    const emissores = Object.keys(lojaPorEmissor);
+    const where = { issuerId: emissores.length > 1 ? { in: emissores } : store.fiscalIssuer.id, docType: 'NFCE', status: 'authorized' };
+    if (numero) where.number = numero;
+    const docs = await prisma.fiscalDocument.findMany({ where, orderBy: { createdAt: 'desc' }, take: 30, select: { id: true, issuerId: true, number: true, serie: true, accessKey: true, totalValue: true, createdAt: true, saleId: true, paymentMethod: true } });
     const saleIds = docs.map(d => d.saleId).filter(Boolean);
     const sales = saleIds.length ? await prisma.sale.findMany({ where: { id: { in: saleIds } }, include: { items: true } }) : [];
     const byId = Object.fromEntries(sales.map(s => [s.id, s]));
     const previousReturns = docs.length ? await prisma.fiscalDocument.findMany({
-      where: { issuerId: store.fiscalIssuer.id, docType: 'NFE', status: { in: ['authorized', 'processing'] }, OR: docs.map(d => ({ response: { path: ['troca', 'originalDocId'], equals: d.id } })) },
+      where: { issuerId: emissores.length > 1 ? { in: emissores } : store.fiscalIssuer.id, docType: 'NFE', status: { in: ['authorized', 'processing'] }, OR: docs.map(d => ({ response: { path: ['troca', 'originalDocId'], equals: d.id } })) },
       select: { response: true },
     }) : [];
     const returnedByItem = {};
@@ -305,8 +314,9 @@ router.get('/troca/cupons', async (req, res) => {
       returnedByItem[item.saleItemId] = (returnedByItem[item.saleItemId] || 0) + item.qty;
     }
     res.json({
-      cupons: docs.filter(d => byId[d.saleId]?.storeId === store.id).map(d => ({
+      cupons: docs.filter(d => byId[d.saleId]?.storeId === (lojaPorEmissor[d.issuerId] || store).id).map(d => ({
         docId: d.id, number: d.number, serie: d.serie, accessKey: d.accessKey,
+        storeId: (lojaPorEmissor[d.issuerId] || store).id, storeName: (lojaPorEmissor[d.issuerId] || store).name || null,
         totalValue: d.totalValue, createdAt: d.createdAt, saleId: d.saleId, paymentMethod: d.paymentMethod,
         items: (byId[d.saleId]?.items || []).map(i => ({ saleItemId: i.id, productId: i.productId, productName: i.productName, size: i.size, quantity: i.quantity, unitPrice: i.unitPrice, returnedQuantity: returnedByItem[i.id] || 0, availableQuantity: Math.max(0, i.quantity - (returnedByItem[i.id] || 0)) })),
       })),
@@ -321,14 +331,18 @@ router.post('/troca', async (req, res) => {
   const retryState = {};
   let pendingReturnId = null;
   try {
-    const { storeId, newStoreId, originalDocId, returned, newItems, diffAmount, diffPayment, devolucaoDocId, saleId, customerCpf, customerName } = req.body || {};
+    const agentClient = require('../services/fiscalAgentClient');
+    const { storeId, newStoreId, onlyReturn, originalDocId, returned, newItems, diffAmount, diffPayment, devolucaoDocId, saleId, customerCpf, customerName } = req.body || {};
     if (!storeId || !originalDocId) return res.status(400).json({ error: 'storeId e originalDocId obrigatórios' });
     if (!Array.isArray(returned) || !returned.length) return res.status(400).json({ error: 'Marque o que o cliente devolveu' });
-    if (!Array.isArray(newItems) || !newItems.length) return res.status(400).json({ error: 'Bipe o que o cliente levou' });
-    const requestSnapshot = exchangeRequest({ returned, newItems, diffAmount });
+    // onlyReturn (dono 29/12/2026): a devolução sai assim que o vendedor marca o que voltou; ele não espera
+    // e já bipa o produto novo. O cupom novo vem depois, na mesma rota, com devolucaoDocId.
+    if (!onlyReturn && (!Array.isArray(newItems) || !newItems.length)) return res.status(400).json({ error: 'Bipe o que o cliente levou' });
+    const requestSnapshot = exchangeRequest({ returned, newItems: onlyReturn ? [] : newItems, diffAmount: onlyReturn ? null : diffAmount });
     if (['seller', 'store'].includes(req.userRole)) {
       const allowedStores = [req.authUser?.storeId, ...(req.authUser?.storeIds || [])].filter(Boolean);
-      if (!allowedStores.includes(storeId) || (newStoreId && !allowedStores.includes(newStoreId))) return res.status(403).json({ error: 'Loja não autorizada para este operador' });
+      // Troca em outra loja: o vendedor só precisa ser da loja onde a troca acontece (a do cupom é conferida pela empresa).
+      if (!allowedStores.includes(newStoreId || storeId)) return res.status(403).json({ error: 'Loja não autorizada para este operador' });
     }
 
     const store = await prisma.store.findUnique({ where: { id: storeId }, include: { fiscalIssuer: true } });
@@ -345,6 +359,7 @@ router.post('/troca', async (req, res) => {
       if (!saleStore.fiscalAgentEnabled || !saleStore.fiscalAgentUrl || !saleStore.fiscalAgentToken) return res.status(400).json({ error: 'Loja da venda nova sem agente fiscal configurado' });
     }
     const saleIssuer = saleStore.fiscalIssuer;
+    if ((store.code === 'LOJA01') !== (saleStore.code === 'LOJA01')) return res.status(400).json({ error: 'Troca entre empresas diferentes não pode (Baratão é outra empresa)' });
 
     const origDoc = await prisma.fiscalDocument.findUnique({ where: { id: originalDocId } });
     if (!origDoc || origDoc.docType !== 'NFCE' || origDoc.status !== 'authorized' || !origDoc.accessKey) {
@@ -368,7 +383,7 @@ router.post('/troca', async (req, res) => {
     if (savedExchange) {
       const savedReturned = [...(savedExchange.returned || [])].sort((a, b) => a.saleItemId.localeCompare(b.saleItemId));
       if (!sameSnapshot(savedReturned, requestSnapshot.returned)
-        || (savedExchange.request && !sameSnapshot(savedExchange.request, requestSnapshot))) {
+        || (savedExchange.request && !savedExchange.onlyReturn && !onlyReturn && !sameSnapshot(savedExchange.request, requestSnapshot))) {
         return res.status(409).json({ error: 'A devolução já foi autorizada. Retome com os mesmos produtos, quantidades e diferença' });
       }
       if (!savedExchange.request && diffAmount != null) return res.status(409).json({ error: 'Esta devolução antiga não permite alterar a diferença na retomada' });
@@ -405,6 +420,20 @@ router.post('/troca', async (req, res) => {
       retItems.push({ saleItem: si, qty, unitPrice: returnedValue / qty, total: returnedValue });
     }
     const returnedTotal = r2(retItems.reduce((s, r) => s + r.total, 0));
+    const devolucaoOk = () => res.json({ ok: true, step: 'devolucao', devolucaoDocId: devDoc.id, devolucao: { docId: devDoc.id, number: devDoc.number, accessKey: devDoc.accessKey }, credito: returnedTotal });
+
+    if (onlyReturn) {
+      if (devDoc) return devolucaoOk();
+      const auditDevolucao = {
+        originalDocId, originalSaleId: origSale.id, storeId: store.id, saleStoreId: saleStore.id, onlyReturn: true,
+        returned: requestSnapshot.returned, request: requestSnapshot,
+        returnPrices: retItems.map(r => ({ saleItemId: r.saleItem.id, qty: r.qty, total: r.total, unitPrice: r.unitPrice })),
+        agreedById: req.userId,
+      };
+      const p1 = await passo1(auditDevolucao);
+      if (p1) return res.json(p1.resp);
+      return devolucaoOk();
+    }
 
     // ---- NOVOS: resolver pelo código de barras; preço = preço de VENDA do card ----
     let newResolved = [];
@@ -491,112 +520,117 @@ router.post('/troca', async (req, res) => {
       payments.push({ tPag: dp.tPag, valor: diff, tBand: dp.cardBrand, cAut: _dpAuth || undefined, acquirerKey: isCard ? (dp.acquirerKey || 'STONE') : dp.acquirerKey, tpIntegra: 2 });
     }
 
-    const agentClient = require('../services/fiscalAgentClient');
 
-    // ============ PASSO 1 — NFe de DEVOLUÇÃO (entrada, referencia o cupom) ============
-    if (!devDoc) {
-      const retProdIds = retItems.map(r => r.saleItem.productId).filter(Boolean);
-      const retProds = retProdIds.length ? await prisma.product.findMany({ where: { id: { in: retProdIds } } }) : [];
-      const prodById = Object.fromEntries(retProds.map(p => [p.id, p]));
-      devDoc = await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${origSale.id} FOR UPDATE`;
-        const reserved = await tx.fiscalDocument.findMany({ where: { issuerId: issuer.id, docType: 'NFE', status: { in: ['authorized', 'processing'] }, response: { path: ['troca', 'originalDocId'], equals: originalDocId } }, select: { response: true } });
-        const reservedQty = {};
-        for (const doc of reserved) for (const item of doc.response?.troca?.returned || []) reservedQty[item.saleItemId] = (reservedQty[item.saleItemId] || 0) + item.qty;
-        for (const item of retItems) {
-          if ((reservedQty[item.saleItem.id] || 0) !== (prevQty[item.saleItem.id] || 0)) throw new ExchangeValidationError('Outra troca alterou o saldo do cupom. Atualize os produtos devolvidos antes de emitir', 409);
-        }
-        const maxNfe = await tx.fiscalDocument.aggregate({ where: { issuerId: issuer.id, docType: 'NFE', serie: issuer.nfeSerie || 1 }, _max: { number: true } });
-        const nextNumber = Math.max(issuer.nfeNextNumber || 1, (maxNfe._max.number || 0) + 1);
-        return tx.fiscalDocument.create({
-        data: {
-          issuerId: issuer.id, docType: 'NFE', serie: issuer.nfeSerie || 1, number: nextNumber,
-          status: 'processing', totalValue: returnedTotal,
-          recipientName: issuer.companyName, recipientCnpjCpf: issuer.cnpj,
-          emittedById: req.userId, paymentMethod: '90',
-          productIds: retItems.map(r => r.saleItem.productId || r.saleItem.productName),
-          response: { troca: { ...exchangeAudit, stockApplied: false } },
-        },
+    // Passo 1 (devolução + volta do estoque) numa função: o fluxo completo e o onlyReturn usam o mesmo código.
+    async function passo1(exchangeAudit) {
+      const __resp = (body) => ({ resp: body });
+      // ============ PASSO 1 — NFe de DEVOLUÇÃO (entrada, referencia o cupom) ============
+      if (!devDoc) {
+        const retProdIds = retItems.map(r => r.saleItem.productId).filter(Boolean);
+        const retProds = retProdIds.length ? await prisma.product.findMany({ where: { id: { in: retProdIds } } }) : [];
+        const prodById = Object.fromEntries(retProds.map(p => [p.id, p]));
+        devDoc = await prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${origSale.id} FOR UPDATE`;
+          const reserved = await tx.fiscalDocument.findMany({ where: { issuerId: issuer.id, docType: 'NFE', status: { in: ['authorized', 'processing'] }, response: { path: ['troca', 'originalDocId'], equals: originalDocId } }, select: { response: true } });
+          const reservedQty = {};
+          for (const doc of reserved) for (const item of doc.response?.troca?.returned || []) reservedQty[item.saleItemId] = (reservedQty[item.saleItemId] || 0) + item.qty;
+          for (const item of retItems) {
+            if ((reservedQty[item.saleItem.id] || 0) !== (prevQty[item.saleItem.id] || 0)) throw new ExchangeValidationError('Outra troca alterou o saldo do cupom. Atualize os produtos devolvidos antes de emitir', 409);
+          }
+          const maxNfe = await tx.fiscalDocument.aggregate({ where: { issuerId: issuer.id, docType: 'NFE', serie: issuer.nfeSerie || 1 }, _max: { number: true } });
+          const nextNumber = Math.max(issuer.nfeNextNumber || 1, (maxNfe._max.number || 0) + 1);
+          return tx.fiscalDocument.create({
+          data: {
+            issuerId: issuer.id, docType: 'NFE', serie: issuer.nfeSerie || 1, number: nextNumber,
+            status: 'processing', totalValue: returnedTotal,
+            recipientName: issuer.companyName, recipientCnpjCpf: issuer.cnpj,
+            emittedById: req.userId, paymentMethod: '90',
+            productIds: retItems.map(r => r.saleItem.productId || r.saleItem.productName),
+            response: { troca: { ...exchangeAudit, stockApplied: false } },
+          },
+          });
         });
-      });
-      const nNF55 = devDoc.number;
-      pendingReturnId = devDoc.id;
+        const nNF55 = devDoc.number;
+        pendingReturnId = devDoc.id;
 
-      const devResult = await agentClient.emitNFe55(store, {
-        issuer, nNF: nNF55, finNFe: 4, tpNF: 0, refNFe: origDoc.accessKey, natOp: 'DEVOLUCAO DE VENDA',
-        customer: {
-          cpfCnpj: issuer.cnpj, name: issuer.companyName, ie: issuer.ie, indIEDest: '1', indPres: 0,
-          addr: { xLgr: issuer.street, nro: issuer.number, xBairro: issuer.neighborhood, cMun: issuer.cityCode, xMun: issuer.city, UF: issuer.state, CEP: issuer.zip },
-        },
-        items: retItems.map(r => {
-          const p = r.saleItem.productId ? prodById[r.saleItem.productId] : null;
-          return {
-            sku: p?.sku || r.saleItem.productId || 'DEV', name: ('DEVOLUCAO ' + r.saleItem.productName).slice(0, 110),
-            ncm: (p?.ncm && /^\d{8}$/.test(p.ncm)) ? p.ncm : '64041100',
-            cfop: '1202', unidade: 'UN', qty: r.qty, unitPrice: r.unitPrice,
-          };
-        }),
-        payment: { tPag: '90', valor: 0 },
-      });
+        const devResult = await agentClient.emitNFe55(store, {
+          issuer, nNF: nNF55, finNFe: 4, tpNF: 0, refNFe: origDoc.accessKey, natOp: 'DEVOLUCAO DE VENDA',
+          customer: {
+            cpfCnpj: issuer.cnpj, name: issuer.companyName, ie: issuer.ie, indIEDest: '1', indPres: 0,
+            addr: { xLgr: issuer.street, nro: issuer.number, xBairro: issuer.neighborhood, cMun: issuer.cityCode, xMun: issuer.city, UF: issuer.state, CEP: issuer.zip },
+          },
+          items: retItems.map(r => {
+            const p = r.saleItem.productId ? prodById[r.saleItem.productId] : null;
+            return {
+              sku: p?.sku || r.saleItem.productId || 'DEV', name: ('DEVOLUCAO ' + r.saleItem.productName).slice(0, 110),
+              ncm: (p?.ncm && /^\d{8}$/.test(p.ncm)) ? p.ncm : '64041100',
+              cfop: '1202', unidade: 'UN', qty: r.qty, unitPrice: r.unitPrice,
+            };
+          }),
+          payment: { tPag: '90', valor: 0 },
+        });
 
-      if (!(devResult.ok && String(devResult.status) === '100')) {
-        if (devResult.transmitError || devResult.error === 'agent timeout') {
-          await prisma.fiscalDocument.update({ where: { id: devDoc.id }, data: { ...(devResult.accessKey ? { accessKey: devResult.accessKey } : {}), response: { ...devDoc.response, error: devResult.error || devResult.motivo || 'Resultado fiscal desconhecido' } } });
-          return res.json({ ok: false, step: 'devolucao', pendingConfirmation: true, documentId: devDoc.id, error: 'Não foi possível confirmar a autorização da devolução. Consulte este documento antes de reenviar' });
+        if (!(devResult.ok && String(devResult.status) === '100')) {
+          if (devResult.transmitError || devResult.error === 'agent timeout') {
+            await prisma.fiscalDocument.update({ where: { id: devDoc.id }, data: { ...(devResult.accessKey ? { accessKey: devResult.accessKey } : {}), response: { ...devDoc.response, error: devResult.error || devResult.motivo || 'Resultado fiscal desconhecido' } } });
+            return __resp({ ok: false, step: 'devolucao', pendingConfirmation: true, documentId: devDoc.id, error: 'Não foi possível confirmar a autorização da devolução. Consulte este documento antes de reenviar' });
+          }
+          if (devResult.accessKey) {
+            await prisma.fiscalDocument.update({ where: { id: devDoc.id }, data: { status: 'rejected', accessKey: devResult.accessKey, rejectReason: devResult.motivo || devResult.error || 'Rejeitada', response: { status: devResult.status, motivo: devResult.motivo, troca: { ...exchangeAudit, stockApplied: false } } } });
+          } else {
+            await prisma.fiscalDocument.delete({ where: { id: devDoc.id } }).catch(() => {});
+          }
+          // 200 + ok:false de propósito: o api() do PDV descarta o corpo em HTTP de erro
+          return __resp({ ok: false, step: 'devolucao', error: 'Devolução não autorizada: ' + (devResult.motivo || devResult.error || devResult.status) });
         }
-        if (devResult.accessKey) {
-          await prisma.fiscalDocument.update({ where: { id: devDoc.id }, data: { status: 'rejected', accessKey: devResult.accessKey, rejectReason: devResult.motivo || devResult.error || 'Rejeitada', response: { status: devResult.status, motivo: devResult.motivo, troca: { ...exchangeAudit, stockApplied: false } } } });
-        } else {
-          await prisma.fiscalDocument.delete({ where: { id: devDoc.id } }).catch(() => {});
-        }
-        // 200 + ok:false de propósito: o api() do PDV descarta o corpo em HTTP de erro
-        return res.json({ ok: false, step: 'devolucao', error: 'Devolução não autorizada: ' + (devResult.motivo || devResult.error || devResult.status) });
+
+        devDoc = await prisma.fiscalDocument.update({
+          where: { id: devDoc.id },
+          data: {
+            status: 'authorized', accessKey: devResult.accessKey, protocol: devResult.protocol, xmlContent: devResult.xmlSigned,
+            response: {
+              status: devResult.status, motivo: devResult.motivo,
+              troca: { ...exchangeAudit, stockApplied: false },
+            },
+          },
+        });
+        pendingReturnId = null;
+        retryState.devolucaoDocId = devDoc.id;
+        await prisma.fiscalIssuer.update({ where: { id: issuer.id }, data: { nfeNextNumber: nNF55 + 1 } });
       }
 
-      devDoc = await prisma.fiscalDocument.update({
-        where: { id: devDoc.id },
-        data: {
-          status: 'authorized', accessKey: devResult.accessKey, protocol: devResult.protocol, xmlContent: devResult.xmlSigned,
-          response: {
-            status: devResult.status, motivo: devResult.motivo,
-            troca: { ...exchangeAudit, stockApplied: false },
-          },
-        },
-      });
-      pendingReturnId = null;
-      retryState.devolucaoDocId = devDoc.id;
-      await prisma.fiscalIssuer.update({ where: { id: issuer.id }, data: { nfeNextNumber: nNF55 + 1 } });
-    }
-
-    // Estoque: devolvido volta pra LOCALIZAÇÃO da loja (StoreStock). Comprado intocado (regra do dono).
-    if (!devDoc.response?.troca?.stockApplied) {
-      await prisma.$transaction(async (tx) => {
-        // A condição é reavaliada pelo banco depois do lock da linha. Dois
-        // retries simultâneos não podem devolver a mesma unidade duas vezes.
-        const claimed = await tx.fiscalDocument.updateMany({
-          where: { id: devDoc.id, status: 'authorized', response: { path: ['troca', 'stockApplied'], equals: false } },
-          data: { response: { ...devDoc.response, troca: { ...devDoc.response.troca, stockApplied: true } } },
-        });
-        if (!claimed.count) return;
-        for (const r of retItems) {
-          let productSizeId = r.saleItem.productSizeId;
-          if (!productSizeId && r.saleItem.productId && r.saleItem.size) {
-            const ps = await tx.productSize.findFirst({ where: { productId: r.saleItem.productId, size: r.saleItem.size }, select: { id: true } });
-            productSizeId = ps?.id || null;
-          }
-          if (!productSizeId) continue;
-          await applyStoreStockDelta(tx, {
-            storeId: store.id,
-            productSizeId,
-            saleId: origSale.id,
-            quantity: r.qty,
-            type: 'exchange_return',
-            source: 'fiscal_exchange_api',
-            metadata: { originalDocId, devolucaoDocId: devDoc.id, saleItemId: r.saleItem.id },
+      // Estoque: devolvido volta pra LOCALIZAÇÃO da loja (StoreStock). Comprado intocado (regra do dono).
+      if (!devDoc.response?.troca?.stockApplied) {
+        await prisma.$transaction(async (tx) => {
+          // A condição é reavaliada pelo banco depois do lock da linha. Dois
+          // retries simultâneos não podem devolver a mesma unidade duas vezes.
+          const claimed = await tx.fiscalDocument.updateMany({
+            where: { id: devDoc.id, status: 'authorized', response: { path: ['troca', 'stockApplied'], equals: false } },
+            data: { response: { ...devDoc.response, troca: { ...devDoc.response.troca, stockApplied: true } } },
           });
-        }
-      });
+          if (!claimed.count) return;
+          for (const r of retItems) {
+            let productSizeId = r.saleItem.productSizeId;
+            if (!productSizeId && r.saleItem.productId && r.saleItem.size) {
+              const ps = await tx.productSize.findFirst({ where: { productId: r.saleItem.productId, size: r.saleItem.size }, select: { id: true } });
+              productSizeId = ps?.id || null;
+            }
+            if (!productSizeId) continue;
+            await applyStoreStockDelta(tx, {
+              storeId: store.id,
+              productSizeId,
+              saleId: origSale.id,
+              quantity: r.qty,
+              type: 'exchange_return',
+              source: 'fiscal_exchange_api',
+              metadata: { originalDocId, devolucaoDocId: devDoc.id, saleItemId: r.saleItem.id },
+            });
+          }
+        });
+      }
+      return null;
     }
+    { const p1 = await passo1(exchangeAudit); if (p1) return res.json(p1.resp); }
 
     // ============ PASSO 2 — venda nova + cupom novo (preços acordados, Crédito Loja + diferença) ============
     if (!newSale) {
