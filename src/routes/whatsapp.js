@@ -109,6 +109,8 @@ function normTxt(x) { return String(x || '').toLowerCase().normalize('NFD').repl
 function isExplicitRequest(t) { return /^(menu)[!?.]*$/.test(t) || /\b(2|segunda) ?a? ?via\b/.test(t); }
 
 const AI_DEBOUNCE_MS = 8000;
+const soMenuSent = new Map(); // phone -> último envio do menu no modo só menu
+const SO_MENU_INTERVAL_MS = 10 * 60 * 1000;
 const aiBuffers = new Map(); // phone -> { texts, timer }
 
 // IA no privado (depois do debounce). Confere de novo se a equipe entrou na
@@ -352,7 +354,7 @@ router.post('/evolution', async (req, res) => {
       const on = await isMainRoboOn();
       console.log(`[whatsapp/evolution] dono: robo ${roboCmd} -> ${on ? 'LIGADO' : 'DESLIGADO'}`);
       await sendToClient(on
-        ? '🤖 *IA LIGADA* no WhatsApp da Sports & Tennis 🧡\nEla responde todos os clientes (menu + vendas com o estoque) e passa pro vendedor de turno.\n\nPra desligar: *IA OFF*'
+        ? '🤖 *IA LIGADA* no WhatsApp da Sports & Tennis 🧡\n' + (String(process.env.WA_SO_MENU || '1') !== '0' ? 'Ela responde só com o menu; quem quer comprar recebe o WhatsApp de cada loja.' : 'Ela responde todos os clientes (menu + vendas com o estoque) e passa pro vendedor de turno.') + '\n\nPra desligar: *IA OFF*'
         : '⏸️ *IA DESLIGADA* no WhatsApp da Sports & Tennis.\nNenhuma resposta automática: a equipe atende na mão.\n\nPra ligar de novo: *IA ON*').catch(() => {});
       return;
     }
@@ -492,6 +494,17 @@ router.post('/evolution', async (req, res) => {
       if (trivial && !text.includes('?')) return;
     }
 
+    // SÓ MENU (dono 29/12/2026: "não quero atender a pessoa por aqui"): no privado, a IA não vende.
+    // Mensagem fora do menu recebe o menu de novo (no máximo 1 vez a cada 10 min por cliente).
+    // Quem quer comprar vai pro WhatsApp da loja pela opção 1. WA_SO_MENU=0 volta a IA de vendas.
+    if (!isGroup && String(process.env.WA_SO_MENU || '1') !== '0') {
+      const last = soMenuSent.get(phone) || 0;
+      if (Date.now() - last < SO_MENU_INTERVAL_MS) { console.log('[whatsapp/evolution] só menu: menu já enviado há pouco ->', phone); return; }
+      soMenuSent.set(phone, Date.now());
+      await waFunctions.tryHandle({ phone, text: 'menu', pushName, replyJid });
+      return;
+    }
+
     if (!isGroup) {
       // espera a pessoa terminar de escrever e responde tudo junto
       const prev = aiBuffers.get(phone);
@@ -531,6 +544,20 @@ router.post('/evolution', async (req, res) => {
   }
 });
 
+
+// Chave da resposta automática da S&T pelo admin (a mesma do "IA ON/OFF" do dono no WhatsApp).
+router.get('/robo', authMiddleware, adminMiddleware, async (_req, res) => {
+  res.json({ ligada: await isMainRoboOn(), soMenu: String(process.env.WA_SO_MENU || '1') !== '0' });
+});
+router.post('/robo', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const on = (req.body || {}).ligada;
+    if (typeof on !== 'boolean') return res.status(400).json({ error: 'Informe ligada: true ou false.' });
+    await setRoboSwitch(on);
+    console.log('[whatsapp/robo] resposta automática', on ? 'LIGADA' : 'DESLIGADA', 'por', req.userId);
+    res.json({ ligada: await isMainRoboOn(), soMenu: String(process.env.WA_SO_MENU || '1') !== '0' });
+  } catch (err) { console.error('[whatsapp/robo]', err.message); res.status(500).json({ error: err.message }); }
+});
 
 router.get('/status', authMiddleware, adminMiddleware, async (_req, res) => {
   const metaConnection = await getMetaWhatsAppConfigSummary();
