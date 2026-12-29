@@ -50,7 +50,7 @@ async function ensureSchema(db = prisma) {
   }
   // Propostas do motor próprio (lista de produtos "👟 *...") saíram antes do agente e estavam erradas:
   // voltam pra fila para o agente reescrever (dono 29/12/2026).
-  await db.$executeRawUnsafe(`UPDATE "TreinoAtendimento" SET "status" = 'aguardando', "updatedAt" = NOW() WHERE "status" = 'pendente' AND "proposta" LIKE '👟 *%'`).catch(() => {});
+  await db.$executeRawUnsafe(`UPDATE "TreinoAtendimento" SET "status" = 'aguardando', "updatedAt" = NOW() WHERE "status" = 'pendente' AND ("proposta" LIKE '👟 *%' OR COALESCE(TRIM("proposta"),'') = '')`).catch(() => {});
   schemaOk = true;
 }
 
