@@ -41,8 +41,12 @@ function planejar(categorias, produtos, ocultadasAqui = [], agora = Date.now()) 
   const caminhosCheios = new Set(categorias.filter((c) => cheias.has(String(c.id))).map(caminho));
   const podeOcultar = (c) => !caminhosCheios.has(caminho(c)) && !cheias.has(String(c.id)) && !novas.has(String(c.id)) && !protegida(c);
   const oculta = (c) => (c.visibility === 'hidden' || nossas.has(String(c.id))) && !vaiMostrar.has(String(c.id));
-  // Só o ramo mais alto: ocultar o pai já esconde os filhos.
-  const ocultar = categorias.filter((c) => podeOcultar(c) && !oculta(c) && !cadeia(c).slice(0, -1).some((x) => podeOcultar(x) || oculta(x)));
+  // Só a ponta do ramo: categoria oculta abre a de cima, mas a filha de uma oculta dá 404,
+  // e o menu do computador (fixo no tema) ainda leva a ela. Os ramos inteiros ocultados
+  // em 29/12 têm redirecionamento 301 no painel.
+  const temFilha = (c) => categorias.some((x) => String(x.parent || '') === String(c.id))
+    || ocultadasAqui.some((o) => !vaiMostrar.has(String(o.id)) && String(o.caminho || '').startsWith(`${caminho(c)}/`));
+  const ocultar = categorias.filter((c) => podeOcultar(c) && !oculta(c) && !temFilha(c) && !cadeia(c).slice(0, -1).some(oculta));
   const jaOcultas = categorias.filter((c) => c.visibility === 'hidden' && !nossas.has(String(c.id)));
   const resumo = (c) => ({ id: c.id, caminho: caminho(c) });
   return { ocultar: ocultar.map((c) => ({ ...resumo(c), dentro: categorias.filter((x) => x !== c && cadeia(x).includes(c)).map((x) => x.id) })), mostrar, ocultasAMao: jaOcultas.map(resumo), comProduto: cheias.size };
