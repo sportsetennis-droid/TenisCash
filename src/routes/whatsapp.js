@@ -11,6 +11,7 @@ const { handleMetaApsWebhook, INSTANCE: METAAPS_INSTANCE } = require('../service
 const { captureEvolutionMessages } = require('../services/whatsappInbox');
 const { STORE_ARCHIVE } = require('../services/whatsappStoreArchive');
 const waFunctions = require('../services/whatsappFunctions');
+const treino = require('../services/treinoAtendimento');
 const crm = require('../services/crmContacts');
 const { canalByInstance } = require('../config/canais');
 
@@ -377,6 +378,9 @@ router.post('/evolution', async (req, res) => {
         return;
       }
     }
+    // TREINO DO ATENDIMENTO (dono 29/12/2026): "OK 12", "NÃO 12 como tem que ser", "TREINO ON/OFF".
+    if (!isGroup && text && isOwnerPhone(phone) && await isGenuine() && await treino.tratarDono(text)) return;
+
     // Vendedor falando com o PRÓPRIO agente (reconhecido pelo telefone do cadastro).
     if (!isGroup && !isOwnerPhone(phone)) {
       const seller = await findSellerByPhone(phone);
@@ -427,6 +431,14 @@ router.post('/evolution', async (req, res) => {
         }
         return;
       }
+    }
+
+    // TREINO LIGADO: nada vai pro cliente sem o OK do dono. A IA escreve a proposta e manda pro dono.
+    if (!isGroup && !isOwnerPhone(phone) && await treino.ligado()) {
+      if (!text && !isMediaMessage(m)) return; // reação, figurinha, edição: nada a responder
+      if (await findSellerByPhone(phone)) return; // vendedor não entra no treino do atendimento
+      treino.receberCliente({ phone, text: text || '[o cliente mandou foto, áudio ou outra mídia]', pushName, replyJid });
+      return;
     }
 
     const roboOn = await isMainRoboOn();
@@ -544,6 +556,12 @@ router.post('/evolution', async (req, res) => {
   }
 });
 
+
+// Treino do atendimento: histórico das propostas e o que o dono ensinou.
+router.get('/treino', authMiddleware, adminMiddleware, async (req, res) => {
+  try { res.json({ ligado: await treino.ligado(), itens: await treino.listar(req.query.limit), licoes: await treino.licoes() }); }
+  catch (err) { console.error('[whatsapp/treino]', err.message); res.status(500).json({ error: err.message }); }
+});
 
 // Chave da resposta automática da S&T pelo admin (a mesma do "IA ON/OFF" do dono no WhatsApp).
 router.get('/robo', authMiddleware, adminMiddleware, async (_req, res) => {
