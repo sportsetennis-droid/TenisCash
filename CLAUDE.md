@@ -15,7 +15,7 @@ Plataforma técnica: Node.js + Express + Prisma + PostgreSQL (Railway), CommonJS
 
 ## Narrativa da marca
 
-Antes de escrever ou mudar qualquer texto que o consumidor, o cliente ou o vendedor lê (telas, mensagens de WhatsApp, e-mails, Escola, roteiros, frases, páginas públicas), ler `docs/narrativa-da-marca.md` e seguir a narrativa e as regras de escrita. Não citar comissão nem porcentagem em textos da narrativa.
+Antes de escrever ou mudar qualquer texto que o consumidor, o cliente ou o vendedor lê (telas, mensagens de WhatsApp, e-mails, Escola, roteiros, legendas, posts, páginas públicas), ler `docs/narrativa-da-marca.md` e seguir a narrativa, o código paraibano e as regras de escrita. As referências visuais estão em `docs/narrativa/amostras-posts.html`. Não citar comissão nem porcentagem em textos da narrativa.
 
 (dono 26/12/2026) O nome da marca é escrito **Sports & Tennis**. Frases prontas na tabela `MarcaFrase` (`GET /api/narrativa/frases`). **Não existe lista de palavras proibidas** (dono 26/12: "tira essas palavras, não tem nada a ver"). Sugestões de textos a ajustar em `docs/auditoria-narrativa.md`, para o dono decidir.
 

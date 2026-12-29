@@ -957,6 +957,7 @@ app.get(['/si','/si/','/sist','/sist/'], (_req,res)=>{res.set('Cache-Control','n
 // Gestão (seção 15): /gestão (com acento) → 301 /gestao; páginas só abrem os dados com login de admin (a API devolve 403)
 app.use(require('./routes/gestao').redirecionarAcento);
 // Eixo do Esporte (seção 18): classificação e etiqueta (admin) e tela do vendedor
+app.get(['/narrativa','/narrativa/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/narrativa.html'),{cacheControl:false});}); // narrativa + código paraibano + amostras + medição (dono 28/12/2026)
 app.get(['/roteiro','/roteiro/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/roteiro.html'),{cacheControl:false});});
 app.get(['/admin/eixo','/admin/eixo/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/eixo.html'),{cacheControl:false});});
 app.get(['/admin/eixo/etiquetas','/admin/eixo/etiquetas/'], (_req,res)=>{res.set('Cache-Control','no-store');res.set('X-Robots-Tag','noindex');res.sendFile(path.join(__dirname,'../public/eixo-etiquetas.html'),{cacheControl:false});});
@@ -2614,6 +2615,10 @@ const server = app.listen(PORT, '0.0.0.0', () => {
         require('./services/narrativa').garantirFrases(prisma)
           .then((n) => console.log(`[narrativa] frases novas: ${n}`))
           .catch((e) => console.error('[narrativa] frases:', e.message));
+        // código paraibano: LugarDaqui, ExpressaoDaqui (com seed) e PostRede (docs/narrativa-da-marca.md 2.8 e 6)
+        require('./services/codigoDaqui').ensureSchema(prisma)
+          .then(() => console.log('[narrativa] código daqui pronto'))
+          .catch((e) => console.error('[narrativa] código daqui:', e.message));
       });
   } catch (e) {
     console.error('[ensureApexSchema] falha ao iniciar:', e.message);
