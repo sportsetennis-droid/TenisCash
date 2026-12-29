@@ -4,6 +4,7 @@
 // como o Eixo faz com ProdutoEixo.
 'use strict';
 
+const codigo = require('../codigoDaqui'); // código paraibano (docs/narrativa-da-marca.md 2.9)
 const crypto = require('crypto');
 const R = require('./regras');
 const IA = require('./ia');
@@ -171,6 +172,23 @@ async function lojasDoProduto(db, produtoId) {
   return { lojas: (escolhidas.length ? escolhidas : lojas).map((l) => ({ id: l.id, nome: nomeOficial(l), cidade: l.city || (String(l.code).toUpperCase() === 'LOJA03' ? 'Campina Grande' : 'João Pessoa') })), porEstoque: com.size > 0 };
 }
 
+// Item 2.9: lugares daqui permitidos (os ativos da cidade das lojas do produto; duas cidades = cenário genérico) e expressões ativas
+async function codigoDoRoteiro(db, cidades) {
+  try {
+    const cidade = codigo.cidadeDasLojas(cidades);
+    const ls = await codigo.lugares(db, { soAtivos: true });
+    const es = await codigo.expressoes(db, { soAtivos: true });
+    return { cidade, permitidos: cidade ? ls.filter((l) => l.cidade === cidade) : [], expressoes: es };
+  } catch (e) { console.error('[roteiro] código daqui:', e.message); return { cidade: null, permitidos: [], expressoes: [] }; }
+}
+function conferirTudo(json, ctx, cod) {
+  const a = R.conferir(json, { ...ctx, lugaresPermitidos: cod.permitidos.map((l) => l.nome) });
+  const campos = Object.fromEntries([...R.BLOCOS_IA, 'linha_legenda'].map((c) => [c, String((json || {})[c] || '')]));
+  const b = codigo.conferirRoteiro(campos, { permitidos: cod.permitidos, expressoes: cod.expressoes });
+  const erros = [...a.erros, ...b.erros.filter((e) => !a.erros.some((x) => x.erro === e.erro && x.campo === e.campo))];
+  return { ok: erros.length === 0, erros, avisos: a.avisos };
+}
+
 async function carregarProduto(db, produtoId) {
   const p = (await db.$queryRawUnsafe(`SELECT id, name, brand, sku, category, subcategory, price, "shortDescription", "longDescription", active
     FROM "Product" WHERE id = $1`, String(produtoId || '')))[0];
@@ -273,14 +291,18 @@ async function gerar(db, produtoId, { pesquisarDeNovo = false, semPesquisa = fal
   const sens = await sensacoes(db, p.id);
   const cadastro = cadastroTexto(p);
   const fic = R.ficha({ esporteNome: dec.esporteNome, eixo: dec.eixo, marco: dec.marco, produtoTipo: R.tipoProduto(p.category, p.name), pesquisa: pesq, cadastro, sensacoes: sens });
+  const lj = await lojasDoProduto(db, p.id);
+  const cod = await codigoDoRoteiro(db, lj.lojas.map((l) => l.cidade));
+  if (cod.permitidos.length) fic.lugares_daqui = cod.permitidos.map((l) => l.nome.replace(/\s*\(.*?\)\s*/g, ' ').trim());
+  if (cod.expressoes.length) fic.expressoes_daqui = cod.expressoes.map((e) => `${e.expressao} (${e.significado})`);
 
   // 3) escrita + conferência; reprovada → uma nova tentativa com a lista de erros
   const marcas = (await marcasDoCadastro(db)).filter((m) => !MARCAS_PALAVRA.has(R.semAcento(m).trim()));
   const ctx = { marco: dec.marco, fatosConfirmados: fic.fatos_confirmados, cadastro, sensacoes: sens, marcas };
   let esc = await IA.escrever(fic, { cliente });
-  let conf = R.conferir(esc.json, ctx);
+  let conf = conferirTudo(esc.json, ctx, cod);
   let tentativas = 1;
-  if (!conf.ok) { esc = await IA.escrever(fic, { cliente, erros: conf.erros }); conf = R.conferir(esc.json, ctx); tentativas = 2; }
+  if (!conf.ok) { esc = await IA.escrever(fic, { cliente, erros: conf.erros }); conf = conferirTudo(esc.json, ctx, cod); tentativas = 2; }
 
   // 4) montagem
   const frases = await narrativa.listarFrases(db);
@@ -292,12 +314,11 @@ async function gerar(db, produtoId, { pesquisarDeNovo = false, semPesquisa = fal
     oferta: R.oferta({ nome: p.name, preco: p.price, parcelas: parc, semJuros: parc > 1 && cfg.parcelasSemJuros, marca: nomeMarca }), chamada: frases.chamada,
   };
   const blocos = Object.fromEntries(R.BLOCOS.map((b) => [b, { titulo: R.TITULO[b], texto: String(textos[b] || ''), tomada: String(tom[b] || ''), ia: R.BLOCOS_IA.includes(b) }]));
-  const lj = await lojasDoProduto(db, p.id);
   const legenda = R.legenda({ conexao: textos.conexao, linhaLegenda: ia.linha_legenda, plano: frases.plano, chamada: frases.chamada,
     lojas: lj.lojas.map((l) => l.nome), cidades: lj.lojas.map((l) => l.cidade), esporteNome: dec.esporteNome });
   const dur = R.duracao(blocos, cfg);
   if (dur.longo) alertas.push(`Roteiro longo: ${dur.segundos} segundos estimados (alvo ${dur.alvo}).`);
-  const conferencia = { ...conf, tentativas, duracao: dur, linhaLegenda: ia.linha_legenda || '', lojasPorEstoque: lj.porEstoque };
+  const conferencia = { ...conf, tentativas, duracao: dur, linhaLegenda: ia.linha_legenda || '', lojasPorEstoque: lj.porEstoque, cidadeDaqui: cod.cidade, lugaresDaqui: fic.lugares_daqui || [] };
   const fichaJson = { ficha: fic, oferta: { preco: Number(p.price), parcelas: parc, semJuros: parc > 1 && cfg.parcelasSemJuros } };
 
   const id = anterior ? anterior.id : crypto.randomUUID();
@@ -367,8 +388,10 @@ async function editar(db, id, body, quem) {
   const marcas = (await marcasDoCadastro(db)).filter((m) => !MARCAS_PALAVRA.has(R.semAcento(m).trim()));
   const linha = body.linha_legenda != null ? String(body.linha_legenda) : ((r.conferencia && r.conferencia.linhaLegenda) || ' ');
   const tomadas = Object.fromEntries(R.BLOCOS.map((b) => [b, (blocos[b] && blocos[b].tomada) || '']));
-  const conf = R.conferir({ ...Object.fromEntries(R.BLOCOS_IA.map((b) => [b, blocos[b] && blocos[b].texto])), linha_legenda: linha, tomadas },
-    { marco: f.marco || '', fatosConfirmados: f.fatos_confirmados || [], cadastro: f.produto_cadastro || '', sensacoes: sens, marcas });
+  const lj = await lojasDoProduto(db, r.produtoId);
+  const cod = await codigoDoRoteiro(db, lj.lojas.map((l) => l.cidade));
+  const conf = conferirTudo({ ...Object.fromEntries(R.BLOCOS_IA.map((b) => [b, blocos[b] && blocos[b].texto])), linha_legenda: linha, tomadas },
+    { marco: f.marco || '', fatosConfirmados: f.fatos_confirmados || [], cadastro: f.produto_cadastro || '', sensacoes: sens, marcas }, cod);
   const leg = R.conferirLegenda(legenda);
   const cfg = await config(db);
   const dur = R.duracao(blocos, cfg);

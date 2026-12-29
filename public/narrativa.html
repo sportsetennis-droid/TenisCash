@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&amp;family=Inter:ital,wght@0,500;0,600;0,700;1,500&amp;display=swap">
+<title>Narrativa · Sports &amp; Tennis</title>
+<style>
+:root{--bg:#f5f4f2;--card:#fff;--ink:#1d1a17;--mut:#655f58;--line:#e4e0da;--acc:#C8400F;--ok:#176437;--okbg:#e4f6ea;--bad:#a62525;--badbg:#fdeaea;--warn:#7a4f00;--warnbg:#fff1d2}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;padding:env(safe-area-inset-top) 0 calc(84px + env(safe-area-inset-bottom))}
+.app{max-width:480px;margin:0 auto;padding:0 14px}
+header{position:sticky;top:0;z-index:5;background:var(--acc);color:#fff;margin:0 -14px 14px;padding:12px 16px;min-height:60px}
+header h1{margin:0;font-size:19px}header p{margin:0;font-size:13px;opacity:.9}
+button{font:inherit;font-weight:700;min-height:46px;padding:10px 16px;border:0;border-radius:11px;background:var(--acc);color:#fff;cursor:pointer}
+button.sec{background:#ece8e2;color:var(--ink)}button:disabled{opacity:.5}
+button.peq{min-height:44px;padding:8px 12px;font-size:14px}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #1d1a17;outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+h2{font-size:17px;margin:18px 0 8px}h3{font-size:15px;margin:0 0 4px}
+.meta{color:var(--mut);font-size:14px}.txt{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
+.chip{display:inline-block;font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;background:#ece8e2;margin:4px 4px 0 0}
+.chip.ok{background:var(--okbg);color:var(--ok)}.chip.bad{background:var(--badbg);color:var(--bad)}.chip.warn{background:var(--warnbg);color:var(--warn)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 4px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:600}
+tr.ini td{background:#fff4ec}
+label{display:block;font-weight:650;font-size:15px;margin:12px 0 5px}
+input,select,textarea{width:100%;font:inherit;min-height:46px;padding:10px 12px;border:1px solid #bdb6ac;border-radius:10px;background:#fff;color:var(--ink)}textarea{min-height:90px;resize:vertical}
+input[type=checkbox]{width:24px;min-height:24px;height:24px;margin:0;accent-color:var(--acc)}
+.ck{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:500;margin:0}
+.abg{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.abg label{margin:0;display:flex;gap:4px;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--line);border-radius:10px;font-weight:600}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}nav div{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+nav button{background:none;color:var(--mut);border-radius:0;min-height:62px;font-size:14px;border-top:3px solid transparent;padding:6px 2px}nav button[aria-current=page]{color:var(--acc);border-top-color:var(--acc)}
+.vazio{color:var(--mut);text-align:center;padding:24px 8px}
+.tela{margin:10px 0 0}.tela .moldura{overflow:hidden;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.15);background:#ddd}
+.tela .quadro{width:1080px;height:1350px;transform-origin:top left}
+.cond{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:8px 10px;font-size:14px;margin-top:8px}
+.big{font-size:22px;font-weight:800}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#1d1a17;color:#fff;padding:10px 16px;border-radius:10px;z-index:30;font-size:15px;max-width:90vw}
+@media (min-width:900px){body{padding-top:24px}.app{background:var(--bg);box-shadow:0 0 0 1px var(--line),0 10px 40px rgba(0,0,0,.12);border-radius:22px;min-height:90vh}}
+</style>
+</head>
+<body>
+<div class="app">
+<header><h1>Narrativa Sports &amp; Tennis</h1><p id="quem">A história da marca e o código paraibano</p></header>
+<main id="conteudo"><p class="vazio">Carregando…</p></main>
+</div>
+<nav aria-label="Seções"><div>
+<button data-aba="narrativa" aria-current="page">Narrativa</button>
+<button data-aba="codigo">Código daqui</button>
+<button data-aba="amostras">Amostras</button>
+<button data-aba="medir">Medir</button>
+</div></nav>
+<script src="https://unpkg.com/html-to-image@1.11.11/dist/html-to-image.js"></script>
+<script>
+(function () {
+  const token = localStorage.getItem('tc_admin_token') || localStorage.getItem('tc_token') || '';
+  const $ = (s, r) => (r || document).querySelector(s);
+  const el = $('#conteudo');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let eu = null; let admin = false; let aba = 'narrativa';
+  async function api(url, opt) {
+    const r = await fetch(url, Object.assign({ headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}) }, opt || {}));
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Não foi possível concluir.');
+    return j;
+  }
+  function aviso(t) { const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+  async function copiar(t) { try { await navigator.clipboard.writeText(t); aviso('Copiado.'); } catch (e) { aviso('Não deu para copiar.'); } }
+
+  // ----------------------------------------------------------- conteúdo fixo (docs/narrativa-da-marca.md)
+  const PECAS = [
+    ['Herói', 'A pessoa que entra na loja. Quer começar um esporte, mas vive deixando pra depois.', '—'],
+    ['Vilão', 'Deixar o esporte pra depois. O vilão nunca é a pessoa.', 'Não deixe o esporte pra depois.'],
+    ['Guia', 'O vendedor Sports & Tennis. É um papel, não uma pessoa. Recebe com empatia antes de mostrar produto.', 'Normal, a vida empurra.'],
+    ['Plano', 'Ouvir o que a pessoa quer começar; achar o produto certo; acompanhar depois da compra pelo WhatsApp da loja.', 'Você conta o que quer começar, sai com o que precisa pra começar, e a gente te acompanha.'],
+    ['Convite', 'Pedir a decisão. Sem convite, o "vou pensar" vira o vilão de novo.', 'Na loja: "Bora começar hoje?" · Na comunicação: "Começa hoje. Não deixa pra depois."'],
+    ['Fracasso', 'O que acontece se não começa.', 'Depois vira o mês inteiro.'],
+    ['Sucesso', 'O que acontece se começa.', 'Você se torna a sua própria prioridade.'],
+  ];
+  const REGRAS = [
+    'Abrir com o aviso, nunca com pergunta: "Não deixe o esporte pra depois."',
+    'Nunca bronca nem cobrança. O herói "quer" começar, nunca "precisa".',
+    'O centro é o herói. O vendedor fala "a gente".',
+    'Consumidor é quem ainda não comprou; cliente é quem já comprou. Para o vendedor, "a pessoa".',
+    'Sem lista de palavras proibidas (decisão do dono, 26/12/2026).',
+    'Fracasso no máximo uma vez por peça, sem ameaça de doença e sem culpa.',
+    'Sem comissão e sem porcentagem em textos da narrativa.',
+    'Só história real. Imagem de pessoa só com autorização (e do responsável, se for menor de 18).',
+    'Sotaque bem falado, nunca caricatura.',
+    'Nunca rivalidade entre cidades.',
+    'Nunca comparação técnica com marca global (amortecimento, placa, tecnologia).',
+    '"Daqui" só do que é daqui.',
+    'Lugares só reais e do cadastro. Em post publicado, a imagem do lugar é foto real.',
+    'Emoção positiva e forte: orgulho e deslumbramento. Nunca saudade, pena ou tristeza.',
+    'Post feito para ser repassado: quem repassa diz "eu sou daqui".',
+    'Expressões só do cadastro, no máximo duas por texto, e nunca como único conteúdo.',
+  ];
+  const ABORDAGENS = [
+    [1, 'Sotaque paraibano na voz da marca', 'Narração e legenda com o falar daqui, bem falado, nunca caricato'],
+    [2, 'Gírias como código de quem é daqui', 'Expressões do cadastro, sem tradução'],
+    [3, 'Lugares reconhecíveis como cenário', 'Só lugares do cadastro'],
+    [4, 'Informação útil sobre treinar aqui', 'Sol, areia, água, por onde começar'],
+    [5, 'O jeito do povo como tom', 'Acolhedor e solidário'],
+    [6, 'Contraste entre daqui e de fora', 'Nunca uma cidade contra a outra'],
+    [7, 'Preconceito virado em bandeira', 'O sotaque como orgulho, nunca como piada'],
+    [8, 'Assinatura própria de orgulho', 'Só junto com as outras abordagens'],
+    [9, 'Sinais discretos que só o paraibano lê', 'Nomes de rios, praias e bairros em vitrine, etiqueta e embalagem'],
+    [10, 'A loja como ícone esportivo da cidade', 'Referência de esporte, não só ponto de venda'],
+    [11, 'Prestígio por ensinar', 'Conteúdo técnico com sotaque, sem vender'],
+    [12, 'Calendário daqui o ano inteiro', 'São João, aniversários das cidades, provas locais'],
+    [13, 'Conquista registrada pela loja', 'A loja define o critério e emite o selo'],
+    [14, 'Glória do esporte daqui', 'Vitória de atleta ou clube local, sabendo que oscila'],
+    [15, 'Criadores da região', 'Microcriadores daqui, contratados'],
+    [16, 'Retribuição local visível', 'Parte da venda para uma causa esportiva da cidade'],
+    [17, 'História local contada no detalhe', 'Vitrine e post ligando o produto a uma história daqui'],
+    [18, 'Marca própria como portadora do código', 'A roupa da marca própria leva os sinais daqui'],
+    [19, 'Emoção positiva e forte', 'Orgulho e deslumbramento'],
+    [20, 'Post feito para ser repassado', 'Repassar tem que dizer "eu sou daqui" sobre quem repassa'],
+  ];
+  const INICIAIS = new Set([1, 3, 4, 9, 19, 20]);
+  const POSTS = {
+    post1: { titulo: 'Onde o sol nasce primeiro', cond: 'Trocar a ilustração por foto real da orla ao amanhecer' },
+    post2: { titulo: 'Treinar na orla sem se aperrear', cond: 'Trocar a ilustração da capa por foto real' },
+    post3: { titulo: 'Dicionário do treino paraibano', cond: '' },
+    post4: { titulo: 'Tem coisa que só paraibano entende', cond: 'Só postar depois que as etiquetas estiverem de verdade na vitrine' },
+    post5: { titulo: 'O friozinho de Campina', cond: 'Trocar a ilustração por foto real do Açude Velho' },
+  };
+
+  // ----------------------------------------------------------- abas
+  async function narrativa() {
+    let frases = {};
+    try { frases = (await api('/api/narrativa/frases')).frases || {}; } catch (e) { /* mostra o resto */ }
+    const prontos = [['Texto completo', frases.texto_completo], ['Chamada com as sete peças', frases.chamada_comercial], ['Abertura (aviso)', frases.pergunta],
+      ['Plano', frases.plano], ['Convite', frases.convite], ['Chamada', frases.chamada], ['Frase sozinha', frases.chamada_sozinha]].filter((x) => x[1]);
+    el.innerHTML = `<h2>As sete peças</h2>${PECAS.map((p) => `<div class="card"><h3>${esc(p[0])}</h3><p class="meta">${esc(p[1])}</p>${p[2] !== '—' ? `<p class="txt"><b>${esc(p[2])}</b></p>` : ''}</div>`).join('')}
+      <div class="card"><h3>Antes e depois do herói</h3><p class="txt">"Eu deixo o esporte pra depois" → "Eu sou a minha prioridade"</p></div>
+      <h2>Textos prontos</h2>${prontos.map((p, i) => `<div class="card"><h3>${esc(p[0])}</h3><p class="txt">${esc(p[1])}</p><div class="row"><button class="sec peq" data-copiar="${i}">Copiar</button></div></div>`).join('')}
+      <h2>Regras de escrita</h2><div class="card"><ol style="margin:0;padding-left:22px">${REGRAS.map((r) => `<li style="margin:6px 0">${esc(r)}</li>`).join('')}</ol></div>
+      <h2>Conferir um texto</h2><div class="card"><label for="cfTxt">Cole a legenda, a mensagem ou o roteiro</label><textarea id="cfTxt"></textarea><div class="row"><button id="cfBtn">Conferir</button></div><div id="cfOut"></div></div>`;
+    el.querySelectorAll('[data-copiar]').forEach((b) => b.addEventListener('click', () => copiar(prontos[+b.dataset.copiar][1])));
+    $('#cfBtn').addEventListener('click', async () => {
+      try {
+        const r = await api('/api/narrativa/conferir', { method: 'POST', body: JSON.stringify({ texto: $('#cfTxt').value }) });
+        $('#cfOut').innerHTML = (r.alertas || []).length ? r.alertas.map((a) => `<p class="chip warn" style="display:block;border-radius:10px">${esc(a.aviso)}</p>`).join('') : '<p class="chip ok">Sem alerta.</p>';
+      } catch (e) { $('#cfOut').innerHTML = `<p class="chip bad">${esc(e.message)}</p>`; }
+    });
+  }
+
+  async function codigo() {
+    el.innerHTML = '<p class="vazio">Carregando…</p>';
+    let ls = []; let es = []; let erro = '';
+    try { ls = (await api('/api/narrativa/lugares')).lugares; es = (await api('/api/narrativa/expressoes')).expressoes; } catch (e) { erro = e.message; }
+    const cid = { JOAO_PESSOA: 'João Pessoa', CAMPINA_GRANDE: 'Campina Grande' };
+    const tog = (tipo, x) => admin ? `<button class="sec peq" data-tog="${tipo}" data-id="${esc(x.id)}" data-ativo="${x.ativo ? 1 : 0}">${x.ativo ? 'Desativar' : 'Ativar'}</button>` : '';
+    el.innerHTML = `<h2>As 20 abordagens</h2><p class="meta">Em destaque, as 6 que começam agora: custo zero e controle total.</p>
+      <div class="card" style="padding:6px 10px"><table><thead><tr><th>#</th><th>Abordagem</th></tr></thead><tbody>${ABORDAGENS.map((a) => `<tr class="${INICIAIS.has(a[0]) ? 'ini' : ''}"><td><b>${a[0]}</b></td><td><b>${esc(a[1])}</b>${INICIAIS.has(a[0]) ? ' <span class="chip ok">agora</span>' : ''}<br><span class="meta">${esc(a[2])}</span></td></tr>`).join('')}</tbody></table></div>
+      ${erro ? `<p class="chip bad">${esc(erro)}</p>` : ''}
+      <h2>Lugares daqui</h2><p class="meta">Só entram em texto os ativos.</p>
+      <div class="card" style="padding:6px 10px"><table><tbody>${ls.map((l) => `<tr><td>${esc(l.nome)}<br><span class="meta">${cid[l.cidade]}</span> ${l.ativo ? '<span class="chip ok">ativo</span>' : '<span class="chip">inativo</span>'}</td><td style="text-align:right">${tog('lugares', l)}</td></tr>`).join('') || '<tr><td class="meta">Nenhum lugar.</td></tr>'}</tbody></table>
+      ${admin ? `<label for="lgNome">Novo lugar</label><input id="lgNome" maxlength="120"><label for="lgCid">Cidade</label><select id="lgCid"><option value="JOAO_PESSOA">João Pessoa</option><option value="CAMPINA_GRANDE">Campina Grande</option></select><div class="row"><button id="lgAdd">Adicionar lugar</button></div>` : ''}</div>
+      <h2>Expressões daqui</h2>
+      <div class="card" style="padding:6px 10px"><table><tbody>${es.map((x) => `<tr><td><b>${esc(x.expressao)}</b><br><span class="meta">${esc(x.significado)}</span> ${x.ativo ? '<span class="chip ok">ativa</span>' : '<span class="chip">inativa</span>'}</td><td style="text-align:right">${tog('expressoes', x)}</td></tr>`).join('') || '<tr><td class="meta">Nenhuma expressão.</td></tr>'}</tbody></table>
+      ${admin ? `<label for="exTxt">Nova expressão</label><input id="exTxt" maxlength="60"><label for="exSig">Significado</label><input id="exSig" maxlength="120"><div class="row"><button id="exAdd">Adicionar expressão</button></div>` : ''}</div>`;
+    el.querySelectorAll('[data-tog]').forEach((b) => b.addEventListener('click', async () => {
+      try { await api('/api/narrativa/' + b.dataset.tog, { method: 'POST', body: JSON.stringify({ id: b.dataset.id, ativo: b.dataset.ativo !== '1' }) }); codigo(); } catch (e) { aviso(e.message); }
+    }));
+    if (admin) {
+      $('#lgAdd').addEventListener('click', async () => { try { await api('/api/narrativa/lugares', { method: 'POST', body: JSON.stringify({ nome: $('#lgNome').value, cidade: $('#lgCid').value }) }); codigo(); } catch (e) { aviso(e.message); } });
+      $('#exAdd').addEventListener('click', async () => { try { await api('/api/narrativa/expressoes', { method: 'POST', body: JSON.stringify({ expressao: $('#exTxt').value, significado: $('#exSig').value }) }); codigo(); } catch (e) { aviso(e.message); } });
+    }
+  }
+
+  let amostrasDoc = null;
+  async function amostras() {
+    el.innerHTML = '<p class="vazio">Carregando as artes…</p>';
+    try {
+      if (!amostrasDoc) amostrasDoc = new DOMParser().parseFromString(await (await fetch('/narrativa/amostras-posts.html', { cache: 'no-store' })).text(), 'text/html');
+    } catch (e) { el.innerHTML = '<p class="vazio">Não foi possível abrir as amostras.</p>'; return; }
+    const largura = Math.floor(Math.min((el.clientWidth || 360) - 30, 452)); const s = largura / 1080;
+    const legendas = {};
+    amostrasDoc.querySelectorAll('.legendas li[data-post]').forEach((li) => { const c = li.cloneNode(true); const st = c.querySelector('strong'); if (st) st.remove(); legendas[li.dataset.post] = c.textContent.trim(); });
+    const grupos = {};
+    amostrasDoc.querySelectorAll('figure.tela').forEach((f) => { (grupos[f.dataset.post] = grupos[f.dataset.post] || []).push(f); });
+    el.innerHTML = `<p class="meta">Referências de layout. Em post publicado, lugar é foto real, e o nome escrito da marca é Sports &amp; Tennis.</p>` + Object.keys(grupos).map((k) => `
+      <div class="card" data-grupo="${k}"><h3>${esc(POSTS[k] ? POSTS[k].titulo : k)}</h3><p class="meta">${grupos[k].length} ${grupos[k].length > 1 ? 'telas' : 'tela'}</p>
+      ${grupos[k].map((f) => `<div class="tela"><div class="moldura" style="width:${largura}px;height:${Math.round(1350 * s)}px"><div class="quadro" style="transform:scale(${s})">${f.querySelector('.quadro').innerHTML}</div></div>
+        <div class="row"><span class="meta" style="flex:1">${esc(f.querySelector('figcaption').textContent)}</span><button class="sec peq" data-png="${esc(f.id)}">Baixar PNG</button></div></div>`).join('')}
+      ${POSTS[k] && POSTS[k].cond ? `<p class="cond">Condição: ${esc(POSTS[k].cond)}</p>` : ''}
+      <p class="txt meta">${esc(legendas[k] || '')}</p><div class="row"><button class="peq" data-leg="${k}">Copiar legenda</button></div></div>`).join('');
+    el.querySelectorAll('[data-leg]').forEach((b) => b.addEventListener('click', () => copiar(legendas[b.dataset.leg] || '')));
+    el.querySelectorAll('[data-png]').forEach((b) => b.addEventListener('click', async () => {
+      const no = b.closest('.tela').querySelector('.quadro').firstElementChild;
+      b.disabled = true; b.textContent = 'Gerando…';
+      try {
+        await document.fonts.ready;
+        const url = await window.htmlToImage.toPng(no, { width: 1080, height: 1350, pixelRatio: 1, cacheBust: true });
+        const a = document.createElement('a'); a.href = url; a.download = b.dataset.png + '.png'; document.body.appendChild(a); a.click(); a.remove();
+      } catch (e) { aviso('Não foi possível gerar o PNG.'); }
+      b.disabled = false; b.textContent = 'Baixar PNG';
+    }));
+  }
+
+  async function medir() {
+    el.innerHTML = '<p class="vazio">Carregando…</p>';
+    let cmp; let lista;
+    try { cmp = await api('/api/narrativa/comparacao'); lista = await api('/api/narrativa/posts'); } catch (e) { el.innerHTML = `<p class="vazio">${esc(e.message)}</p>`; return; }
+    const t = (x) => (x == null ? 'falta dado' : String(x.toFixed(1)).replace('.', ',') + '%');
+    const cls = cmp.resultado === 'Código daqui passou' ? 'ok' : cmp.resultado === 'Sem base' ? 'warn' : 'bad';
+    el.innerHTML = `<h2>Comparação · ${cmp.janelaDias} dias</h2><div class="card"><p class="chip ${cls} big">${esc(cmp.resultado)}</p>
+      <table style="margin-top:8px"><thead><tr><th></th><th>Posts com dado</th><th>Taxa de compartilhamento</th></tr></thead><tbody>
+      <tr><td><b>Código daqui</b></td><td>${cmp.codigoDaqui.posts}</td><td>${t(cmp.codigoDaqui.taxa)}</td></tr>
+      <tr><td><b>Posts de agora</b></td><td>${cmp.atual.posts}</td><td>${t(cmp.atual.taxa)}</td></tr></tbody></table>
+      <p class="meta">Taxa = compartilhamentos ÷ alcance. Sem base quando um dos dois tem menos de ${cmp.minimoPosts} posts com dado.</p></div>
+      <h2>Posts</h2>${(lista.posts || []).map((p) => `<div class="card"><h3>${esc(p.titulo)}</h3><p class="meta">${esc(p.data.split('-').reverse().join('/'))} · ${p.tipo === 'CODIGO_DAQUI' ? 'Código daqui' : 'Post de agora'}${p.abordagens.length ? ' · abordagens ' + p.abordagens.join(', ') : ''}</p>
+        <p>Compartilhamento: <b>${esc(p.taxaCompartilhamentoTexto)}</b> · Salvamento: <b>${esc(p.taxaSalvamentoTexto)}</b>${p.faltaDado ? ' <span class="chip warn">fora da comparação</span>' : ''}</p>
+        ${(p.alertas || []).map((a) => `<p class="chip warn" style="display:block;border-radius:10px">${esc(a.aviso)}</p>`).join('')}
+        ${p.aprovadoEm ? '<span class="chip ok">aprovado</span>' : ''}
+        ${admin ? `<details><summary>Números da semana</summary><div class="row" style="display:grid;grid-template-columns:repeat(3,1fr)">${['alcance', 'compartilhamentos', 'salvamentos'].map((k) => `<div><label for="${k}-${p.id}" style="font-size:13px">${k}</label><input id="${k}-${p.id}" inputmode="numeric" value="${p[k] == null ? '' : p[k]}"></div>`).join('')}</div><div class="row"><button class="peq" data-num="${p.id}">Salvar números</button></div></details>
+        ${p.aprovadoEm ? '' : `<details><summary>Aprovar post</summary>${[[9, 'Sotaque bem falado, nunca caricatura'], [10, 'Nunca rivalidade entre cidades'], [11, 'Nunca comparação técnica com marca global'], [12, '"Daqui" só do que é daqui']].map(([n, r]) => `<label class="ck"><input type="checkbox" data-regra="${n}" data-post="${p.id}"> ${n}. ${r}</label>`).join('')}<div class="row"><button class="peq" data-apr="${p.id}">Aprovar</button></div></details>`}` : ''}</div>`).join('') || '<p class="vazio">Nenhum post nos últimos 28 dias.</p>'}
+      ${admin ? `<h2>Registrar post</h2><div class="card"><label for="pData">Data</label><input id="pData" type="date"><label for="pTit">Título</label><input id="pTit" maxlength="200">
+        <label for="pTipo">Tipo</label><select id="pTipo"><option value="CODIGO_DAQUI">Código daqui</option><option value="ATUAL">Post de agora</option></select>
+        <label>Abordagens</label><div class="abg">${ABORDAGENS.map((a) => `<label><input type="checkbox" data-ab="${a[0]}"> ${a[0]}</label>`).join('')}</div>
+        <label for="pLink">Link do post</label><input id="pLink" placeholder="https://www.instagram.com/p/...">
+        <label for="pTexto">Texto do post (para os alertas)</label><textarea id="pTexto"></textarea>
+        <div class="row" style="display:grid;grid-template-columns:repeat(3,1fr)">${['alcance', 'compartilhamentos', 'salvamentos'].map((k) => `<div><label for="n-${k}" style="font-size:13px">${k}</label><input id="n-${k}" inputmode="numeric"></div>`).join('')}</div>
+        <div class="row"><button id="pAdd">Registrar</button></div></div>` : ''}`;
+    if (!admin) return;
+    $('#pData').value = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+    $('#pAdd').addEventListener('click', async () => {
+      const body = { data: $('#pData').value, titulo: $('#pTit').value, tipo: $('#pTipo').value, link: $('#pLink').value, texto: $('#pTexto').value,
+        abordagens: [...el.querySelectorAll('[data-ab]:checked')].map((c) => +c.dataset.ab) };
+      for (const k of ['alcance', 'compartilhamentos', 'salvamentos']) body[k] = $('#n-' + k).value;
+      try { const r = await api('/api/narrativa/posts', { method: 'POST', body: JSON.stringify(body) }); aviso((r.post.alertas || []).length ? 'Registrado com alertas.' : 'Registrado.'); medir(); } catch (e) { aviso(e.message); }
+    });
+    el.querySelectorAll('[data-num]').forEach((b) => b.addEventListener('click', async () => {
+      const id = b.dataset.num; const body = { id };
+      for (const k of ['alcance', 'compartilhamentos', 'salvamentos']) body[k] = $(`#${k}-${id}`).value;
+      try { await api('/api/narrativa/posts', { method: 'POST', body: JSON.stringify(body) }); aviso('Números salvos.'); medir(); } catch (e) { aviso(e.message); }
+    }));
+    el.querySelectorAll('[data-apr]').forEach((b) => b.addEventListener('click', async () => {
+      const id = b.dataset.apr; const regras = [...el.querySelectorAll(`[data-regra][data-post="${id}"]:checked`)].map((c) => +c.dataset.regra);
+      try { await api(`/api/narrativa/posts/${encodeURIComponent(id)}/aprovar`, { method: 'POST', body: JSON.stringify({ regras }) }); aviso('Aprovado.'); medir(); } catch (e) { aviso(e.message); }
+    }));
+  }
+
+  const ABAS = { narrativa, codigo, amostras, medir };
+  function ir(a) {
+    aba = a;
+    document.querySelectorAll('nav button').forEach((b) => (b.dataset.aba === a ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+    window.scrollTo(0, 0);
+    ABAS[a]().catch((e) => { el.innerHTML = `<p class="vazio">${esc(e.message)}</p>`; });
+  }
+  document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => ir(b.dataset.aba)));
+
+  (async function inicio() {
+    if (!token) { el.innerHTML = '<div class="card"><h3>Entre na sua conta</h3><p class="meta">Esta tela é da equipe. Entre pelo app da equipe ou pelo admin e abra de novo.</p></div>'; document.querySelector('nav').hidden = true; return; }
+    try { const r = await api('/api/auth/me'); eu = r.user || r; } catch (e) { el.innerHTML = '<div class="card"><h3>Sessão expirada</h3><p class="meta">Entre de novo e abra esta tela.</p></div>'; document.querySelector('nav').hidden = true; return; }
+    const role = eu && eu.role;
+    if (!['admin', 'superadmin', 'manager', 'seller'].includes(role)) { el.innerHTML = '<div class="card"><h3>Acesso só para a equipe</h3></div>'; document.querySelector('nav').hidden = true; return; }
+    admin = role === 'admin' || role === 'superadmin';
+    $('#quem').textContent = (eu.name ? eu.name.split(' ')[0] + ' · ' : '') + (admin ? 'administrador' : 'vendedor');
+    ir((location.hash || '').replace('#', '') in ABAS ? location.hash.slice(1) : 'narrativa');
+  })();
+})();
+</script>
+</body>
+</html>

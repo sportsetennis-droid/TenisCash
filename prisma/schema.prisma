@@ -8929,3 +8929,42 @@ model AvaliacaoConfig {
   atualizadoPor String?
   atualizadoEm  DateTime @default(now())
 }
+
+// Código paraibano (docs/narrativa-da-marca.md 2.8 e 6). Tabelas criadas no boot por src/services/codigoDaqui.js.
+model LugarDaqui {
+  id            String   @id
+  nome          String   @unique
+  cidade        String
+  ativo         Boolean  @default(true)
+  criadoEm      DateTime @default(now())
+  atualizadoPor String?
+}
+
+model ExpressaoDaqui {
+  id            String   @id
+  expressao     String   @unique
+  significado   String   @default("")
+  ativo         Boolean  @default(true)
+  criadoEm      DateTime @default(now())
+  atualizadoPor String?
+}
+
+model PostRede {
+  id                String    @id
+  data              DateTime  @db.Date
+  titulo            String
+  tipo              String
+  abordagens        Int[]     @default([])
+  alcance           Int?
+  compartilhamentos Int?
+  salvamentos       Int?
+  link              String?
+  criadoPorId       String?
+  alertas           Json      @default("[]")
+  regrasConferidas  Int[]     @default([])
+  aprovadoEm        DateTime?
+  aprovadoPorId     String?
+  criadoEm          DateTime  @default(now())
+
+  @@index([data])
+}

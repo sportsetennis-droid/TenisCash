@@ -230,7 +230,7 @@ function nomesProprios(texto) {
 }
 
 // conferência dos campos que a IA escreveu. ok = false bloqueia o Aprovar; avisos não bloqueiam.
-function conferir(res, { marco = '', fatosConfirmados = [], cadastro = '', sensacoes = [], marcas = [] } = {}) {
+function conferir(res, { marco = '', fatosConfirmados = [], cadastro = '', sensacoes = [], marcas = [], lugaresPermitidos = [] } = {}) {
   const erros = []; const avisos = [];
   const r = res && typeof res === 'object' ? res : {};
   const campos = [...BLOCOS_IA, 'linha_legenda'];
@@ -238,7 +238,8 @@ function conferir(res, { marco = '', fatosConfirmados = [], cadastro = '', sensa
   const tom = r.tomadas || {};
   for (const b of BLOCOS) if (!String(tom[b] || '').trim()) erros.push({ campo: 'tomadas.' + b, erro: 'tomada vazia' });
 
-  const base = [marco, ...fatosConfirmados, cadastro, ...(sensacoes || [])].join(' \n ');
+  const base = [marco, ...fatosConfirmados, cadastro, ...(sensacoes || []), ...lugaresPermitidos].join(' \n ');
+  const permSem = lugaresPermitidos.map((l) => semAcento(l));
   const baseSem = semAcento(base);
   const valoresOk = new Set(numerosDe(base).nums.map((n) => n.valor));
 
@@ -265,7 +266,8 @@ function conferir(res, { marco = '', fatosConfirmados = [], cadastro = '', sensa
     const lm = texto.match(LUGAR_RX);
     if (lm) lugares.push(lm[0]);
     for (const l of LUGARES_CONHECIDOS) if (new RegExp(`\\b${l}\\b`).test(s)) lugares.push(l);
-    if (lugares.length) avisos.push({ campo: c, aviso: `nome de lugar para revisar: ${[...new Set(lugares)].join(', ')}` });
+    const revisar = lugares.filter((l) => !permSem.some((p) => p.includes(semAcento(l)) || semAcento(l).includes(p)));
+    if (revisar.length) avisos.push({ campo: c, aviso: `nome de lugar para revisar: ${[...new Set(revisar)].join(', ')}` });
     const lugaresSem = semAcento(lugares.join(' '));
     // termos técnicos (item 4.3.4)
     for (const t of TECNICOS) {
