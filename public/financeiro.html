@@ -126,7 +126,7 @@
   </section>
 
   <section class="panel" id="tab-lucro" style="display:none">
-    <p class="hint">Lucro de cada venda = valor da venda − custo da mercadoria − taxa da forma de pagamento − comissão. Custo: o gravado na venda; se faltar, o custo do produto. Taxa do Pix: exata, tirada do extrato da loja. Taxa do cartão: estimada pelo extrato (o que caiu no dia seguinte ÷ cartão vendido no dia). Resultado = lucro das vendas − despesas pagas no extrato (pessoal, ocupação, administrativas...). Compra de mercadoria e transferências não entram no resultado.</p>
+    <p class="hint">Lucro de cada venda = valor da venda − custo da mercadoria − taxa da forma de pagamento − comissão (pela regra da folha: 1% até R$ 20 mil no mês, 2% acima; camisas S&T 4% acima de R$ 5 mil). Custo: o gravado na venda; se faltar, o custo do produto. Taxa do Pix: exata, tirada do extrato da loja. Taxa do cartão: estimada pelo extrato (o que caiu no dia seguinte ÷ cartão vendido no dia). Resultado = lucro das vendas − despesas pagas no extrato (pessoal, ocupação, administrativas...). Compra de mercadoria e transferências não entram no resultado.</p>
     <div class="row">
       <label>Loja<select id="lu-store"><option value="">Todas</option></select></label>
       <label>De<input type="date" id="lu-de"></label>
@@ -268,7 +268,7 @@
     const linhaAgg = (a) => '<tr><td>' + esc(a.nome) + '</td><td class="num">' + a.vendas + '</td><td class="num">' + brl(a.receita) + '</td><td class="num">' + brl(a.custo) + '</td><td class="num">' + brl(a.taxa) + '</td><td class="num">' + brl(a.comissao) + '</td><td class="num"><b>' + brl(a.lucro) + '</b></td><td class="num">' + pc(a.margemPct) + '</td><td class="num">' + (a.vendasSemCusto ? a.vendasSemCusto : '') + '</td></tr>';
     const cab = (t) => '<table style="margin-bottom:16px"><thead><tr><th>' + t + '</th><th class="num">Vendas</th><th class="num">Vendido</th><th class="num">Custo</th><th class="num">Taxa</th><th class="num">Comissão</th><th class="num">Lucro</th><th class="num">Margem</th><th class="num">Vendas sem custo</th></tr></thead><tbody>';
     const r = d.resultado;
-    const taxas = Object.entries(d.taxas).map(([k, t]) => esc(k) + ': Pix ' + pc(t.pixPct) + ' · cartão ' + (t.cartaoPct == null ? 'sem base no extrato' : pc(t.cartaoPct) + ' (' + t.cartaoDias + ' dias)')).join(' — ');
+    const taxas = Object.entries(d.taxas).map(([k, t]) => esc(k) + ': Pix ' + pc(t.pixPct) + ' · cartão ' + (t.cartaoPct == null ? 'sem base no extrato' : pc(t.cartaoPct) + (t.cartaoOrigem ? ' (' + t.cartaoOrigem + ')' : ' (' + t.cartaoDias + ' dias)'))).join(' — ');
     $('lu-out').innerHTML =
       '<table style="margin-bottom:16px"><tbody><tr class="group"><td colspan="2">Resultado do período</td></tr>' +
       '<tr><td>Vendido (' + d.total.vendas + ' vendas)</td><td class="num">' + brl(r.receita) + '</td></tr>' +
