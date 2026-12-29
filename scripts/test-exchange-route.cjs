@@ -26,8 +26,10 @@ function matches(row, where = {}) {
 
 function fixture(options = {}) {
   const issuer = { id: 'issuer', active: true, companyName: 'ISOLATED TEST', cnpj: '00000000000000', nfeNextNumber: 1, nfceNextNumber: 2 };
+  const issuer7 = { id: 'issuer7', active: true, companyName: 'ISOLATED TEST 7', cnpj: '00000000000007', nfeNextNumber: 1, nfceNextNumber: 500, nfceSerie: 1 };
   let state = {
-    stores: [{ id: 'store', code: 'TEST', fiscalIssuer: issuer, fiscalAgentEnabled: true, fiscalAgentUrl: 'http://invalid.local.test', fiscalAgentToken: 'ISOLATED-TEST-ONLY' }],
+    stores: [{ id: 'store', code: 'TEST', fiscalIssuer: issuer, fiscalAgentEnabled: true, fiscalAgentUrl: 'http://invalid.local.test', fiscalAgentToken: 'ISOLATED-TEST-ONLY' },
+      { id: 'store7', code: 'TEST7', fiscalIssuer: issuer7, fiscalAgentEnabled: true, fiscalAgentUrl: 'http://invalid7.local.test', fiscalAgentToken: 'ISOLATED-TEST-ONLY-7' }],
     products: [{ id: 'new-product', name: 'New shoe', sku: 'TEST-SHOE', ncm: '64041100', brand: 'Test', price: 1299, costPrice: 50 },
       { id: 'old-product', name: 'Returned shoe', sku: 'TEST-OLD', ncm: '64041100', brand: 'Test', price: 711.11 }],
     sizes: [{ id: 'new-size', productId: 'new-product', size: '41', barcode: 'TEST-BARCODE', stock: 20 },
@@ -68,7 +70,7 @@ function fixture(options = {}) {
       updateMany: async ({ where, data }) => { const rows = state.docs.filter(r => matches(r, where)); for (const row of rows) Object.assign(row, clone(data)); return { count: rows.length }; },
       delete: async ({ where }) => { state.docs = state.docs.filter(r => !matches(r, where)); },
     },
-    fiscalIssuer: { update: async ({ data }) => { Object.assign(issuer, clone(data)); return clone(issuer); } },
+    fiscalIssuer: { update: async ({ where, data }) => { const t = where && where.id === 'issuer7' ? issuer7 : issuer; Object.assign(t, clone(data)); return clone(t); } },
     $queryRaw: async () => [],
     $transaction: async fn => { const before = clone(state); try { return await fn(db); } catch (e) { state = before; throw e; } },
   };
@@ -100,6 +102,9 @@ function fixture(options = {}) {
       if (name === '../services/exchangePricing') return require('../src/services/exchangePricing');
       if (name === '../services/storeStockLedger') return { applyStoreStockDelta: async (_tx, movement) => { state.moves.push(clone(movement)); } };
       if (['../services/fiscalApi', '../services/cupomThermal', '../services/ncmRobot'].includes(name)) return {};
+      if (name === '../services/salePaymentPlan') return {};
+      if (name === '../services/avaliacao/banco') return { gravarPrecoTabela: async () => {} };
+      if (name === '../ai/rede/ganchos') return { vendaRegistrada() {} };
       throw Error('Blocked dependency in isolated test: ' + name);
     },
   };
@@ -249,6 +254,24 @@ function verifyAmounts(f, result, expected, auth = null) {
     const r2 = await f.run({ diffAmount: 100, diffPayment: { tPag: '17' }, devolucaoDocId: r1.devolucaoDocId, saleId: r1.saleId });
     const result = verifyAmounts(f, r2, 811.11); assert.equal(result.sale.paymentMethod, 'pix'); assert.equal(result.cupom.paymentMethod, '17');
     assert.equal(result.payload.payments[1].tPag, '17'); assert.deepEqual(f.state.moves, before);
+  });
+  await check('exchange in another store: return on the selling CNPJ, new sale and cupom on the other store', async () => {
+    const f = fixture(), r = await f.run({ newStoreId: 'store7', diffAmount: 100 });
+    const result = verifyAmounts(f, r, 811.11);
+    const ret = f.state.calls.find(c => c.kind === 'return'), sale = f.state.calls.find(c => c.kind === 'sale');
+    assert.equal(ret.storeId, 'store'); assert.equal(ret.payload.issuer.id, 'issuer'); assert.equal(ret.payload.refNFe, 'ORIGINAL-TEST');
+    assert.equal(sale.storeId, 'store7'); assert.equal(sale.payload.issuer.id, 'issuer7');
+    assert.equal(result.cupom.issuerId, 'issuer7'); assert.equal(result.cupom.number, 500); assert.equal(result.sale.storeId, 'store7');
+    assert.equal(f.state.docs.find(d => d.id === r.devolucao.docId).issuerId, 'issuer');
+    assert.ok(f.state.moves.filter(m => m.type === 'exchange_return').every(m => m.storeId === 'store'));
+    assert.ok(f.state.moves.filter(m => m.type === 'exchange_sale').every(m => m.storeId === 'store7'));
+    assert.deepEqual(result.payload.payments.map(p => p.tPag), ['05', '17']);
+    const again = await f.run({ newStoreId: 'store7', diffAmount: 100, devolucaoDocId: r.devolucao.docId, saleId: r.saleId });
+    assert.equal(again.alreadyEmitted, true); assert.equal(f.state.calls.filter(c => c.kind === 'sale').length, 1);
+  });
+  await check('exchange in another store is refused for an operator without that store', async () => {
+    const f = fixture(), r = await f.run({ newStoreId: 'store7', diffAmount: 100 }, { userRole: 'seller', authUser: { storeId: 'store' } });
+    assert.equal(r.status, 403); assert.equal(f.state.calls.length, 0);
   });
   console.log('PASS all ' + passed + ' isolated exchange route cases; no network, real database or fiscal emission');
 })().catch(error => { console.error(error.stack); process.exitCode = 1; });
