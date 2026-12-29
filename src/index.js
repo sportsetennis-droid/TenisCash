@@ -147,7 +147,8 @@ if (CANONICAL_HOST) {
 app.use('/api/contador', require('./routes/fluxo').criarContador()); // seção 21: contador da loja (token do dispositivo); antes do JSON global por causa da foto de zona
 app.use('/api/fotos-loja', express.json({ limit: '8mb' }));
 app.use('/api/pedido-compra/catalogos', express.json({ limit: '16mb' })); // catálogo do fornecedor com fotos
-app.use('/api/meustenis', express.json({ limit: '12mb' })); // Meus Tênis: foto do celular já vem reduzida no navegador
+app.use('/api/meustenis', express.json({ limit: '12mb' }));
+app.use('/api/fin/extrato', express.json({ limit: '15mb' })); // extrato Stone (CSV de um ano inteiro passa de 1 MB) // Meus Tênis: foto do celular já vem reduzida no navegador
 app.use(express.json({
   // 1.5mb pra acomodar foto/audio em base64 do /api/messages-v2
   limit: '1.5mb',
