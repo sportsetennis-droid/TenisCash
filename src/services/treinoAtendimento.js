@@ -69,8 +69,9 @@ function parseComando(text) {
   const t = norm(raw).toLowerCase();
   let m = t.match(/^treino\s+(on|off|status|ligar|desligar|ligado|desligado)$/);
   if (m) return { tipo: 'chave', v: /^(on|ligar|ligado)$/.test(m[1]) ? 'on' : /^(off|desligar|desligado)$/.test(m[1]) ? 'off' : 'status' };
-  m = t.match(/^(ok|okay|aprovado|aprovo|aprova|sim|pode|envia|manda)\s*#?\s*(\d+)?[.!]*$/);
-  if (m) return { tipo: 'ok', id: m[2] ? Number(m[2]) : null };
+  m = t.match(/^(ok|okay|aprovado|aprovo|aprova|sim|pode|envia|manda)\s*#?\s*(\d+)[.!]*$/);
+  if (m) return { tipo: 'ok', id: Number(m[2]) };
+  if (/^(ok|okay|aprovado)[.!]*$/.test(t)) return { tipo: 'ok', id: null }; // só vale se houver UM treino esperando
   m = raw.match(/^\s*(n[aã]o|nao|reprovado|reprovo|refaz|refazer|errado)\s*#?\s*(\d+)\s*[:.,-]?\s*([\s\S]*)$/i);
   if (m) return { tipo: 'nao', id: Number(m[2]), fala: m[3].trim() };
   if (/^(n[aã]o|nao|reprovado|reprovo|refaz)[.!]*$/i.test(raw)) return { tipo: 'nao', id: null, fala: '' };
@@ -181,14 +182,18 @@ async function processarCliente({ phone, text, pushName, replyJid }) {
   }
   const p = await proporResposta(item).catch((e) => { console.error('[treino] proposta:', e.message); return { intencao: '', proposta: '' }; });
   [item] = await prisma.$queryRawUnsafe(`UPDATE "TreinoAtendimento" SET "intencao" = $2, "proposta" = $3, "updatedAt" = NOW() WHERE "id" = $1 RETURNING *`, item.id, p.intencao, p.proposta);
-  ultimoDoDono = item.id;
   await paraDono(cartao(item));
   console.log(`[treino] #${item.id} v${item.versao} de ${phone} enviado ao dono`);
 }
 
 // ---------- resposta do dono ----------
-let ultimoDoDono = null;      // último cartão mandado ao dono ("ok" sozinho aprova este)
-let aguardandoCorrecao = null; // id que o dono reprovou sem dizer como; a próxima fala dele é a correção
+// "ok"/"NÃO" sem número só valem quando há UM único treino esperando (auditoria 29/12: um cartão novo
+// chegando no meio fazia o "ok" aprovar o cliente errado).
+let aguardandoCorrecao = null; // { id, ate } — reprovou sem dizer como; a próxima fala dele (em 10 min) é a correção
+async function unicoPendente() {
+  const rows = await prisma.$queryRawUnsafe(`SELECT "id" FROM "TreinoAtendimento" WHERE "status" = 'pendente' ORDER BY "id" DESC LIMIT 2`);
+  return rows.length === 1 ? rows[0].id : null;
+}
 
 async function buscar(id) {
   const [item] = await prisma.$queryRawUnsafe(`SELECT * FROM "TreinoAtendimento" WHERE "id" = $1`, id);
@@ -199,13 +204,21 @@ async function aprovar(id) {
   const item = await buscar(id);
   if (!item) return paraDono(`Não achei o treino #${id}.`);
   if (item.status === 'enviado') return paraDono(`O #${id} já foi enviado para ${item.pushName || 'o cliente'}.`);
+  if (item.status === 'refazendo') return paraDono(`O #${id} está sendo refeito. Espere a versão nova chegar para aprovar.`);
   if (!item.proposta) return paraDono(`O #${id} está sem proposta. Responda *NÃO ${id}* + como tem que ser.`);
-  const r = await paraCliente(item, item.proposta);
-  if (!r.ok) return paraDono(`⚠️ Não consegui enviar o #${id}: ${r.error || 'erro'}. Tente *OK ${id}* de novo.`);
+  // Trava: só um "OK" envia (dois OK seguidos não mandam em dobro).
+  const [preso] = await prisma.$queryRawUnsafe(`UPDATE "TreinoAtendimento" SET "status" = 'enviando', "updatedAt" = NOW() WHERE "id" = $1 AND "status" = 'pendente' RETURNING *`, id);
+  if (!preso) return paraDono(`O #${id} já está sendo enviado ou não está mais esperando.`);
+  const r = await paraCliente(preso, preso.proposta);
+  if (!r.ok) {
+    await prisma.$executeRawUnsafe(`UPDATE "TreinoAtendimento" SET "status" = 'pendente', "updatedAt" = NOW() WHERE "id" = $1`, id);
+    return paraDono(`⚠️ Não consegui enviar o #${id}: ${r.error || 'erro'}. Tente *OK ${id}* de novo.`);
+  }
+  item.proposta = preso.proposta; item.clienteTexto = preso.clienteTexto;
   await prisma.$executeRawUnsafe(`UPDATE "TreinoAtendimento" SET "status" = 'enviado', "enviadoEm" = NOW(), "updatedAt" = NOW() WHERE "id" = $1`, id);
   await prisma.$executeRawUnsafe(`INSERT INTO "TreinoLicao" ("treinoId","tipo","clienteTexto","resposta") VALUES ($1,'exemplo',$2,$3)`, id, item.clienteTexto, item.proposta);
   try { require('./aiAttendant').pushHistory(item.phone, 'user', item.clienteTexto); require('./aiAttendant').pushHistory(item.phone, 'assistant', item.proposta); } catch (e) { /* histórico em memória */ }
-  if (aguardandoCorrecao === id) aguardandoCorrecao = null;
+  if (aguardandoCorrecao && aguardandoCorrecao.id === id) aguardandoCorrecao = null;
   return paraDono(`✅ #${id} enviado para ${item.pushName || 'o cliente'}. Guardei como resposta aprovada.`);
 }
 
@@ -216,24 +229,27 @@ async function reprovar(id, fala) {
     if (fala) await prisma.$executeRawUnsafe(`INSERT INTO "TreinoLicao" ("treinoId","tipo","clienteTexto","resposta","regra") VALUES ($1,'regra',$2,$3,$4)`, id, item.clienteTexto, item.proposta, fala);
   });
   if (!fala) {
-    aguardandoCorrecao = id;
+    aguardandoCorrecao = { id, ate: Date.now() + 10 * 60 * 1000 };
     return paraDono(`Certo, #${id} reprovado. Como tem que ser? Escreva aqui que eu refaço.`);
   }
   aguardandoCorrecao = null;
+  // Trava enquanto refaz: um "OK" no meio não manda a versão reprovada.
+  const [refazendo] = await prisma.$queryRawUnsafe(`UPDATE "TreinoAtendimento" SET "status" = 'refazendo', "updatedAt" = NOW() WHERE "id" = $1 AND "status" = 'pendente' RETURNING "id"`, id);
+  if (!refazendo) return paraDono(`O #${id} já está sendo refeito ou enviado.`);
   await prisma.$executeRawUnsafe(`INSERT INTO "TreinoLicao" ("treinoId","tipo","clienteTexto","resposta","regra") VALUES ($1,'regra',$2,$3,$4)`, id, item.clienteTexto, item.proposta, fala);
   const correcoes = Array.isArray(item.correcoes) ? item.correcoes : [];
   correcoes.push({ fala, proposta: item.proposta, ts: new Date().toISOString() });
   const p = await proporResposta(item, fala).catch((e) => { console.error('[treino] refazer:', e.message); return { intencao: item.intencao, proposta: '' }; });
-  const [novo] = await prisma.$queryRawUnsafe(`UPDATE "TreinoAtendimento" SET "intencao" = COALESCE(NULLIF($2,''), "intencao"), "proposta" = $3, "versao" = "versao" + 1, "correcoes" = $4::jsonb, "updatedAt" = NOW() WHERE "id" = $1 RETURNING *`,
+  const [novo] = await prisma.$queryRawUnsafe(`UPDATE "TreinoAtendimento" SET "status" = 'pendente', "intencao" = COALESCE(NULLIF($2,''), "intencao"), "proposta" = $3, "versao" = "versao" + 1, "correcoes" = $4::jsonb, "updatedAt" = NOW() WHERE "id" = $1 RETURNING *`,
     id, p.intencao, p.proposta, JSON.stringify(correcoes));
-  ultimoDoDono = id;
   return paraDono(cartao(novo));
 }
 
 // Devolve true se a mensagem do dono era do treino (aí nada mais roda com ela).
 async function tratarDono(text) {
   const c = parseComando(text);
-  if (!c && aguardandoCorrecao && String(text || '').trim()) { await reprovar(aguardandoCorrecao, String(text).trim()); return true; }
+  if (!c && aguardandoCorrecao && Date.now() > aguardandoCorrecao.ate) aguardandoCorrecao = null;
+  if (!c && aguardandoCorrecao && String(text || '').trim()) { const id = aguardandoCorrecao.id; await reprovar(id, String(text).trim()); return true; }
   if (!c) return false;
   await ensureSchema();
   if (c.tipo === 'chave') {
@@ -246,12 +262,12 @@ async function tratarDono(text) {
     return true;
   }
   if (c.tipo === 'ok') {
-    const id = c.id || ultimoDoDono;
+    const id = c.id || await unicoPendente();
     if (!id) { await paraDono('Qual treino? Responda *OK* + o número (ex.: OK 12).'); return true; }
     await aprovar(id); return true;
   }
   if (c.tipo === 'nao') {
-    const id = c.id || ultimoDoDono;
+    const id = c.id || await unicoPendente();
     if (!id) { await paraDono('Qual treino? Responda *NÃO* + o número + como tem que ser.'); return true; }
     await reprovar(id, c.fala); return true;
   }

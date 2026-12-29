@@ -118,6 +118,7 @@ const aiBuffers = new Map(); // phone -> { texts, timer }
 // conversa enquanto a pessoa digitava.
 async function runAi({ instance, phone, text, pushName, jid, sendToClient }) {
   if (optedOut.has(phone)) return;
+  if (await treino.ligado()) return; // treino ligado: nada sai sem o OK do dono (resposta já enfileirada não vai)
   if (await humanTalkingRecently(instance, [jid])) return;
   console.log(`[whatsapp/evolution] priv ${phone} (${pushName}): "${text.slice(0, 160)}"`);
   const result = await getAttendantReply({ phone, text, pushName, isGroup: false, senderName: pushName, sessionKey: phone });

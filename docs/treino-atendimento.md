@@ -9,7 +9,7 @@ Decisão do Douglas, 29/12/2026: a IA de atendimento só responde ao cliente com
    - `🎓 Treino #12 · nome · telefone`
    - o que o cliente escreveu, o que ele quer e o que ela responderia.
 3. O Douglas responde no WhatsApp:
-   - **`OK 12`** (ou só `ok` para o último cartão) → a proposta vai para o cliente e vira **resposta aprovada**.
+   - **`OK 12`** → a proposta vai para o cliente e vira **resposta aprovada**. Só `ok`, sem número, vale apenas quando há um único treino esperando; com mais de um, ela pede o número.
    - **`NÃO 12 como tem que ser`** → vira **regra**, a IA refaz e manda a versão nova (v2) para aprovar.
    - **`NÃO 12`** sem texto → ela pergunta como tem que ser; a próxima mensagem dele é a correção.
    - **`TREINO OFF` / `TREINO ON` / `TREINO STATUS`** → desliga, liga ou mostra quantas propostas esperam e quanto ela já aprendeu.
