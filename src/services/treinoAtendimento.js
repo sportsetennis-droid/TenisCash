@@ -72,6 +72,8 @@ function parseComando(text) {
   m = t.match(/^(ok|okay|aprovado|aprovo|aprova|sim|pode|envia|manda)\s*#?\s*(\d+)[.!]*$/);
   if (m) return { tipo: 'ok', id: Number(m[2]) };
   if (/^(ok|okay|aprovado)[.!]*$/.test(t)) return { tipo: 'ok', id: null }; // só vale se houver UM treino esperando
+  m = raw.match(/^\s*responde\s*#?\s*(\d+)\s*[:.,-]?\s*([\s\S]+)$/i);
+  if (m) return { tipo: 'responde', id: Number(m[1]), texto: m[2].trim() };
   m = raw.match(/^\s*(n[aã]o|nao|reprovado|reprovo|refaz|refazer|errado)\s*#?\s*(\d+)\s*[:.,-]?\s*([\s\S]*)$/i);
   if (m) return { tipo: 'nao', id: Number(m[2]), fala: m[3].trim() };
   if (/^(n[aã]o|nao|reprovado|reprovo|refaz)[.!]*$/i.test(raw)) return { tipo: 'nao', id: null, fala: '' };
@@ -138,20 +140,41 @@ function separar(saida) {
   return { intencao: '', proposta: s.replace(/^RESPOSTA:\s*/i, '').trim() };
 }
 
+// Sem o modelo: só reaproveita uma resposta que o dono já aprovou para mensagem parecida (nada inventado).
+function palavras(t) { return new Set(norm(t).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 2)); }
+function parecida(a, b) {
+  const A = palavras(a), B = palavras(b);
+  if (!A.size || !B.size) return 0;
+  let comum = 0; for (const w of A) if (B.has(w)) comum++;
+  return comum / Math.max(A.size, B.size);
+}
+async function respostaAprovadaParecida(texto) {
+  const { exemplos } = await licoes();
+  let melhor = null;
+  for (const e of exemplos) { const p = parecida(texto, e.clienteTexto); if (p >= 0.6 && (!melhor || p > melhor.p)) melhor = { p, resposta: e.resposta }; }
+  return melhor ? melhor.resposta : '';
+}
+
 async function proporResposta(item, correcaoAgora = '') {
   const { getAttendantReply } = require('./aiAttendant');
   const extraSystem = await instrucoes(item, correcaoAgora);
   const r = await getAttendantReply({ phone: item.phone, text: item.clienteTexto, pushName: item.pushName, sessionKey: item.phone, draft: true, extraSystem });
-  return separar(r && r.reply);
+  if (r && r.reply) return { ...separar(r.reply), origem: 'ia' };
+  const aprovada = correcaoAgora ? '' : await respostaAprovadaParecida(item.clienteTexto);
+  return aprovada ? { intencao: '', proposta: aprovada, origem: 'aprovada' } : { intencao: '', proposta: '', origem: 'sem-modelo' };
 }
 
-function cartao(item) {
-  const v = item.versao > 1 ? ` (refeita, v${item.versao})` : '';
-  return `🎓 *Treino #${item.id}*${v} · ${item.pushName || 'Cliente'} · ${fmtTel(item.phone)}\n\n` +
+function cartao(item, origem = 'ia') {
+  const v = item.versao > 1 ? ` (v${item.versao})` : '';
+  const topo = `🎓 *Treino #${item.id}*${v} · ${item.pushName || 'Cliente'} · ${fmtTel(item.phone)}\n\n` +
     `💬 *Cliente:* "${String(item.clienteTexto).slice(0, 700)}"\n` +
-    (item.intencao ? `🎯 *Quer:* ${item.intencao}\n` : '') +
-    `\n🤖 *Eu responderia:*\n${item.proposta || '(não consegui escrever uma proposta)'}\n\n` +
-    `Responda *OK ${item.id}* para enviar, ou *NÃO ${item.id}* + como tem que ser.`;
+    (item.intencao ? `🎯 *Quer:* ${item.intencao}\n` : '');
+  if (!item.proposta) {
+    return topo + `\n🤖 Não consegui escrever a resposta: a chave da API da Anthropic no servidor está sem crédito.\n\n` +
+      `Para responder do seu jeito: *RESPONDE ${item.id}* + o texto exato que vai para o cliente.`;
+  }
+  return topo + `\n🤖 *Eu responderia*${origem === 'aprovada' ? ' (resposta que você já aprovou para mensagem parecida)' : ''}:\n${item.proposta}\n\n` +
+    `Responda *OK ${item.id}* para enviar, *NÃO ${item.id}* + como tem que ser, ou *RESPONDE ${item.id}* + o texto exato.`;
 }
 
 // ---------- entrada do cliente ----------
@@ -182,7 +205,7 @@ async function processarCliente({ phone, text, pushName, replyJid }) {
   }
   const p = await proporResposta(item).catch((e) => { console.error('[treino] proposta:', e.message); return { intencao: '', proposta: '' }; });
   [item] = await prisma.$queryRawUnsafe(`UPDATE "TreinoAtendimento" SET "intencao" = $2, "proposta" = $3, "updatedAt" = NOW() WHERE "id" = $1 RETURNING *`, item.id, p.intencao, p.proposta);
-  await paraDono(cartao(item));
+  await paraDono(cartao(item, p.origem));
   console.log(`[treino] #${item.id} v${item.versao} de ${phone} enviado ao dono`);
 }
 
@@ -200,12 +223,13 @@ async function buscar(id) {
   return item || null;
 }
 
-async function aprovar(id) {
+async function aprovar(id, textoDoDono = null) {
   const item = await buscar(id);
   if (!item) return paraDono(`Não achei o treino #${id}.`);
   if (item.status === 'enviado') return paraDono(`O #${id} já foi enviado para ${item.pushName || 'o cliente'}.`);
   if (item.status === 'refazendo') return paraDono(`O #${id} está sendo refeito. Espere a versão nova chegar para aprovar.`);
-  if (!item.proposta) return paraDono(`O #${id} está sem proposta. Responda *NÃO ${id}* + como tem que ser.`);
+  if (!textoDoDono && !item.proposta) return paraDono(`O #${id} está sem proposta. Responda *RESPONDE ${id}* + o texto exato.`);
+  if (textoDoDono) await prisma.$executeRawUnsafe(`UPDATE "TreinoAtendimento" SET "proposta" = $2, "updatedAt" = NOW() WHERE "id" = $1 AND "status" = 'pendente'`, id, textoDoDono);
   // Trava: só um "OK" envia (dois OK seguidos não mandam em dobro).
   const [preso] = await prisma.$queryRawUnsafe(`UPDATE "TreinoAtendimento" SET "status" = 'enviando', "updatedAt" = NOW() WHERE "id" = $1 AND "status" = 'pendente' RETURNING *`, id);
   if (!preso) return paraDono(`O #${id} já está sendo enviado ou não está mais esperando.`);
@@ -242,7 +266,7 @@ async function reprovar(id, fala) {
   const p = await proporResposta(item, fala).catch((e) => { console.error('[treino] refazer:', e.message); return { intencao: item.intencao, proposta: '' }; });
   const [novo] = await prisma.$queryRawUnsafe(`UPDATE "TreinoAtendimento" SET "status" = 'pendente', "intencao" = COALESCE(NULLIF($2,''), "intencao"), "proposta" = $3, "versao" = "versao" + 1, "correcoes" = $4::jsonb, "updatedAt" = NOW() WHERE "id" = $1 RETURNING *`,
     id, p.intencao, p.proposta, JSON.stringify(correcoes));
-  return paraDono(cartao(novo));
+  return paraDono(cartao(novo, p.origem));
 }
 
 // Devolve true se a mensagem do dono era do treino (aí nada mais roda com ela).
@@ -266,6 +290,7 @@ async function tratarDono(text) {
     if (!id) { await paraDono('Qual treino? Responda *OK* + o número (ex.: OK 12).'); return true; }
     await aprovar(id); return true;
   }
+  if (c.tipo === 'responde') { await aprovar(c.id, c.texto); return true; }
   if (c.tipo === 'nao') {
     const id = c.id || await unicoPendente();
     if (!id) { await paraDono('Qual treino? Responda *NÃO* + o número + como tem que ser.'); return true; }

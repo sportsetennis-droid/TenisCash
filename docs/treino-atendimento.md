@@ -12,8 +12,13 @@ Decisão do Douglas, 29/12/2026: a IA de atendimento só responde ao cliente com
    - **`OK 12`** → a proposta vai para o cliente e vira **resposta aprovada**. Só `ok`, sem número, vale apenas quando há um único treino esperando; com mais de um, ela pede o número.
    - **`NÃO 12 como tem que ser`** → vira **regra**, a IA refaz e manda a versão nova (v2) para aprovar.
    - **`NÃO 12`** sem texto → ela pergunta como tem que ser; a próxima mensagem dele é a correção.
+   - **`RESPONDE 12 texto`** → envia exatamente o texto dele para o cliente e guarda como resposta aprovada.
    - **`TREINO OFF` / `TREINO ON` / `TREINO STATUS`** → desliga, liga ou mostra quantas propostas esperam e quanto ela já aprendeu.
 4. Se o cliente escreve de novo antes da aprovação, a mensagem entra no mesmo número e a proposta é refeita.
+
+## Sem a IA (API sem crédito)
+
+Se o modelo não responde, o sistema não inventa proposta: reaproveita uma resposta já aprovada para mensagem parecida (60% das palavras em comum) ou avisa no cartão e pede `RESPONDE 12` + o texto exato. As regras continuam sendo gravadas e entram quando o modelo voltar.
 
 ## Como ela aprende
 

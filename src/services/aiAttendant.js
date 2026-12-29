@@ -614,6 +614,9 @@ async function getAttendantReply({ phone, text, pushName, isGroup = false, sende
     return { ok: true, silent: true };
   }
 
+  // Treino: sem o modelo não se inventa proposta (o motor próprio respondia candidato a emprego com lista de produtos).
+  if (draft && !finalText) return { ok: true, reply: '', usedLLM: false };
+
   // Sem resposta do modelo (sem chave / sem credito / erro) -> MOTOR PROPRIO
   if (!finalText) {
     try {
