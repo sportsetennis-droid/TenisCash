@@ -204,17 +204,43 @@ router.get('/audit', async (req, res) => {
 
 // ----- Extrato Stone × vendas da loja (dono 29/12/2026) -----
 const extrato = require('../services/finExtrato');
+const razao = require('../services/finRazao');
 router.post('/extrato/importar', async (req, res) => {
   try {
     const csv = String((req.body && req.body.csv) || '');
     if (!csv.trim()) return res.status(400).json({ error: 'Mande o arquivo do extrato' });
     const r = await extrato.importar(prisma, csv, req.userId);
+    // Alimenta o financeiro na hora: cada linha nova já entra numa conta do plano.
+    try { r.classificacao = await razao.classificar(prisma, { storeId: r.loja.id }); } catch (e) { console.error('[fin/extrato classificar]', e.message); }
     await audit(prisma, { entity: 'FinExtrato', entityId: r.loja.id, action: 'IMPORT', req, after: { cnpj: r.cnpj, linhas: r.linhas, novas: r.novas, de: r.de, ate: r.ate } }).catch(() => {});
     res.json(r);
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 router.get('/extrato/contas', async (req, res) => {
   try { res.json({ contas: await extrato.contas(prisma) }); } catch (e) { fail(res, e, 'extrato/contas'); }
+});
+// Lançamentos do extrato no plano de contas, lucro das vendas e fluxo (dono 29/12/2026).
+router.get('/extrato/lancamentos', async (req, res) => {
+  try { res.json(await razao.lancamentos(prisma, req.query)); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+router.post('/extrato/lancamentos/:id/classificar', async (req, res) => {
+  try {
+    const r = await razao.classificarManual(prisma, { id: req.params.id, natureId: req.body && req.body.natureId, sempre: !!(req.body && req.body.sempre), actorId: req.userId });
+    await audit(prisma, { entity: 'FinExtratoLinha', entityId: String(req.params.id), action: 'CLASSIFY', req, after: { natureId: req.body.natureId, sempre: !!req.body.sempre, aplicadas: r.aplicadas } }).catch(() => {});
+    res.json(r);
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+router.post('/extrato/classificar', async (req, res) => {
+  try { res.json(await razao.classificar(prisma, {})); } catch (e) { fail(res, e, 'extrato/classificar'); }
+});
+router.get('/extrato/regras', async (req, res) => {
+  try { res.json({ regras: await razao.regras(prisma) }); } catch (e) { fail(res, e, 'extrato/regras'); }
+});
+router.get('/extrato/fluxo', async (req, res) => {
+  try { res.json(await razao.fluxo(prisma, req.query)); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+router.get('/lucro', async (req, res) => {
+  try { res.json(await razao.lucro(prisma, req.query)); } catch (e) { res.status(400).json({ error: e.message }); }
 });
 router.get('/extrato/conciliacao', async (req, res) => {
   try { res.json(await extrato.conciliacao(prisma, { storeId: req.query.storeId, de: req.query.de, ate: req.query.ate })); }

@@ -51,6 +51,8 @@
   <button data-tab="natures" class="on">Plano de contas</button>
   <button data-tab="accounts">Contas financeiras</button>
   <button data-tab="extrato">Extrato × vendas</button>
+  <button data-tab="lanc">Lançamentos</button>
+  <button data-tab="lucro">Lucro e resultado</button>
   <button data-tab="audit">Auditoria</button>
 </nav>
 <main>
@@ -107,6 +109,33 @@
     <div style="overflow-x:auto"><table><thead><tr><th>Dia</th><th class="num">Vendas no sistema</th><th class="num">Pix vendido</th><th class="num">Pix na conta</th><th class="num">Tarifa Pix</th><th class="num">Cartão vendido</th><th class="num">Cartão recebido (líquido)</th><th class="num">Dinheiro</th></tr></thead><tbody id="x-body"></tbody></table></div>
   </section>
 
+  <section class="panel" id="tab-lanc" style="display:none">
+    <p class="hint">Tudo que entrou e saiu das contas Stone, cada linha numa conta do plano. O sistema classifica sozinho só o que tem prova: recebimento de venda (cartão e Pix), transferência entre lojas, fornecedor que emitiu NF-e de compra para nós, Energisa, telefonia, condomínio, imobiliária, SEFAZ e Nuvemshop. O resto fica <b>A classificar</b>: escolha a conta e marque "sempre" para o sistema lembrar desse favorecido.</p>
+    <div class="row">
+      <label>Loja<select id="lc-store"><option value="">Todas</option></select></label>
+      <label>De<input type="date" id="lc-de"></label>
+      <label>Até<input type="date" id="lc-ate"></label>
+      <label>Mostrar<select id="lc-status"><option value="aclassificar">Só a classificar</option><option value="">Tudo</option></select></label>
+      <label style="flex:1;min-width:160px">Busca<input id="lc-q" placeholder="favorecido ou tipo"></label>
+      <button class="act" id="lc-ver">Ver</button>
+    </div>
+    <div id="lc-resumo" class="hint"></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Data</th><th>Loja</th><th>Tipo</th><th>Favorecido / origem</th><th class="num">Valor</th><th>Conta do plano</th></tr></thead><tbody id="lc-body"></tbody></table></div>
+    <h3 style="margin-top:22px">Fluxo do período (tudo que entrou e saiu)</h3>
+    <div id="lc-fluxo"></div>
+  </section>
+
+  <section class="panel" id="tab-lucro" style="display:none">
+    <p class="hint">Lucro de cada venda = valor da venda − custo da mercadoria − taxa da forma de pagamento − comissão. Custo: o gravado na venda; se faltar, o custo do produto. Taxa do Pix: exata, tirada do extrato da loja. Taxa do cartão: estimada pelo extrato (o que caiu no dia seguinte ÷ cartão vendido no dia). Resultado = lucro das vendas − despesas pagas no extrato (pessoal, ocupação, administrativas...). Compra de mercadoria e transferências não entram no resultado.</p>
+    <div class="row">
+      <label>Loja<select id="lu-store"><option value="">Todas</option></select></label>
+      <label>De<input type="date" id="lu-de"></label>
+      <label>Até<input type="date" id="lu-ate"></label>
+      <button class="act" id="lu-ver">Calcular</button>
+    </div>
+    <div id="lu-out"></div>
+  </section>
+
   <section class="panel" id="tab-audit" style="display:none">
     <p class="hint">Registro imutável de tudo que foi criado, alterado ou desativado no financeiro: quem, quando, antes e depois.</p>
     <table><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Motivo</th><th>Depois</th></tr></thead><tbody id="l-body"></tbody></table>
@@ -138,8 +167,9 @@
   // ----- abas -----
   document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => {
     document.querySelectorAll('nav.tabs button').forEach((x) => x.classList.toggle('on', x === b));
-    ['natures', 'accounts', 'extrato', 'audit'].forEach((t) => { $('tab-' + t).style.display = t === b.dataset.tab ? '' : 'none'; });
+    ['natures', 'accounts', 'extrato', 'lanc', 'lucro', 'audit'].forEach((t) => { $('tab-' + t).style.display = t === b.dataset.tab ? '' : 'none'; });
     if (b.dataset.tab === 'audit') run(loadAudit);
+    if (b.dataset.tab === 'lanc' || b.dataset.tab === 'lucro') run(prepPeriodo);
     if (b.dataset.tab === 'extrato') run(loadExtrato);
   }));
 
@@ -191,6 +221,75 @@
       '</tbody></table>';
     $('x-body').innerHTML = d.dias.map((x) => '<tr><td>' + br(x.dia) + '</td><td class="num">' + brl(x.vendas.total) + '</td><td class="num">' + brl(x.vendas.pix) + '</td><td class="num">' + brl(x.conta.pixBruto) + '</td><td class="num">' + brl(x.conta.pixTarifa) + '</td><td class="num">' + brl(x.vendas.credito + x.vendas.debito) + '</td><td class="num">' + brl(x.conta.cartaoLiquido) + '</td><td class="num">' + brl(x.vendas.dinheiro) + '</td></tr>').join('');
   }));
+
+  // ----- lançamentos do extrato + lucro -----
+  async function prepPeriodo() {
+    if (!stores.length) { const a = await api('/accounts'); stores = a.stores; }
+    if (!natures.length) { const d = await api('/natures'); natures = d.natures; }
+    const opts = '<option value="">Todas</option>' + stores.map((s) => '<option value="' + s.id + '">' + esc(s.code + ' ' + s.name) + '</option>').join('');
+    for (const id of ['lc-store', 'lu-store']) if ($(id).options.length <= 1) $(id).innerHTML = opts;
+    const hoje = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+    for (const p of ['lc', 'lu']) { if (!$(p + '-ate').value) $(p + '-ate').value = hoje; if (!$(p + '-de').value) $(p + '-de').value = hoje.slice(0, 8) + '01'; }
+  }
+  const natOpts = (sel) => '<option value="">—</option>' + natures.filter((n) => n.analytic && n.active).map((n) => '<option value="' + n.id + '"' + (n.id === sel ? ' selected' : '') + '>' + esc(n.code + ' ' + n.name) + '</option>').join('');
+  const qPer = (p) => '?storeId=' + encodeURIComponent($(p + '-store').value) + '&de=' + $(p + '-de').value + '&ate=' + $(p + '-ate').value;
+  async function loadLanc() {
+    await prepPeriodo();
+    const q = qPer('lc') + '&status=' + $('lc-status').value + '&q=' + encodeURIComponent($('lc-q').value.trim()) + '&limit=500';
+    const [d, f] = await Promise.all([api('/extrato/lancamentos' + q), api('/extrato/fluxo' + qPer('lc'))]);
+    $('lc-resumo').textContent = d.total + ' lançamentos no período · ' + d.aClassificar + ' a classificar (' + brl(d.aClassificarCents) + ')' + (d.linhas.length < (($('lc-status').value === 'aclassificar') ? d.aClassificar : d.total) ? ' · mostrando os ' + d.linhas.length + ' mais recentes' : '');
+    $('lc-body').innerHTML = d.linhas.map((l) => '<tr><td>' + esc(new Date(l.dataHora).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza', dateStyle: 'short', timeStyle: 'short' })) + '</td><td>' + esc(l.loja || '') + '</td><td>' + esc(l.tipo) + '</td>' +
+      '<td>' + esc(l.contraparte || l.contraparteDoc || '—') + (l.dica ? '<div class="hint" style="margin:2px 0 0">' + esc(l.dica) + '</div>' : '') + '</td>' +
+      '<td class="num" style="color:' + (l.valorCents < 0 ? '#c0392b' : '#0a843d') + '">' + brl(l.valorCents) + (l.tarifaCents ? '<div class="hint" style="margin:0">tarifa ' + brl(l.tarifaCents) + '</div>' : '') + '</td>' +
+      '<td>' + (l.regra === 'bloqueio' ? '<span class="hint">bloqueio (não é movimento)</span>' : '<select data-id="' + l.id + '" class="lc-nat" style="max-width:260px">' + natOpts(l.natureId) + '</select> <label style="display:inline-flex;flex-direction:row;gap:4px;align-items:center;font-size:12px"><input type="checkbox" class="lc-sempre" data-id="' + l.id + '" style="height:auto"> sempre</label>' + (l.regra ? '<div class="hint" style="margin:0">' + esc(l.regra === 'manual' ? 'classificado à mão' : 'automático: ' + l.regra) + '</div>' : '')) + '</td></tr>').join('') || '<tr><td colspan="6" class="hint">Nada aqui.</td></tr>';
+    document.querySelectorAll('.lc-nat').forEach((sel) => sel.addEventListener('change', () => run(async () => {
+      if (!sel.value) return;
+      const sempre = document.querySelector('.lc-sempre[data-id="' + sel.dataset.id + '"]').checked;
+      const r = await api('/extrato/lancamentos/' + sel.dataset.id + '/classificar', 'POST', { natureId: sel.value, sempre });
+      msg('Classificado em ' + r.natureza + (sempre ? ' (regra salva: ' + r.aplicadas + ' lançamentos)' : ''), true);
+      if (sempre) await loadLanc();
+    })));
+    $('lc-fluxo').innerHTML = f.meses.map((m) => {
+      const lin = (arr) => arr.map((x) => '<tr><td>' + esc(x.code + ' ' + x.nome) + ' <span class="hint">(' + x.qtd + ')</span></td><td class="num">' + brl(x.valor) + '</td></tr>').join('');
+      return '<table style="margin-bottom:14px"><tbody><tr class="group"><td colspan="2">' + esc(m.mes.split('-').reverse().join('/')) + '</td></tr>' +
+        '<tr><td><b>Entradas na conta</b></td><td class="num"><b>' + brl(m.totalEntradas) + '</b></td></tr>' + lin(m.entradas) +
+        '<tr><td>Tarifa de Pix cobrada pela Stone</td><td class="num">' + brl(-m.tarifaPix) + '</td></tr>' +
+        '<tr><td><b>Saídas da conta</b></td><td class="num"><b>' + brl(m.totalSaidas) + '</b></td></tr>' + lin(m.saidas) +
+        '<tr><td>Vendas em dinheiro (ficam no caixa da loja, não passam pela conta)</td><td class="num">' + brl(m.dinheiroLoja) + '</td></tr>' +
+        '<tr><td><b>Saldo do mês na conta</b></td><td class="num"><b>' + brl(m.totalEntradas + m.totalSaidas) + '</b></td></tr></tbody></table>';
+    }).join('') || '<p class="hint">Sem movimento no período.</p>';
+  }
+  $('lc-ver').addEventListener('click', () => run(loadLanc));
+  async function loadLucro() {
+    await prepPeriodo();
+    $('lu-out').innerHTML = '<p class="hint">Calculando…</p>';
+    const d = await api('/lucro' + qPer('lu'));
+    const pc = (v) => v == null ? '—' : String(v).replace('.', ',') + '%';
+    const linhaAgg = (a) => '<tr><td>' + esc(a.nome) + '</td><td class="num">' + a.vendas + '</td><td class="num">' + brl(a.receita) + '</td><td class="num">' + brl(a.custo) + '</td><td class="num">' + brl(a.taxa) + '</td><td class="num">' + brl(a.comissao) + '</td><td class="num"><b>' + brl(a.lucro) + '</b></td><td class="num">' + pc(a.margemPct) + '</td><td class="num">' + (a.vendasSemCusto ? a.vendasSemCusto : '') + '</td></tr>';
+    const cab = (t) => '<table style="margin-bottom:16px"><thead><tr><th>' + t + '</th><th class="num">Vendas</th><th class="num">Vendido</th><th class="num">Custo</th><th class="num">Taxa</th><th class="num">Comissão</th><th class="num">Lucro</th><th class="num">Margem</th><th class="num">Vendas sem custo</th></tr></thead><tbody>';
+    const r = d.resultado;
+    const taxas = Object.entries(d.taxas).map(([k, t]) => esc(k) + ': Pix ' + pc(t.pixPct) + ' · cartão ' + (t.cartaoPct == null ? 'sem base no extrato' : pc(t.cartaoPct) + ' (' + t.cartaoDias + ' dias)')).join(' — ');
+    $('lu-out').innerHTML =
+      '<table style="margin-bottom:16px"><tbody><tr class="group"><td colspan="2">Resultado do período</td></tr>' +
+      '<tr><td>Vendido (' + d.total.vendas + ' vendas)</td><td class="num">' + brl(r.receita) + '</td></tr>' +
+      '<tr><td>(−) Custo da mercadoria vendida</td><td class="num">' + brl(-r.custoMercadoria) + '</td></tr>' +
+      '<tr><td>(−) Taxas de Pix e cartão</td><td class="num">' + brl(-r.taxas) + '</td></tr>' +
+      '<tr><td>(−) Comissões</td><td class="num">' + brl(-r.comissoes) + '</td></tr>' +
+      '<tr><td><b>= Lucro das vendas</b> (margem ' + pc(d.total.margemPct) + ')</td><td class="num"><b>' + brl(r.lucroDasVendas) + '</b></td></tr>' +
+      '<tr><td>(−) Despesas pagas pelo extrato</td><td class="num">' + brl(-r.despesasPagas) + '</td></tr>' +
+      '<tr><td><b>= Resultado</b></td><td class="num"><b>' + brl(r.resultado) + '</b></td></tr>' +
+      '<tr><td class="hint">Saídas ainda a classificar (fora da conta acima)</td><td class="num hint">' + brl(-r.saidasAClassificar) + '</td></tr>' +
+      '</tbody></table>' +
+      '<p class="hint">Taxas usadas: ' + (taxas || '—') + (d.total.vendasSemCusto ? ' · ' + d.total.vendasSemCusto + ' vendas têm item sem custo cadastrado (o lucro delas sai maior que o real).' : '') + '</p>' +
+      cab('Vendedor') + d.porVendedor.map(linhaAgg).join('') + '</tbody></table>' +
+      cab('Loja') + d.porLoja.map(linhaAgg).join('') + '</tbody></table>' +
+      '<table style="margin-bottom:16px"><thead><tr><th>Despesas pagas (extrato)</th><th>Grupo</th><th class="num">Qtd</th><th class="num">Valor</th></tr></thead><tbody>' +
+      d.despesas.map((x) => '<tr><td>' + esc(x.code + ' ' + x.nome) + '</td><td>' + esc(x.grupo) + '</td><td class="num">' + x.qtd + '</td><td class="num">' + brl(-x.valor) + '</td></tr>').join('') + '</tbody></table>' +
+      '<h3>Lucro de cada venda' + (d.totalVendas > d.vendas.length ? ' (as ' + d.vendas.length + ' mais recentes de ' + d.totalVendas + ')' : '') + '</h3>' +
+      '<div style="overflow-x:auto"><table><thead><tr><th>Data</th><th>Loja</th><th>Vendedor</th><th>Itens</th><th>Pagamento</th><th class="num">Vendido</th><th class="num">Custo</th><th class="num">Taxa</th><th class="num">Comissão</th><th class="num">Lucro</th></tr></thead><tbody>' +
+      d.vendas.map((v) => '<tr><td>' + esc(new Date(v.data).toLocaleString('pt-BR', { timeZone: 'America/Fortaleza', dateStyle: 'short', timeStyle: 'short' })) + '</td><td>' + esc(v.loja || '') + '</td><td>' + esc(v.vendedor) + '</td><td style="max-width:280px">' + esc(v.itens) + (v.semCusto ? ' <span style="color:#b06b00">(' + v.semCusto + ' sem custo)</span>' : '') + '</td><td>' + esc(v.pagamento || '') + '</td><td class="num">' + brl(v.receita) + '</td><td class="num">' + brl(v.custo) + '</td><td class="num">' + brl(v.taxa) + '</td><td class="num">' + brl(v.comissao) + '</td><td class="num" style="color:' + (v.lucro < 0 ? '#c0392b' : '#0a843d') + '"><b>' + brl(v.lucro) + '</b></td></tr>').join('') + '</tbody></table></div>';
+  }
+  $('lu-ver').addEventListener('click', () => run(loadLucro));
 
   // ----- plano de contas -----
   async function loadNatures() {
