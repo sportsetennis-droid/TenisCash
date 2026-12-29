@@ -312,7 +312,7 @@ async function runTool(name, input, ctx) {
       return profile.infoLoja();
     }
     if (name === 'chamar_vendedor') {
-      if (ctx.isGroup || profile.key !== 'st') return { erro: 'indisponivel aqui' };
+      if (ctx.draft || ctx.isGroup || profile.key !== 'st') return { erro: 'indisponivel aqui' };
       const resumo = [input?.produto, input?.tamanho ? 'tam ' + input.tamanho : '', input?.observacao]
         .filter(Boolean).join(' · ');
       const r = await routeLead({
@@ -583,16 +583,18 @@ async function localReply(profile, { text, pushName, isGroup }, ctx) {
 // Tenta o modelo (proprio -> Anthropic); se nao houver/der erro, cai no
 // motor proprio (banco). Nunca fica "fora do ar" por falta de API.
 // ---------------------------------------------------------------------
-async function getAttendantReply({ phone, text, pushName, isGroup = false, senderName, sessionKey, profile: profileKey = 'st' }) {
-  if (!isProfileEnabled(profileKey)) return { ok: false, skip: 'disabled' };
+// draft=true (treino do atendimento, dono 29/12/2026): só escreve a proposta. Não chama vendedor,
+// não grava histórico e não envia nada; quem envia é o treino, depois do OK do dono.
+async function getAttendantReply({ phone, text, pushName, isGroup = false, senderName, sessionKey, profile: profileKey = 'st', draft = false, extraSystem = '' }) {
+  if (!draft && !isProfileEnabled(profileKey)) return { ok: false, skip: 'disabled' };
 
   const profile = getProfile(profileKey);
   const histKey = sessionKey || phone;
   const history = getHistory(histKey);
   const messages = [...history.map((m) => ({ role: m.role, content: m.content })), { role: 'user', content: text }];
-  const ctx = { phone, pushName, isGroup, profile };
-  const tools = buildTools(profile);
-  const system = buildSystem(profile, isGroup ? senderName : pushName, isGroup);
+  const ctx = { phone, pushName, isGroup, profile, draft };
+  const tools = draft ? buildTools(profile).filter((t) => t.name !== 'chamar_vendedor') : buildTools(profile);
+  const system = buildSystem(profile, isGroup ? senderName : pushName, isGroup) + (extraSystem ? '\n\n' + extraSystem : '');
 
   let finalText = '';
   let usedLLM = false;
@@ -627,6 +629,8 @@ async function getAttendantReply({ phone, text, pushName, isGroup = false, sende
     if (isGroup) return { ok: true, silent: true };
     finalText = `Recebi sua mensagem! Em instantes um atendente do ${profile.brand} te responde. 🙂`;
   }
+
+  if (draft) return { ok: true, reply: finalText, usedLLM };
 
   pushHistory(histKey, 'user', text);
   pushHistory(histKey, 'assistant', finalText);
@@ -675,4 +679,4 @@ function getHotLeads(minScore = 3) {
   return leads.sort((a, b) => b.score - a.score || b.ratedAt - a.ratedAt);
 }
 
-module.exports = { getAttendantReply, isEnabled, isProfileEnabled, clearSession, ehBaratao, PROFILES, getHotLeads, isMainRoboOn, setRoboSwitch, refreshRoboSwitch };
+module.exports = { pushHistory, getAttendantReply, isEnabled, isProfileEnabled, clearSession, ehBaratao, PROFILES, getHotLeads, isMainRoboOn, setRoboSwitch, refreshRoboSwitch };

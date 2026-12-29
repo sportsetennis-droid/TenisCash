@@ -73,6 +73,10 @@ Fluxo e atendimento: ver docs/fluxo-e-atendimento.md. Sem reconhecimento de rost
 
 Avaliação do vendedor: ver docs/avaliacao-do-vendedor.md. Tudo vem do sistema; sem dado, 'falta dado'; o vendedor se compara com ele mesmo.
 
+## Treino do atendimento pelo WhatsApp (dono 29/12/2026)
+
+Treino do atendimento: ver docs/treino-atendimento.md. Nenhuma resposta vai ao cliente sem o OK do dono pelo WhatsApp (OK 12 / NÃO 12 + como tem que ser); cada correção vira regra e cada aprovação vira exemplo.
+
 ## Hierarquia de agentes
 
 ```
