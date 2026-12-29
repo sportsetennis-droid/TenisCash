@@ -4,7 +4,8 @@
 // fica OCULTA, nunca é apagada. Quando receber produto, volta sozinha.
 // Só reexibe o que ELE ocultou; categoria ocultada à mão continua oculta.
 // Fora da regra: "ofertas-placa-*" (o QR das placas das lojas abre essas páginas)
-// e categoria criada há menos de 24 h (o produto pode estar subindo).
+// categoria criada há menos de 24 h (o produto pode estar subindo) e a gêmea vazia
+// de uma categoria cheia no mesmo endereço (a loja abre a cheia; o menu pode apontar para a vazia).
 // Liga com NS_OCULTAR_VAZIAS=1; sem isso só calcula e mostra em /api/health.
 // =====================================================================
 const cron = require('node-cron');
@@ -33,7 +34,8 @@ function planejar(categorias, produtos, ocultadasAqui = [], agora = Date.now()) 
   const mostrar = categorias.filter((c) => nossas.has(String(c.id)) && c.visibility === 'hidden' && cheias.has(String(c.id)));
   const vaiMostrar = new Set(mostrar.map((c) => String(c.id)));
   const protegida = (c) => cadeia(c).some((x) => /^ofertas-placa/.test(texto(x.handle)));
-  const podeOcultar = (c) => !cheias.has(String(c.id)) && !novas.has(String(c.id)) && !protegida(c);
+  const caminhosCheios = new Set(categorias.filter((c) => cheias.has(String(c.id))).map(caminho));
+  const podeOcultar = (c) => !caminhosCheios.has(caminho(c)) && !cheias.has(String(c.id)) && !novas.has(String(c.id)) && !protegida(c);
   const oculta = (c) => c.visibility === 'hidden' && !vaiMostrar.has(String(c.id));
   // Só o ramo mais alto: ocultar o pai já esconde os filhos.
   const ocultar = categorias.filter((c) => podeOcultar(c) && !oculta(c) && !cadeia(c).slice(0, -1).some((x) => podeOcultar(x) || oculta(x)));
@@ -51,6 +53,18 @@ async function rodar({ prisma, ns, connection, aplicar = state.ligado } = {}) {
     const conn = connection || await prisma.nuvemshopConnection.findFirst({ where: { status: 'active' }, orderBy: { createdAt: 'desc' } });
     if (!conn) throw new Error('sem conexão ativa com a Nuvemshop');
     const categorias = await ns.fetchAllPages(conn, '/categories', { perPage: 100, max: 3000 });
+    // Diagnóstico: como cada versão da API devolve a visibilidade.
+    const contar = (l) => l.reduce((o, c) => { const k = String(c.visibility); o[k] = (o[k] || 0) + 1; return o; }, {});
+    let datada = null;
+    try {
+      const l = [];
+      for (let p = 1; p < 40; p++) {
+        let d; try { d = await ns.nuvemshopVersionedApi(conn, 'GET', `/categories?per_page=100&page=${p}`); } catch (e) { if (p > 1 && /404\]/.test(e.message)) break; throw e; }
+        l.push(...d); if (d.length < 100) break;
+      }
+      datada = contar(l);
+    } catch (e) { datada = String(e.message).slice(0, 200); }
+    const visibilidades = { v1: contar(categorias), datada };
     const produtos = await ns.fetchAllPages(conn, '/products?fields=id,published,categories', { perPage: 200, max: MAX_PRODUTOS });
     // Leitura incompleta esconderia categoria cheia: na dúvida, não mexe em nada.
     if (!categorias.length || !produtos.length || produtos.length >= MAX_PRODUTOS) throw new Error(`leitura incompleta (${categorias.length} categorias, ${produtos.length} produtos)`);
@@ -74,7 +88,7 @@ async function rodar({ prisma, ns, connection, aplicar = state.ligado } = {}) {
       }
     }
     state.erro = null;
-    state.resultado = { aplicou: !!aplicar, categorias: categorias.length, produtos: produtos.length, ...plano, ocultadasAqui: nossas.size, falhas };
+    state.resultado = { aplicou: !!aplicar, visibilidades, categorias: categorias.length, produtos: produtos.length, ...plano, ocultadasAqui: nossas.size, falhas };
     return state.resultado;
   } catch (e) {
     state.erro = String(e.message).slice(0, 300);

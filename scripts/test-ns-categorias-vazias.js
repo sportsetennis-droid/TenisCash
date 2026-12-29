@@ -10,6 +10,8 @@ const p = planejar(cats, prods, ['10']);
 assert.deepStrictEqual(ids(p.ocultar), [2, 5, 11]); // só o topo do ramo; placa, nova e cheia ficam
 assert.deepStrictEqual(ids(p.mostrar), [10]); // só o que foi ocultado aqui
 assert.deepStrictEqual(ids(p.ocultasAMao), [9]);
+// gêmeas no mesmo endereço: a vazia fica
+assert.deepStrictEqual(planejar([c(1, 'chuteiras'), c(2, 'chuteiras')], [{ id: 1, published: true, categories: [1] }]).ocultar, []);
 assert.strictEqual(p.ocultar[1].caminho, 'tenis/homem/trail');
 (async () => {
   const feito = []; let salvo = null;
