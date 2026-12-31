@@ -76,7 +76,19 @@ async function afterPaidHooks(saleId, tag) {
 }
 
 // Re-consulta a Stone e, se pago, conclui a venda e emite o cupom. Idempotente.
-async function confirmAndEmit(row, tag) {
+// O aviso da Stone (webhook) e a consulta da tela do caixa chegam juntos quando o
+// cartão aprova: uma venda só passa por aqui uma vez por vez, senão as duas tentam
+// emitir o cupom com o mesmo número e uma delas mostra erro com o cupom já emitido.
+const emAndamento = new Map();
+function confirmAndEmit(row, tag) {
+  const chave = String(row.saleId);
+  const atual = emAndamento.get(chave);
+  if (atual) return atual;
+  const p = confirmAndEmitUmaVez(row, tag).finally(() => emAndamento.delete(chave));
+  emAndamento.set(chave, p);
+  return p;
+}
+async function confirmAndEmitUmaVez(row, tag) {
   const cfg = await loadConfig(row.storeId);
   if (!cfg || !cfg.secretKey) return { paid: false, error: 'Loja sem chave da Stone' };
   const order = await stone.getOrder(cfg, row.orderId);
