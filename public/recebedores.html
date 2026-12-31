@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.json">
+<title>Recebedores — Club Sports &amp; Tennis</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f2f2f7; color: #1d1d1f;
+         padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 24px); }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; margin: 6px 0 2px; }
+  h2 { font-size: 15px; margin: 18px 0 2px; }
+  .sub { color: #6e6e73; font-size: 13px; margin-bottom: 14px; line-height: 1.45; }
+  .card { background: #fff; border-radius: 14px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+  label { display: block; font-size: 11px; font-weight: 700; color: #6e6e73; letter-spacing: .5px; margin: 12px 0 4px; text-transform: uppercase; }
+  input, select { width: 100%; min-height: 44px; padding: 12px; border: 1px solid #d1d1d6; border-radius: 10px; font-size: 16px; background: #fff; }
+  .dois { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tres { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+  .btn { width: 100%; min-height: 48px; padding: 14px; border: none; border-radius: 12px; background: #E5571E; color: #fff; font-weight: 800; font-size: 15px; margin-top: 16px; cursor: pointer; }
+  .btn.sec { background: #e5e5ea; color: #1d1d1f; margin-top: 8px; }
+  .btn:disabled { opacity: .5; }
+  .status { font-size: 13px; margin-top: 10px; font-weight: 700; word-break: break-word; line-height: 1.45; }
+  .ok { color: #0a843d; } .erro { color: #d70015; }
+  .pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #f2f2f7; color: #6e6e73; }
+  .pill.on { background: #e3f7e9; color: #0a843d; }
+  .pill.wait { background: #fff4e5; color: #8a5a00; }
+  .hint { font-size: 12px; color: #8e8e93; margin-top: 4px; line-height: 1.4; }
+  .linha { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .nome { font-weight: 800; font-size: 15px; }
+  .qr { display: block; width: 220px; max-width: 100%; margin: 12px auto 0; }
+  @media (min-width: 900px) { .wrap { box-shadow: 0 8px 40px rgba(0,0,0,.12); border-radius: 24px; background: #f2f2f7; margin-top: 24px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Recebedores</h1>
+  <div class="sub">Quem recebe uma parte do pagamento pelo Club (personal, clube parceiro, organizador). O cadastro vai direto para a Stone: os dados pessoais não ficam guardados no nosso sistema.</div>
+
+  <div class="card">
+    <label>Loja (conta Stone)</label>
+    <select id="loja" onchange="carregar()"></select>
+    <div id="lista" class="status" style="font-weight:400;color:#6e6e73;">Carregando…</div>
+  </div>
+
+  <div class="card">
+    <div class="nome">Cadastrar recebedor (pessoa física)</div>
+    <div class="hint">Preencha com os dados da própria pessoa, iguais aos do documento. A conta bancária tem que ser do mesmo CPF.</div>
+    <form id="f" onsubmit="return cadastrar(event)" autocomplete="off">
+      <h2>Pessoa</h2>
+      <label>Nome completo</label><input name="nome" required>
+      <label>CPF</label><input name="cpf" inputmode="numeric" required>
+      <label>Data de nascimento</label><input name="nascimento" type="date" required>
+      <label>Nome da mãe</label><input name="nomeMae" required>
+      <label>E-mail</label><input name="email" type="email" required>
+      <div class="tres">
+        <div><label>Celular</label><input name="telefone" inputmode="numeric" placeholder="9 9999-9999" required></div>
+        <div><label>DDD</label><input name="ddd" inputmode="numeric" maxlength="2" required></div>
+      </div>
+      <label>Ocupação</label><input name="ocupacao" placeholder="ex.: Personal trainer" required>
+      <label>Renda mensal (R$)</label><input name="rendaMensal" inputmode="decimal" placeholder="ex.: 3500,00" required>
+
+      <h2>Endereço</h2>
+      <label>CEP</label><input name="cep" inputmode="numeric" required>
+      <div class="tres">
+        <div><label>Rua</label><input name="rua" required></div>
+        <div><label>Número</label><input name="numero" required></div>
+      </div>
+      <label>Complemento</label><input name="complemento">
+      <label>Bairro</label><input name="bairro" required>
+      <div class="tres">
+        <div><label>Cidade</label><input name="cidade" required></div>
+        <div><label>UF</label><input name="uf" maxlength="2" required></div>
+      </div>
+      <label>Ponto de referência</label><input name="referencia">
+
+      <h2>Conta bancária (do mesmo CPF)</h2>
+      <label>Código do banco (3 números)</label><input name="banco" inputmode="numeric" maxlength="3" placeholder="ex.: 001, 237, 341, 260" required>
+      <div class="tres">
+        <div><label>Agência (sem dígito)</label><input name="agencia" inputmode="numeric" maxlength="4" required></div>
+        <div><label>Dígito</label><input name="agenciaDigito" maxlength="1"></div>
+      </div>
+      <div class="tres">
+        <div><label>Conta (sem dígito)</label><input name="conta" inputmode="numeric" maxlength="13" required></div>
+        <div><label>Dígito</label><input name="contaDigito" maxlength="2" required></div>
+      </div>
+      <label>Tipo de conta</label>
+      <select name="tipoConta"><option value="checking">Corrente</option><option value="savings">Poupança</option></select>
+
+      <button class="btn" id="bt">Cadastrar na Stone</button>
+      <div class="status" id="st"></div>
+    </form>
+  </div>
+</div>
+<script>
+const TOKEN = localStorage.getItem('tc_admin_token') || localStorage.getItem('adminToken') || localStorage.getItem('loja_token') || '';
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+const loja = () => document.getElementById('loja').value;
+const NOME_STATUS = { active: 'Ativo', registration: 'Em cadastro', affiliation: 'Em análise', refused: 'Recusado', suspended: 'Suspenso', blocked: 'Bloqueado', inactive: 'Inativo' };
+const NOME_IDENT = { approved: 'Identidade aprovada', pending: 'Falta conferir a identidade', denied: 'Identidade recusada', partially_denied: 'Identidade recusada em parte' };
+function cartao(r) {
+  const ident = r.statusIdentidade ? (NOME_IDENT[r.statusIdentidade] || r.statusIdentidade) : '';
+  return `<div class="card" style="box-shadow:none;border:1px solid #e5e5ea;margin:10px 0 0;" data-rid="${esc(r.id)}">
+    <div class="linha"><div class="nome">${esc(r.nome || 'Sem nome')}</div><span class="pill ${r.status === 'active' ? 'on' : 'wait'}">${esc(NOME_STATUS[r.status] || r.status || '—')}</span></div>
+    <div class="hint">CPF final ${esc(r.cpfFinal || '—')} · banco ${esc(r.banco || '—')} · conta final ${esc(r.contaFinal || '—')}</div>
+    ${ident ? `<div class="hint">${esc(ident)}${r.motivoIdentidade ? ' — ' + esc(r.motivoIdentidade) : ''}</div>` : ''}
+    <button class="btn sec" onclick="identidade('${esc(r.id)}', this)">Conferir identidade (prova de vida)</button>
+    <div class="status"></div>
+  </div>`;
+}
+async function carregar() {
+  const el = document.getElementById('lista');
+  el.textContent = 'Carregando…';
+  try {
+    const d = await api('/api/stone/admin/stores/' + loja() + '/recebedores');
+    el.innerHTML = (d.recebedores || []).length ? d.recebedores.map(cartao).join('') : 'Nenhum recebedor cadastrado nesta conta.';
+  } catch (e) { el.innerHTML = '<span class="erro">Erro: ' + esc(e.message) + '</span>'; }
+}
+async function cadastrar(ev) {
+  ev.preventDefault();
+  const bt = document.getElementById('bt'), st = document.getElementById('st');
+  const dados = Object.fromEntries(new FormData(document.getElementById('f')).entries());
+  bt.disabled = true; bt.textContent = 'Enviando para a Stone…'; st.className = 'status'; st.textContent = '';
+  try {
+    const d = await api('/api/stone/admin/stores/' + loja() + '/recebedores', { method: 'POST', body: JSON.stringify(dados) });
+    st.className = 'status ok';
+    st.textContent = 'Cadastrado na Stone. Agora faça a conferência de identidade no cartão acima.';
+    document.getElementById('f').reset();
+    await carregar();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (e) { st.className = 'status erro'; st.textContent = 'A Stone não aceitou: ' + e.message; }
+  finally { bt.disabled = false; bt.textContent = 'Cadastrar na Stone'; }
+  return false;
+}
+async function identidade(id, btn) {
+  const st = btn.parentElement.querySelector('.status');
+  btn.disabled = true; st.className = 'status'; st.textContent = 'Gerando o link…';
+  try {
+    const d = await api('/api/stone/admin/stores/' + loja() + '/recebedores/' + encodeURIComponent(id) + '/identidade', { method: 'POST', body: '{}' });
+    if (!d.url) throw new Error('A Stone não devolveu o link.');
+    st.className = 'status ok';
+    st.innerHTML = 'Link gerado. Ele vale poucos minutos e tem que ser aberto pela própria pessoa.<br><a href="' + esc(d.url) + '" target="_blank" rel="noopener">Abrir a conferência de identidade</a>'
+      + (d.qrcode ? '<img class="qr" alt="QR Code da conferência" src="data:image/svg+xml;base64,' + esc(d.qrcode) + '">' : '');
+  } catch (e) { st.className = 'status erro'; st.textContent = 'Erro: ' + e.message; }
+  finally { btn.disabled = false; }
+}
+(async function iniciar() {
+  const el = document.getElementById('lista'), sel = document.getElementById('loja');
+  if (!TOKEN) { el.innerHTML = 'Entre no <b>/admin.html</b> neste aparelho e volte aqui.'; return; }
+  try {
+    const d = await api('/api/stone/admin/stores');
+    const lojas = (d.stores || []).filter(s => s.hasKey);
+    if (!lojas.length) { el.textContent = 'Nenhuma loja com a chave da Stone salva.'; return; }
+    sel.innerHTML = lojas.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+    carregar();
+  } catch (e) { el.innerHTML = '<span class="erro">Erro: ' + esc(e.message) + '</span>'; }
+})();
+</script>
+</body>
+</html>
