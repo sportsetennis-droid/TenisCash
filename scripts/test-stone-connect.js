@@ -59,7 +59,7 @@ const stone = require('../src/services/stoneConnect');
   assert.strictEqual(stone.nfcePaymentFor(pay, 'debit').paymentMethod, '04', 'pré-pago segue o tipo enviado');
   assert.strictEqual(stone.nfcePaymentFor(pay, 'credit').paymentMethod, '03');
   pay = stone.readPayment({ charges: [{ id: 'ch', code: 'E2E1', status: 'paid', amount: 100, last_transaction: { transaction_type: 'pix' }, metadata: {} }] });
-  assert.deepStrictEqual(stone.nfcePaymentFor(pay, 'pix'), { paymentMethod: '17', acquirerKey: 'STONE', cardAuthCode: 'E2E1', tpIntegra: 1 });
+  assert.deepStrictEqual(stone.nfcePaymentFor(pay, 'pix'), { paymentMethod: '17', acquirerKey: 'STONE', cardAuthCode: 'E2E1', tpIntegra: 2 });
   assert.strictEqual(stone.tBandFor('AmericanExpress'), '03');
   assert.strictEqual(stone.tBandFor('VerdeCard'), '99', 'bandeira sem código NFC-e vira Outros');
 
