@@ -185,4 +185,40 @@ router.get('/admin/stores/:id/recursos', authMiddleware, adminMiddleware, async 
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// ===== Recebedores (divisão de pagamento) — admin =====
+// Os dados pessoais vão direto para a Stone/Pagar.me; nada disso é gravado aqui.
+const recebedores = require('../services/stoneRecebedores');
+async function cfgDaLoja(storeId) {
+  const cfg = await stonePos.loadConfig(storeId);
+  if (!cfg || !cfg.secretKey) { const e = new Error('Esta loja não tem a chave da Stone salva.'); e.status = 400; throw e; }
+  return cfg;
+}
+const erroStone = (res, e) => res.status(e.status && e.status < 500 ? 400 : (e.status === 400 ? 400 : 502)).json({ error: String(e.message || e).slice(0, 600) });
+
+router.get('/admin/stores/:id/recebedores', authMiddleware, adminMiddleware, async (req, res) => {
+  try { res.json({ recebedores: await recebedores.listar(await cfgDaLoja(req.params.id)) }); }
+  catch (e) { erroStone(res, e); }
+});
+
+router.post('/admin/stores/:id/recebedores', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const cfg = await cfgDaLoja(req.params.id);
+    let corpoOk;
+    try { recebedores.buildRecebedorPF(req.body || {}); corpoOk = true; } catch (e) { return res.status(400).json({ error: e.message }); }
+    const r = corpoOk && await recebedores.criarPF(cfg, req.body || {});
+    console.log('[stone recebedor] criado', JSON.stringify({ loja: req.params.id, id: r && r.id, status: r && r.status, por: req.userId }));
+    res.json({ recebedor: r });
+  } catch (e) { console.error('[stone recebedor] recusado:', String(e.message).slice(0, 300)); erroStone(res, e); }
+});
+
+router.get('/admin/stores/:id/recebedores/:rid', authMiddleware, adminMiddleware, async (req, res) => {
+  try { res.json({ recebedor: await recebedores.obter(await cfgDaLoja(req.params.id), req.params.rid) }); }
+  catch (e) { erroStone(res, e); }
+});
+
+router.post('/admin/stores/:id/recebedores/:rid/identidade', authMiddleware, adminMiddleware, async (req, res) => {
+  try { res.json(await recebedores.linkIdentidade(await cfgDaLoja(req.params.id), req.params.rid)); }
+  catch (e) { erroStone(res, e); }
+});
+
 module.exports = router;
