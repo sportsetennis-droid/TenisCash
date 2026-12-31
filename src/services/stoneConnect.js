@@ -168,9 +168,19 @@ function closeOrder(cfg, orderId, status = 'paid', fetchImpl) {
   return stoneFetch(cfg, '/core/v5/orders/' + encodeURIComponent(orderId) + '/closed', { method: 'PATCH', body: { status }, fetchImpl });
 }
 
+// Manda a imagem do cupom fiscal para a maquininha imprimir depois do pagamento.
+// A Stone aceita PNG/JPG em base64, 388 px de largura e até 1500 px de altura.
+function printOnPos(cfg, orderId, { png, width, height, type = 'CUPOM' }, fetchImpl) {
+  return stoneFetch(cfg, '/posconnect/v1/orders/' + encodeURIComponent(orderId) + '/prints', {
+    method: 'POST',
+    body: { type, size_v: height, size_h: width, format: 'png', content: Buffer.from(png).toString('base64') },
+    fetchImpl,
+  });
+}
+
 module.exports = {
   BASE_URL, PAYMENT_TYPES, SCHEME_TO_TBAND,
   newWebhookToken, parseSerials, isConfigured, serviceRefererName, paymentTypeFor,
   buildOrderBody, readPayment, tBandFor, nfcePaymentFor,
-  stoneFetch, createPosOrder, getOrder, closeOrder,
+  stoneFetch, createPosOrder, getOrder, closeOrder, printOnPos,
 };
