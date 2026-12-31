@@ -124,7 +124,9 @@ function nfcePaymentFor(pay, requestedType) {
   const tx = String(pay.transactionType || '').toLowerCase();
   const funding = String(pay.fundingSource || '').toLowerCase();
   if (requestedType === 'pix' || tx === 'pix') {
-    return { paymentMethod: '17', acquirerKey: 'STONE', cardAuthCode: pay.authCode || pay.nsu || undefined, tpIntegra: 1 };
+    // PIX vai como NÃO integrado (2): com 1 a SEFAZ exige CNPJ, bandeira e autorização
+    // de cartão, que o PIX não tem, e rejeita a nota (cStat 391).
+    return { paymentMethod: '17', acquirerKey: 'STONE', cardAuthCode: pay.authCode || pay.nsu || undefined, tpIntegra: 2 };
   }
   let tPag;
   if (funding === 'credit') tPag = '03';
