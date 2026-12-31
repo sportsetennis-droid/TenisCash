@@ -24,6 +24,7 @@ const stone = require('../src/services/stoneConnect');
   assert.deepStrictEqual(body.poi_payment_settings.devices_serial_number, ['6C582505']);
   assert.deepStrictEqual(body.poi_payment_settings.payment_setup, { type: 'credit', installments: 3, installment_type: 'merchant' });
   assert.strictEqual(body.poi_payment_settings.print_order_receipt, false);
+  assert.strictEqual(stone.buildOrderBody({ amountCents: 100, saleId: 's', type: 'debit', deviceSerial: 'A', printReceipt: true }).poi_payment_settings.print_order_receipt, true);
   assert.strictEqual(body.customer.name, 'Maria');
   const debit = stone.buildOrderBody({ amountCents: 100, saleId: 's', type: 'debit', installments: 5, deviceSerial: 'A' });
   assert.deepStrictEqual(debit.poi_payment_settings.payment_setup, { type: 'debit' }, 'débito não leva parcelas');

@@ -35,12 +35,15 @@ async function activeConfigFor(storeId) {
   }
 }
 
+// A maquininha imprime o cupom fiscal depois do pagamento. Desliga com STONE_IMPRIMIR_CUPOM=0.
+function imprimeCupomNaMaquininha() { return process.env.STONE_IMPRIMIR_CUPOM !== '0'; }
+
 async function startPosPayment({ cfg, saleId, storeId, paymentMethod, totalAmount, tcUsed, installments, deviceSerial, customerName, customerCpf, customerCpfName }) {
   const type = stone.paymentTypeFor(paymentMethod);
   const serials = stone.parseSerials(cfg.deviceSerials);
   const serial = deviceSerial && serials.includes(String(deviceSerial)) ? String(deviceSerial) : serials[0];
   const amountCents = salePaymentPlan.amountDueCents({ totalAmount, tcUsed });
-  const created = await stone.createPosOrder(cfg, { amountCents, saleId, type, installments, deviceSerial: serial, customerName });
+  const created = await stone.createPosOrder(cfg, { amountCents, saleId, type, installments, deviceSerial: serial, customerName, printReceipt: imprimeCupomNaMaquininha() });
   const parcelas = created.body.poi_payment_settings.payment_setup.installments || 1;
   await prisma.stonePosOrder.create({
     data: {
@@ -118,13 +121,20 @@ async function confirmAndEmitUmaVez(row, tag) {
     });
   }
   // Pedido pago tem que ser fechado, senão a maquininha para de receber pedido novo.
-  if (order && order.closed !== true) {
+  // Com impressão do cupom ligada, o pedido só fecha DEPOIS de mandar o cupom: a
+  // maquininha imprime a nota dentro do fluxo do pagamento, com o pedido ainda aberto.
+  let fechado = !order || order.closed === true;
+  const fecharPedido = async () => {
+    if (fechado) return;
+    fechado = true;
     await stone.closeOrder(cfg, row.orderId, 'paid').catch((e) => console.error(`[stone ${tag}] fechar pedido:`, e.message));
-  }
+  };
+  if (!imprimeCupomNaMaquininha()) await fecharPedido();
 
   const sale = await prisma.sale.findUnique({ where: { id: row.saleId } });
-  if (!sale) return { paid: true, error: 'Venda não encontrada' };
+  if (!sale) { await fecharPedido(); return { paid: true, error: 'Venda não encontrada' }; }
   if (sale.status === 'canceled') {
+    await fecharPedido();
     console.warn(`[stone ${tag}] PAGO NA MAQUININHA MAS A VENDA ESTÁ CANCELADA — estornar na maquininha`, row.saleId);
     return { paid: true, canceledSale: true, error: 'Venda cancelada com pagamento aprovado: estorne na maquininha.' };
   }
@@ -134,7 +144,7 @@ async function confirmAndEmitUmaVez(row, tag) {
   }
 
   const existing = await prisma.fiscalDocument.findFirst({ where: { saleId: sale.id, docType: 'NFCE', status: 'authorized' } });
-  if (existing) return { paid: true, alreadyEmitted: true, documentId: existing.id, number: existing.number, amountMismatch };
+  if (existing) { await fecharPedido(); return { paid: true, alreadyEmitted: true, documentId: existing.id, number: existing.number, amountMismatch }; }
 
   const fiscalPay = stone.nfcePaymentFor(pay, row.paymentType);
   const r = await emitForSale({
@@ -153,13 +163,14 @@ async function confirmAndEmitUmaVez(row, tag) {
   console.log(`[stone ${tag}] emissão`, JSON.stringify({ sale: sale.id, ok, doc: docId, nsu: pay.nsu }));
   // Cupom emitido: a maquininha imprime. Falha aqui nunca derruba a venda nem o cupom.
   const impressao = ok && docId ? await printCupomOnPos(row, docId, tag, cfg) : null;
+  await fecharPedido();
   return { paid: true, emitted: ok, documentId: docId, number: r.body && r.body.number, amountMismatch, error: ok ? null : (r.body && r.body.error), printed: !!(impressao && impressao.ok), printError: impressao && !impressao.ok ? impressao.error : null };
 }
 
 // Manda o cupom fiscal autorizado, em imagem, para a maquininha do pedido imprimir.
 // Desliga com STONE_IMPRIMIR_CUPOM=0. Devolve { ok, error, height, resumido }.
 async function printCupomOnPos(row, documentId, tag, cfgPronta) {
-  if (process.env.STONE_IMPRIMIR_CUPOM === '0') return { ok: false, error: 'Impressão na maquininha desligada' };
+  if (!imprimeCupomNaMaquininha()) return { ok: false, error: 'Impressão na maquininha desligada' };
   try {
     const cfg = cfgPronta || await loadConfig(row.storeId);
     if (!cfg || !cfg.secretKey) return { ok: false, error: 'Loja sem chave da Stone' };
