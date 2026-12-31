@@ -164,4 +164,25 @@ router.get('/admin/cupom-png/:saleId', authMiddleware, adminMiddleware, async (r
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// Mostra o que a conta da Stone/Pagar.me desta loja tem liberado (admin, só leitura):
+// recebedores (divisão de pagamento), planos e assinaturas (mensalidade).
+router.get('/admin/stores/:id/recursos', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const cfg = await stonePos.loadConfig(req.params.id);
+    if (!cfg || !cfg.secretKey) return res.status(400).json({ error: 'Salve a Secret Key primeiro.' });
+    const consultas = { recebedores: '/core/v5/recipients?size=1', planos: '/core/v5/plans?size=1', assinaturas: '/core/v5/subscriptions?size=1' };
+    const out = {};
+    for (const [nome, caminho] of Object.entries(consultas)) {
+      try {
+        const r = await stone.stoneFetch(cfg, caminho);
+        const lista = r && Array.isArray(r.data) ? r.data : [];
+        out[nome] = { liberado: true, total: r && r.paging && r.paging.total != null ? r.paging.total : lista.length };
+      } catch (e) {
+        out[nome] = { liberado: false, status: e.status || null, resposta: String(e.message || e).slice(0, 300) };
+      }
+    }
+    res.json(out);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 module.exports = router;
