@@ -96,7 +96,8 @@ function buildRecebedorPF(d) {
       account_check_digit: contaDv,
       type: tipoConta,
     },
-    transfer_settings: { transfer_enabled: false },
+    // A Stone exige o intervalo mesmo com o repasse automático desligado.
+    transfer_settings: { transfer_enabled: false, transfer_interval: 'Daily', transfer_day: 0 },
   };
   const agDv = texto(d.agenciaDigito, 1);
   if (agDv) corpo.default_bank_account.branch_check_digit = agDv;
@@ -129,7 +130,20 @@ async function listar(cfg) {
 }
 
 async function criarPF(cfg, dados) {
-  const r = await stone.stoneFetch(cfg, '/core/v5/recipients', { method: 'POST', body: buildRecebedorPF(dados) });
+  let r;
+  try {
+    r = await stone.stoneFetch(cfg, '/core/v5/recipients', { method: 'POST', body: buildRecebedorPF(dados) });
+  } catch (e) {
+    // A Stone devolve o pedido inteiro no erro (CPF, conta). Mostra só o motivo.
+    const b = e && e.body;
+    if (b && (b.message || b.errors)) {
+      const motivo = [b.message, b.errors ? JSON.stringify(b.errors) : ''].filter(Boolean).join(' ').slice(0, 400);
+      const err = new Error('Stone ' + (e.status || '') + ': ' + motivo);
+      err.status = e.status;
+      throw err;
+    }
+    throw e;
+  }
   return resumo(r);
 }
 
