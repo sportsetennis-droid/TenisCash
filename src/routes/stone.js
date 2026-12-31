@@ -141,4 +141,27 @@ router.post('/admin/stores/:id/test', authMiddleware, adminMiddleware, async (re
   } catch (e) { res.status(e.status === 401 ? 400 : 502).json({ error: e.status === 401 ? 'Chave recusada pela Stone (401). Confira a Secret Key.' : e.message }); }
 });
 
+// Manda de novo o cupom fiscal de uma venda para a maquininha imprimir (admin).
+// Serve para testar a impressão e para reenviar quando o primeiro envio falhou.
+router.post('/admin/print/:saleId', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const row = await stonePos.findOrderForSale(req.params.saleId);
+    if (!row) return res.status(404).json({ error: 'Venda sem pedido na maquininha' });
+    const doc = await prisma.fiscalDocument.findFirst({ where: { saleId: row.saleId, docType: 'NFCE', status: 'authorized' }, orderBy: { createdAt: 'desc' } });
+    if (!doc) return res.status(400).json({ error: 'Venda sem cupom fiscal autorizado' });
+    const r = await stonePos.printCupomOnPos(row, doc.id, 'reenvio');
+    res.status(r.ok ? 200 : 502).json({ ...r, orderId: row.orderId, number: doc.number });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Mostra a imagem do cupom do jeito que vai para a maquininha (admin).
+router.get('/admin/cupom-png/:saleId', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const doc = await prisma.fiscalDocument.findFirst({ where: { saleId: req.params.saleId, docType: 'NFCE', status: 'authorized' }, orderBy: { createdAt: 'desc' }, include: { issuer: true } });
+    if (!doc || !doc.xmlContent) return res.status(404).json({ error: 'Venda sem cupom fiscal autorizado' });
+    const img = await require('../services/cupomImagem').buildCupomPng(doc);
+    res.set('Content-Type', 'image/png').set('Cache-Control', 'no-store').send(img.png);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 module.exports = router;

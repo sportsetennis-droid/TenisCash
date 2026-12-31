@@ -151,7 +151,29 @@ async function confirmAndEmitUmaVez(row, tag) {
     data: { fiscalDocumentId: ok ? docId : row.fiscalDocumentId, lastError: ok ? null : String((r.body && r.body.error) || 'Falha ao emitir cupom').slice(0, 500) },
   }).catch(() => {});
   console.log(`[stone ${tag}] emissão`, JSON.stringify({ sale: sale.id, ok, doc: docId, nsu: pay.nsu }));
-  return { paid: true, emitted: ok, documentId: docId, number: r.body && r.body.number, amountMismatch, error: ok ? null : (r.body && r.body.error) };
+  // Cupom emitido: a maquininha imprime. Falha aqui nunca derruba a venda nem o cupom.
+  const impressao = ok && docId ? await printCupomOnPos(row, docId, tag, cfg) : null;
+  return { paid: true, emitted: ok, documentId: docId, number: r.body && r.body.number, amountMismatch, error: ok ? null : (r.body && r.body.error), printed: !!(impressao && impressao.ok), printError: impressao && !impressao.ok ? impressao.error : null };
+}
+
+// Manda o cupom fiscal autorizado, em imagem, para a maquininha do pedido imprimir.
+// Desliga com STONE_IMPRIMIR_CUPOM=0. Devolve { ok, error, height, resumido }.
+async function printCupomOnPos(row, documentId, tag, cfgPronta) {
+  if (process.env.STONE_IMPRIMIR_CUPOM === '0') return { ok: false, error: 'Impressão na maquininha desligada' };
+  try {
+    const cfg = cfgPronta || await loadConfig(row.storeId);
+    if (!cfg || !cfg.secretKey) return { ok: false, error: 'Loja sem chave da Stone' };
+    const doc = await prisma.fiscalDocument.findUnique({ where: { id: documentId }, include: { issuer: true } });
+    if (!doc || !doc.xmlContent) return { ok: false, error: 'Cupom sem XML para imprimir' };
+    const { buildCupomPng } = require('./cupomImagem');
+    const img = await buildCupomPng(doc);
+    await stone.printOnPos(cfg, row.orderId, img);
+    console.log(`[stone ${tag}] cupom enviado para a maquininha`, JSON.stringify({ sale: row.saleId, doc: documentId, height: img.height, resumido: img.resumido }));
+    return { ok: true, height: img.height, resumido: img.resumido };
+  } catch (e) {
+    console.error(`[stone ${tag}] cupom NÃO impresso na maquininha:`, e.message);
+    return { ok: false, error: String(e.message || e).slice(0, 400) };
+  }
 }
 
 async function findOrderForSale(saleId) {
@@ -185,4 +207,4 @@ async function guardSaleCancel(saleId) {
   }
 }
 
-module.exports = { ensureSchema, loadConfig, activeConfigFor, startPosPayment, confirmAndEmit, findOrderForSale, cancelPosOrder, guardSaleCancel };
+module.exports = { ensureSchema, loadConfig, activeConfigFor, startPosPayment, confirmAndEmit, printCupomOnPos, findOrderForSale, cancelPosOrder, guardSaleCancel };
