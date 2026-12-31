@@ -50,7 +50,7 @@ function cleanText(s, max) {
 
 // Corpo do pedido direto. O valor cobrado na maquininha é SEMPRE o total do pedido,
 // então os itens precisam somar exatamente amountCents (total − TenisCash).
-function buildOrderBody({ amountCents, saleId, type, installments, deviceSerial, customerName, customerEmail }) {
+function buildOrderBody({ amountCents, saleId, type, installments, deviceSerial, customerName, customerEmail, printReceipt = false }) {
   const cents = Number(amountCents);
   if (!Number.isInteger(cents) || cents < 1) throw new Error('Valor inválido pra maquininha: ' + amountCents);
   if (!PAYMENT_TYPES.includes(type)) throw new Error('Tipo de pagamento inválido pra maquininha: ' + type);
@@ -68,7 +68,8 @@ function buildOrderBody({ amountCents, saleId, type, installments, deviceSerial,
     closed: false,
     poi_payment_settings: {
       visible: true,
-      print_order_receipt: false,
+      // true = a maquininha espera e imprime a nota fiscal que o sistema manda depois do pagamento.
+      print_order_receipt: !!printReceipt,
       devices_serial_number: [String(deviceSerial)],
       payment_setup: paymentSetup,
       display_name: 'Venda ' + ref,
