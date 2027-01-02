@@ -209,11 +209,12 @@
       }
     }
   }
+  function initialBudgetExceeded(regions){return regions.reduce((sum,region)=>{const item=regionDimensions(region);return sum+item.width*item.height*2;},0)>5100000;}
   async function recoverBarcodeRegions(image,regions,readBarcodes,normalizePixels){
     // Do not select the first label or silently skip candidates when a crowded
     // frame exceeds budget. A null result means the frame cannot be accepted.
     if(!regions.length)return [];if(regions.length>maxBarcodeRegions)return null;
-    if(regions.reduce((sum,region)=>{const item=regionDimensions(region);return sum+item.width*item.height*2;},0)>5100000)return null;
+    if(initialBudgetExceeded(regions))return null;
     const results=[],unresolved=[];
     for(const region of regions){
       // Keep only one amplified image resident at a time on mobile devices.
@@ -257,11 +258,15 @@
     }
     return [{width:w,height:h,data:horizontal},{width:w,height:h,data:out}];
   }
-  let lastRegionCount=0;
+  let lastRegions=[],lastRefusal='';
   async function decodePixelFrame(image,initialResults,dependencies){
-    lastRegionCount=0;const first=await decodePixelFrameBase(image,initialResults,dependencies);
-    // Only frames with a visible bar pattern pay for the extra passes.
-    if(first.code||first.ambiguous||!lastRegionCount)return first;
+    lastRegions=[];lastRefusal='';const first=await decodePixelFrameBase(image,initialResults,dependencies);
+    // Only frames with a visible bar pattern pay for the extra passes, and
+    // never when a second label could be present: too many candidates, an
+    // initial budget refusal, or more than one barcode-sized region.
+    if(first.code||first.ambiguous||!lastRegions.length||lastRefusal==='too-many'||lastRefusal==='initial-budget')return first;
+    const across=region=>region.verticalBars?region.width:region.height,widest=Math.max(...lastRegions.map(across));
+    if(lastRegions.filter(region=>across(region)>=widest*.5).length!==1)return first;
     const readBarcodes=dependencies?.readBarcodes||((...args)=>root.ZXingWASM.readBarcodes(...args));
     const radius=Math.max(1,Math.round(Math.max(image.width,image.height)/1000));
     for(const [darkFraction,extra] of [[.4,0],[.3,1]]){
@@ -278,13 +283,13 @@
     // Ambiguity is already decisive; do not enlarge and decode the same labels
     // another four times before refusing to choose between them.
     if(codesOf(results).length>1)return {code:'',ambiguous:true};
-    const regions=barcodeRegions(image);lastRegionCount=regions.length;
+    const regions=barcodeRegions(image);lastRegions=regions;
     // Packaging text can produce several small regions. The pixel budgets
     // below bound their work; never discard a candidate just to choose a code.
-    if(regions.length>maxBarcodeRegions)return {code:'',ambiguous:false};
+    if(regions.length>maxBarcodeRegions){lastRefusal='too-many';return {code:'',ambiguous:false};}
     // A sharp label must not hide a second blurry label in the same frame.
     if(!results.length||regions.length>1){
-      const recovered=await recoverBarcodeRegions(image,regions,readBarcodes,dependencies?.normalizePixels);if(recovered===null)return {code:'',ambiguous:false};
+      const recovered=await recoverBarcodeRegions(image,regions,readBarcodes,dependencies?.normalizePixels);if(recovered===null){lastRefusal=initialBudgetExceeded(regions)?'initial-budget':'recovery-budget';return {code:'',ambiguous:false};}
       results.push(...recovered);
     }
     if(!results.length){
