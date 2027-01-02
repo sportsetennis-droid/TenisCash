@@ -237,13 +237,48 @@
     return results;
   }
   const codesOf=items=>[...new Set(items.map(r=>String(r.text||'').trim()).filter(t=>barcodePolicy.isScanCode(t)))];
+  function inkSpreadPixels(image,darkFraction,radius){
+    // Printed labels whose bars came out fat (ink spread): the narrow white
+    // modules almost disappear and no decoder reads them (Camiseta UV
+    // 02/01/2027, sharp photo, zero reads). Binarize with a threshold closer
+    // to black, then widen white horizontally and vertically in turn. It only
+    // removes ink: ZXing still validates the whole symbol and its check digit.
+    const w=image.width,h=image.height,g=new Uint8Array(w*h),hist=new Uint32Array(256);
+    for(let i=0;i<g.length;i++){const v=(image.data[i*4]+image.data[i*4+1]+image.data[i*4+2])/3|0;g[i]=v;hist[v]++;}
+    const pct=q=>{let n=0,target=g.length*q;for(let v=0;v<256;v++){n+=hist[v];if(n>=target)return v;}return 255;};
+    const lo=pct(.05),hi=pct(.95),threshold=lo+(hi-lo)*darkFraction,out=new Uint8ClampedArray(w*h*4);
+    for(const vertical of [false,true]){
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        let white=false;
+        for(let d=-radius;d<=radius&&!white;d++){const xx=vertical?x:x+d,yy=vertical?y+d:y;if(xx>=0&&yy>=0&&xx<w&&yy<h&&g[yy*w+xx]>threshold)white=true;}
+        const to=(y*w+x)*4;out[to]=out[to+1]=out[to+2]=white?255:0;out[to+3]=255;
+      }
+      if(!vertical)var horizontal=new Uint8ClampedArray(out);
+    }
+    return [{width:w,height:h,data:horizontal},{width:w,height:h,data:out}];
+  }
+  let lastRegionCount=0;
   async function decodePixelFrame(image,initialResults,dependencies){
+    lastRegionCount=0;const first=await decodePixelFrameBase(image,initialResults,dependencies);
+    // Only frames with a visible bar pattern pay for the extra passes.
+    if(first.code||first.ambiguous||!lastRegionCount)return first;
+    const readBarcodes=dependencies?.readBarcodes||((...args)=>root.ZXingWASM.readBarcodes(...args));
+    const radius=Math.max(1,Math.round(Math.max(image.width,image.height)/1000));
+    for(const [darkFraction,extra] of [[.4,0],[.3,1]]){
+      for(const candidate of inkSpreadPixels(image,darkFraction,radius+extra)){
+        const codes=codesOf(await readBarcodes(candidate,readerOptions));
+        if(codes.length)return {code:codes.length===1?codes[0]:'',ambiguous:codes.length>1};
+      }
+    }
+    return first;
+  }
+  async function decodePixelFrameBase(image,initialResults,dependencies){
     const readBarcodes=dependencies?.readBarcodes||((...args)=>root.ZXingWASM.readBarcodes(...args));
     let results=initialResults||await readBarcodes(image,readerOptions);
     // Ambiguity is already decisive; do not enlarge and decode the same labels
     // another four times before refusing to choose between them.
     if(codesOf(results).length>1)return {code:'',ambiguous:true};
-    const regions=barcodeRegions(image);
+    const regions=barcodeRegions(image);lastRegionCount=regions.length;
     // Packaging text can produce several small regions. The pixel budgets
     // below bound their work; never discard a candidate just to choose a code.
     if(regions.length>maxBarcodeRegions)return {code:'',ambiguous:false};
@@ -319,7 +354,7 @@
   }
   function ensureDecoderWorker(){
     if(decoderWorker)return decoderWorker;
-    const worker=decoderWorker=new Worker('/scanner-barcode-worker.js?v=20261119-codigo-fornecedor-2');
+    const worker=decoderWorker=new Worker('/scanner-barcode-worker.js?v=20270102-tinta-1');
     worker.onmessage=({data})=>{
       if(decoderWorker!==worker)return;
       if(data?.ready){decoderState={method:'worker',ready:true,error:null};finishWarmup(true);return;}
