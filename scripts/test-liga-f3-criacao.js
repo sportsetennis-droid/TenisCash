@@ -710,8 +710,11 @@ async function dbSuite() {
     const t = await prisma.tournament.findUnique({ where: { id: DUP.tournament.id } });
     assert.strictEqual(t.status, 'DRAFT');
     assert.strictEqual(t.ownerId, U.org.id, 'dono continua o fundador');
-    assert.strictEqual(t.edition, '2027', 'ano do nome sobe 1 (nome sugerido termina em /2026)');
-    assert.ok(/2027$/.test(t.name), t.name);
+    // O nome sugerido usa o ano corrente: a cópia é sempre o ano da origem + 1 (não fixar 2026/2027).
+    const srcName = (await prisma.tournament.findUnique({ where: { id: Q.tournament.id } })).name;
+    const nextYear = String(Number(srcName.match(/(\d{4})\s*$/)[1]) + 1);
+    assert.strictEqual(t.edition, nextYear, 'ano do nome sobe 1 (' + srcName + ')');
+    assert.ok(t.name.endsWith(nextYear), t.name);
     assert.ok(t.seriesSlug, 'série ligada');
     assert.strictEqual(t.cashEnabled, false);
     assert.strictEqual(await prisma.tournamentMatch.count({ where: { tournamentId: t.id } }), 0);
